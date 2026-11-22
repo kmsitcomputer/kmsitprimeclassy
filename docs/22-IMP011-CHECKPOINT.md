@@ -47,3 +47,14 @@ Continue IMP-011 real functional/business verification against the local Go-only
 ## Exact next action
 
 Continue with A-01 by enumerating the active 45 area-to-route mappings and their real UI entry points, then execute the next complete synthetic-user workflow in `primeclassy_testing` (new Agent activation/profile, product, authorized stock, checkout) only if it can be isolated and safely restored. Record each workflow's browser/API/DB/RBAC result and defects in `docs/22-IMP011-GO-FUNCTIONAL-BUSINESS-AUDIT.md`; remediate reproducible defects with a focused regression and a separate code commit. Keep map/provider unavailable conditions BLOCKED/NOT RUN rather than claiming PASS. Recompute the matrix and verdict after every verified unit.
+
+## Follow-up completion (2026-11-23)
+
+- Completed order 9 (`D-112600005`) fulfillment end-to-end in real Chromium against the test SPA/API: Coordinator received proposal #4 (HTTP 200), assigned Courier to shipment #6 (HTTP 200), Courier pickup and delivery with synthetic proof each returned HTTP 200.
+- Readback from `primeclassy_testing`: order `terkirim`/`paid`, item `terkirim` 1/1, shipment `delivered` with shipped/delivered timestamps; warehouse ledger moved Transit −1 / Shipping +1; 3 commissions approved. Full detail added to `docs/22-IMP011-GO-FUNCTIONAL-BUSINESS-AUDIT.md`.
+- Reset passwords only for the synthetic test Coordinator/Courier accounts to random temporary values to recover isolated browser access. Never changed main-local or production accounts. Temporary password and hash helper files were kept outside Git and have been deleted.
+- Report matrix remains 23 PARTIAL / 22 NOT RUN / 0 fully audited PASS. IMP-011 remains NOT PASS / NOT CLOSED. No source changes in this follow-up.
+
+## Exact next action
+
+Continue A-01 by testing additional active area workflows (next: modules with a safe synthetic write path and clear UI contract) in the isolated testing stack. Reconcile each against the 45-area/API matrix, add bounded fixes with focused regressions for reproducible source defects, and retain A-02 through A-05 as explicit BLOCKED/NOT RUN until required map fixture/configuration, provider error cases, traces, responsive, and console evidence exist. Do not close IMP-011 without full acceptance.

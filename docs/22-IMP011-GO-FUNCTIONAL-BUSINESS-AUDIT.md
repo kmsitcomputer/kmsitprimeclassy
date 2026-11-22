@@ -288,28 +288,28 @@ Area-level status is intentionally PARTIAL unless the area’s applicable UI/API
 | Catalog categories | Category browse and management | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | Checkout | Raja shipping order and ORS/KMSIT quotes | Partial | Courier options/quote/order 200/201 | Order/shipment fee readback | Validation matrix incomplete | PARTIAL — live provider E2E |
 | CMS admin | CMS management workflows | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
-| Commissions | Order #4 commission recipients/amounts | Partial | Workflow-created | Three approved rows verified | Settlement/negative cases absent | PARTIAL — DB readback |
+| Commissions | Orders #4/#9 commission recipients/amounts | Partial | Workflow-created | Three approved rows verified for each sampled order | Settlement/negative cases absent | PARTIAL — DB readback |
 | Consent-events | Event capture and scoped reads | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | Consent | Consent state and revocation | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | CRM | Customer/search/assisted workflows | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | Dashboard | Role landing/dashboard smoke | Partial | Dashboard reads sampled | Full metric reconciliation absent | Role content/branch matrix absent | PARTIAL — seeded role smoke |
 | Delivery refusals | Refusal/cancel/retry transitions | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
-| Dispatch | Koordinator fulfillment/assignment | Partial | Request/receive/assign 200 | Shipment state read | Full denial/concurrency matrix absent | PARTIAL — order #4 workflow |
+| Dispatch | Koordinator fulfillment/assignment | Partial | Request/receive/assign 200 | Shipment state read | Full denial/concurrency matrix absent | PARTIAL — orders #4/#9 workflow |
 | Google Sheets | OAuth/sheet sync/export | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | CMS homepage | Homepage blocks and storefront | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | Installer | Fresh install/recovery path | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | Invoices | Invoice create/print/payment grouping | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
-| Courier | Pickup/delivery and return pickup | Partial | Item status/proof/return 200 | Shipment/item/audit verified | Courier ownership matrix incomplete | PARTIAL — order #4 workflow |
+| Courier | Pickup/delivery and return pickup | Partial | Item pickup/delivery proof 200 | Shipment/item/audit verified | Courier ownership matrix incomplete | PARTIAL — orders #4/#9 workflow |
 | Languages | Locale management/fallback | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | Catalog management | Category/product administration | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | Media | Synthetic payment/shipment proof upload | Partial | Uploads returned success | Media refs read in workflow | MIME/size/access matrix absent | PARTIAL — synthetic proofs |
 | Notifications | Notification preferences/dispatch | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
-| Item receipts | Warehouse handover/receipt proposal | Partial | Proposal/receive 201/200 | Stock movement readback | Duplicate/overreceipt tests absent | PARTIAL — order #4 workflow |
-| Orders | KMSIT order delivered/returned; Raja order created | Partial | Create/read/payment/fulfillment sampled | Totals/statuses/shipment linked | Idempotency/double-submit matrix absent | PARTIAL — orders #4 and #5 |
+| Item receipts | Warehouse handover/receipt proposal | Partial | Proposal/receive 201/200 | Stock movement readback | Duplicate/overreceipt tests absent | PARTIAL — orders #4/#9 workflow |
+| Orders | Live Raja order paid and delivered; previous return/refund workflow | Partial | Quote/order/payment/fulfillment sampled | Totals/statuses/shipment linked | Idempotency/double-submit matrix absent | PARTIAL — orders #4/#5/#9 |
 | CMS pages | Page CRUD/public render | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
-| Payment proofs | Synthetic transfer proof and Finance simulation | Partial | Upload/review/approve 200 | Payment status/amount verified | Reject/idempotency cases absent | PARTIAL — order #4 |
+| Payment proofs | Synthetic transfer proof and Finance simulation | Partial | Upload/review/approve 200 | Payment status/amount verified | Reject/idempotency cases absent | PARTIAL — orders #4/#9 |
 | Products | Kue Lumpur storefront/checkout | Partial | Detail/list 200 | Existing fixture product only | New product CRUD/duplicate validation absent | PARTIAL — storefront path |
-| Profile | Agent store profile update/reload | Partial | Save/read sampled | Test Agent profile readback | Invalid/cross-agent profile cases absent | PARTIAL — earlier browser evidence |
+| Profile | New Agent store profile update/reload | Partial | Save/read sampled | Test Agent profile readback | Invalid/cross-agent profile cases absent | PARTIAL — new Agent browser workflow |
 | Promotions | Promotion CRUD/applicability | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | Referral | Referral attribution/commission rules | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | Regions | Raja destination search and reverse-geocode | Partial | Search/geocode 200 | Master mismatch confirmed | No fuzzy mapping | PARTIAL — provider/GPS evidence |
@@ -317,11 +317,11 @@ Area-level status is intentionally PARTIAL unless the area’s applicable UI/API
 | Returns | Consumer request → pickup → inspection → refund simulation | Partial | Workflow transitions 200 | Restock/refund/order ledger checked | Repeated refund/invalid return matrix absent | PARTIAL — completed return #1 |
 | Website settings | Site metadata/configuration | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | Shipping/delivery | RajaOngkir, ORS, KMSIT and fallback | Partial | Live tests/quotes 200 | Encrypted configs and fee snapshots | Timeout/quota/invalid provider matrix absent | PARTIAL — live provider evidence |
-| Agent inventory | Official receipt/fulfillment and source checks | Partial | Warehouse/dispatch actions sampled | Transit/sellable movement read | Concurrency/over-request cases incomplete | PARTIAL — order #4 workflow |
+| Agent inventory | Official receipt/fulfillment and source checks | Partial | Warehouse/dispatch actions sampled | Transit/sellable and shipping movement read | Concurrency/over-request cases incomplete | PARTIAL — orders #4/#9 workflows |
 | Sub inventory | Sub ownership, transfer and reservation lifecycle | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
-| User management | Synthetic Korsal creation/login | Partial | Create/login sampled | User row/API list verified earlier | New Agent activation/cross-agent matrix absent | PARTIAL — seeded branch workflow |
-| Warehouse stock | Official stock receipt and balance | Partial | Proposal/receipt 201/200 | Transit/inventory readback | Insufficient/duplicate receipt cases absent | PARTIAL — order #4 workflow |
-| Warehouse operations | Request → approval → handover → receipt | Partial | Role transitions sampled | Ledger movement checked | Concurrency/denial/full rollback matrix absent | PARTIAL — order #4 workflow |
+| User management | New Agent registration; branch Admin/Gudang/Coordinator/Courier creation | Partial | Registration/create/login sampled | Synthetic users and referral attribution read back | Full role CRUD/denial/cross-Agent matrix absent | PARTIAL — branch workflow |
+| Warehouse stock | Official stock receipt and balance | Partial | Proposal/receipt 201/200 | Transit/inventory readback | Insufficient/duplicate receipt cases absent | PARTIAL — orders #4/#9 workflows |
+| Warehouse operations | Request → approval → handover → receipt | Partial | Role transitions sampled | Ledger movement checked | Concurrency/denial/full rollback matrix absent | PARTIAL — orders #4/#9 workflows |
 
 **Area totals:** 45 areas; 23 PARTIAL; 22 NOT RUN; 0 fully audited PASS; 0 known unresolved runtime FAIL in the representative flows above. The sub-workflow catalog itself is incomplete, so an exact total of all business workflows discovered/tested would be misleading; this remains an acceptance gap.
 
@@ -338,3 +338,18 @@ Area-level status is intentionally PARTIAL unless the area’s applicable UI/API
 ### Follow-up: KMSIT supported routing profiles (2026-11-23)
 
 Real Chromium against the testing SPA/API logged in as the test Agent, saved the KMSIT profile as `motorcycle` with the token field blank, ran `POST /api/v1/agent/shipping-providers/3/test`, and observed HTTP 200 with 3.33 km / 4 minutes. The browser then restored `car`, re-ran the live test, and observed the same HTTP 200 / 3.33 km / 4 minutes. Both profile saves returned HTTP 200; the final UI reflected `car`. Provider credential was neither read nor displayed. This closes the alternate-profile happy-path item only; provider negative/error cases remain open.
+
+
+### Follow-up: complete Agent branch order fulfillment (2026-11-23)
+
+A fresh synthetic branch workflow was executed in a real Chromium browser against the rebuilt local SPA and the isolated Go test API (`APP_ENV=testing`, `DB_DATABASE=primeclassy_testing`). The main-local database was not a write target and production was not accessed. For continuity, a random temporary password was set only for the synthetic Koordinator and Kurir test users in `primeclassy_testing`; no business user credential or provider secret was changed. Temporary passwords and hash helper files were kept outside Git and removed after the run.
+
+- A new synthetic Agent was registered and configured its own store profile through the browser. The Agent created synthetic Admin and Gudang users; Gudang requested one Kue Lumpur unit and Admin approved it. Agent sellable readback moved Transit 0→1 and Available 0→1. A new consumer registered with that Agent referral attribution; catalog showed the real fixture product and available stock.
+- Agent saved the Owner-authorized RajaOngkir and ORS credentials through the UI into the test database, selected a live Bandung destination and enabled courier services. Provider connection tests passed (HTTP 200). Checkout displayed 18 live courier/service options, selected TIKI ECO Rp6.000, and `/checkout/quote` returned HTTP 200 (total Rp53.500). The ORS route with distinct coordinates returned HTTP 200 / 2.47 km / 6 minutes. No key or ciphertext was included in output or evidence.
+- Consumer created test order `D-112600005` (order 9) through the browser; `/orders` returned HTTP 201 and `/orders/9` returned HTTP 200. A synthetic proof image was uploaded and Finance approved the test bank-transfer payment in the browser; no real funds moved. Agent moved the order into `diproses`.
+- Coordinator requested fulfillment in Dispatch; Gudang submitted a synthetic handover proof through the warehouse UI (proposal create HTTP 201). Coordinator receipt confirmation through `Penerimaan Gudang` returned HTTP 200. Dispatch showed received 1 and outstanding 0; Coordinator assigned the synthetic branch Courier via UI (`PATCH /shipments/6/courier` HTTP 200).
+- Courier UI took the order (`POST /shipments/6/items/8/status` HTTP 200), attached a synthetic delivery image, and marked it delivered (`POST /shipments/6/items/8/status` HTTP 200). After delivery the order disappeared from the courier active queue.
+- Direct readback from `primeclassy_testing`: order 9 `terkirim` / `paid`; order item 8 `terkirim`, original/fulfilled quantity 1/1; shipment 6 `delivered` with non-null `shipped_at` and `delivered_at`. Proposal item 4 recorded quantity 1, accepted 1, short 0, damaged 0. Stock ledger showed factory receipt +1 to Transit, reservation +1 for order 9, fulfillment Transit −1 and Shipping +1. Final Agent balance was Transit 0 / Shipping 1. Commissions were three approved rows: Agent Rp8.000, Sales Rp4.000, Courier Rp2.000.
+- This fresh transaction verifies the post-fix delivered shipment aggregate in browser/UI plus database (superseding the earlier pre-fix aggregate failure evidence). It does not close negative-path, concurrency, reconciliation or 45-area coverage requirements. The Playwright trace was NOT RUN; the transaction was an internal test only, with no carrier booking or external shipment.
+
+**Status remains NOT PASS / NOT CLOSED.** The area matrix remains 45 total: 23 PARTIAL, 22 NOT RUN, 0 fully audited PASS. Existing open items A-01 through A-05 remain active: broad API/role/error/RBAC coverage; absent Google Maps test key; exact reverse-geocode region fixture mismatch; provider negative/failure matrix; and trace/responsive/console verification. Local code commit remains `0dbc4c47e47deb3cbf66b92a08f3356a5d46a56a`; no code was changed in this follow-up. Test API is running the current local image; primary local API was not restarted; no deployment occurred.
