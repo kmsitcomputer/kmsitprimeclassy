@@ -196,3 +196,41 @@ Continue the remaining 13 NOT RUN areas beginning with a safe public read area (
 - This verifies request/reject and role boundaries, not physical stock receipt. Do not bypass immutable-ledger safety by deleting movement rows.
 - Matrix remains 45: FULL PASS 0 / PARTIAL 43 / FAIL 0 / BLOCKED 2 / NOT RUN 0.
 - **Exact next action:** trace a positive receipt/transfer plus legitimate reversal/consumption path using the locked stock invariants; if no reversible end-to-end test exists, retain a valid isolated synthetic ledger fixture and continue the Agent-to-consumer workflow.
+
+
+## Integrated variation order + return disposition continuation (2026-11-23)
+
+### Current objective / phase
+
+Continue IMP-011 against the same Go-only repo and test DB. Latest Owner instruction adds use of the local SMTP test data for OTP testing. Do not close IMP-011 until every active workflow is evidenced. Current area matrix remains FULL PASS 0 / PARTIAL 43 / FAIL 0 / BLOCKED 2 / NOT RUN 0.
+
+### Branch, HEAD, production
+
+- Branch `main`; source commit `7f9af5b7dfda5a9704927c43a11e7591d8a92fc8` (`fix IMP-011 variant return restocking`).
+- Local source tree has the code committed; audit/checkpoint updates are pending documentation commit.
+- `backend/smtp.text` is user-provided, untracked, and contains SMTP test data. Never stage or print its credential values. No SMTP server connection or email send has happened in this continuation.
+- All browser/business writes used `primeclassy_testing`. `primeclassy_go_local` was not a write target; production not accessed/deployed.
+
+### Completed workflow and evidence
+
+- Product 22 / variation 5 → warehouse addition request/approval → live RajaOngkir checkout quote → order 10 (`D-112600006`) → synthetic payment proof/Finance approval → fulfillment → courier delivery → invoice download → Admin transaction report. Real Chromium; checkout had 18 RajaOngkir live options; quote 200, order 201, payment approval 200, fulfillment/receipt 200, courier actions 200, PDF 200, report 200. No payment provider/courier booking was called. Order 10 had no commission rows because all applicable fee rates were zero; commission area remains PARTIAL.
+- Return request 2/item 2 created through Consumer UI, approved and scheduled by Admin, assigned to synthetic Courier in Coordinator dispatch, picked up and received through Courier tab, inspected by Gudang, finalized by Admin, refund marked in Finance UI as internal test-only simulation. Browser paths produced 201/200 as recorded in the audit. No refund/payment provider was called.
+- First return disposition returned 500 due MySQL duplicate key when the query used parent product ID plus variation ID and missed the existing variation bucket. Added canonical exclusive target helper and regression. Rebuilt isolated API image `primeclassy-imp011-test-api:20261123-returnfix`, replayed in real Chromium: disposition 200, duplicate replay 200. Test DB readback: item 2 `good` / `restocked`, refund marker `processed`; Transit quantity 1; exactly one return-restock movement. Failed transaction rolled back; no movement/balance was written by that failure.
+- Additional fixed defects: nullable product description scans (NULL caused warehouse GET 500) and fulfillment stock movement writing both parent product and variation IDs (constraint failure). Details and tests are in the audit.
+- Regression evidence: focused inventory three-test command PASS against `primeclassy_testing`; `go vet ./internal/inventory` PASS; focused API target tests PASS; `go vet ./internal/api` PASS; Docker Go API image build PASS; isolated API healthy; real browser disposition retry/replay and DB assertion PASS. Source commit above.
+- During image recreation the temporary container lost its install-marker/storage mounts; restored the existing isolated test storage mounts and marker before continuing. `/api/v1/install/status` returned installed=true; finalization/browser rerun used the healthy isolated test API. This did not alter testing DB domain data or other local/production services.
+
+### OTP and SMTP findings
+
+- Source review shows `consent.Service.IssueOtp` generates and stores only a hash, and the API handler returns a generic “Kode verifikasi terkirim” response. There is no `email_messages` insert, SMTP call, or job enqueue on the consent OTP path. The code itself never appears in API response. Therefore the prior “OTP email boundary” assumption is superseded: active Go source currently has no OTP delivery path.
+- `backend/smtp.text` was audited for its presence and non-secret fields; no SMTP config was copied to the test DB and no external message was sent. User explicitly authorized using this local file for OTP testing, so this can be used in the next phase without another permission prompt. Preserve secret values; test DB only; use only its designated test recipient; do not email customers. Since actual OTP delivery is currently absent, OTP remains BLOCKED until a bounded delivery path is implemented/tested and mailbox verification can be completed. Never report SMTP/OTP PASS from settings metadata alone.
+- Google Sheets remains BLOCKED: no authorized test credential/destination. REM-11 remains excluded.
+
+### Open state
+
+- Matrix: 45 areas; FULL PASS 0 / PARTIAL 43 / FAIL 0 / BLOCKED 2 / NOT RUN 0. Blockers are Consent OTP delivery/verification and Google Sheets live integration. All 43 PARTIAL areas still have acceptance gaps. Total sub-workflow count is not finalized; do not close.
+- User explicitly asked to continue rather than stop after one workflow.
+
+### EXACT NEXT ACTION
+
+Trace and implement the smallest safe Go consent OTP email delivery path consistent with existing `email_messages`/worker and data-protection contracts, without exposing or persisting plaintext OTP in the API or logs. Use `backend/smtp.text` only as authorized SMTP test data, store any secret only encrypted in `primeclassy_testing` via the supported settings API, and route to its designated test recipient only. Test connection and an actual OTP send, then verify mailbox receipt/code if accessible; if mailbox retrieval is unavailable, keep verification BLOCKED and state the exact missing access. Add scoped regression tests, rebuild the isolated API, run real Chromium and DB assertions, and self-review/commit. Keep the current source commit and return workflow evidence; do not repeat completed order/return runs. Continue the remaining PARTIAL area matrices and update the audit/checkpoint after each verified workflow.
