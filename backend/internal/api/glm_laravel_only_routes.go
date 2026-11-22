@@ -1628,7 +1628,12 @@ func (s *Server) handleConsentIssueOtp(w http.ResponseWriter, r *http.Request) {
 		writeConsentError(w, r, err)
 		return
 	}
-	httpx.Created(w, result, "Kode verifikasi terkirim.")
+	if err := s.deliverOTPEmail(ctx, result.Email, result.Code); err != nil {
+		s.invalidateOTPChallenge(ctx, result.ID)
+		writeError(w, r, httpx.NewError(http.StatusServiceUnavailable, "Kode verifikasi belum dapat dikirim. Coba lagi nanti."))
+		return
+	}
+	httpx.Created(w, publicOTPChallenge(result.ID, result.ExpiresAt, result.MaxAttempts), "Kode verifikasi terkirim.")
 }
 
 func (s *Server) handleConsentVerifyOtp(w http.ResponseWriter, r *http.Request) {

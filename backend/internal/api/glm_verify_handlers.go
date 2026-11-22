@@ -40,7 +40,12 @@ func (s *Server) handleEmailVerificationRequest(w http.ResponseWriter, r *http.R
 		httpx.OK(w, state, "Email sudah terverifikasi.", nil)
 		return
 	}
-	httpx.Created(w, out, "Kode verifikasi dikirim ke email Anda.")
+	if err := s.deliverOTPEmail(ctx, out.Email, out.Code); err != nil {
+		s.invalidateOTPChallenge(ctx, out.ID)
+		writeError(w, r, httpx.NewError(http.StatusServiceUnavailable, "Kode verifikasi belum dapat dikirim. Coba lagi nanti."))
+		return
+	}
+	httpx.Created(w, publicOTPChallenge(out.ID, out.ExpiresAt, out.MaxAttempts), "Kode verifikasi dikirim ke email Anda.")
 }
 
 // handleEmailVerificationConfirm ports EmailVerificationController::confirm.

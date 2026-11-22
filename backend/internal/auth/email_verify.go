@@ -27,6 +27,17 @@ type EmailVerifyService struct {
 	appKey   string
 }
 
+// EmailVerificationChallenge carries the one-time code only between the auth
+// service and its delivery handler. The API response deliberately omits Email
+// and Code; the database stores only the HMAC hash.
+type EmailVerificationChallenge struct {
+	ID          int64
+	Email       string
+	Code        string
+	ExpiresAt   string
+	MaxAttempts int
+}
+
 // NewEmailVerifyService builds the service.
 func NewEmailVerifyService(database *db.DB, appKey string) *EmailVerifyService {
 	return &EmailVerifyService{database: database, appKey: appKey}
@@ -83,8 +94,9 @@ var ErrEmailStale = errors.New("email stale")
 var ErrChallengeNotUsable = errors.New("challenge not usable")
 
 // Request ports EmailVerificationService::request (challenge to the CURRENT
-// address; nil map when already verified).
-func (s *EmailVerifyService) Request(ctx context.Context, userID int64) (map[string]any, error) {
+// address; nil when already verified). The code is returned only to the API
+// delivery layer; the database stores its HMAC hash.
+func (s *EmailVerifyService) Request(ctx context.Context, userID int64) (*EmailVerificationChallenge, error) {
 	var email sql.NullString
 	var verifiedAt sql.NullTime
 	if err := s.database.DB.QueryRowContext(ctx, `SELECT email, email_verified_at FROM users
@@ -97,7 +109,7 @@ func (s *EmailVerifyService) Request(ctx context.Context, userID int64) (map[str
 	if verifiedAt.Valid {
 		return nil, nil
 	}
-	var out map[string]any
+	var out *EmailVerificationChallenge
 	err := s.database.Tx(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `SELECT id FROM users WHERE id = ? FOR UPDATE`, userID); err != nil {
 			return err
@@ -139,9 +151,8 @@ func (s *EmailVerifyService) Request(ctx context.Context, userID int64) (map[str
 			id).Scan(&expiresAt); err != nil {
 			return err
 		}
-		out = map[string]any{"challenge_id": id,
-			"expires_at":   expiresAt.Time.UTC().Format("2006-01-02T15:04:05.000000Z"),
-			"max_attempts": 5}
+		out = &EmailVerificationChallenge{ID: id, Email: email.String, Code: code,
+			ExpiresAt: expiresAt.Time.UTC().Format("2006-01-02T15:04:05.000000Z"), MaxAttempts: 5}
 		return nil
 	})
 	if err != nil {

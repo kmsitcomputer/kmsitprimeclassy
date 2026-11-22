@@ -59,6 +59,17 @@ type Service struct {
 	appKey   string
 }
 
+// OTPChallenge contains the plaintext code only for immediate API-layer email
+// delivery. It is never serialized into the HTTP response or persisted; only
+// the HMAC hash and destination snapshot are stored.
+type OTPChallenge struct {
+	ID          int64
+	Email       string
+	Code        string
+	ExpiresAt   string
+	MaxAttempts int
+}
+
 // New builds a consent service.
 func New(database *db.DB, appKey string) *Service {
 	return &Service{database: database, appKey: appKey}
@@ -116,12 +127,12 @@ func (s *Service) hash(challengeID, subjectID int64, purpose, code string) strin
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-// IssueOtp ports OtpChallengeService::issue for the email channel. The code is
-// delivered by email only — never in the API response (the mail side effect is
-// recorded by the notification pipeline; no code is returned here, exactly like Laravel).
-func (s *Service) IssueOtp(ctx context.Context, a Actor, subjectID int64, purpose string) (map[string]any, error) {
+// IssueOtp creates an email OTP challenge. The API layer sends Code to Email
+// after commit; only the HMAC hash is persisted and the API response omits both.
+func (s *Service) IssueOtp(ctx context.Context, a Actor, subjectID int64, purpose string) (*OTPChallenge, error) {
 	var challengeID int64
 	var expiresAt sql.NullTime
+	var recipient, code string
 	err := s.database.Tx(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		sub, err := s.loadSubjectTx(ctx, tx, subjectID)
 		if err != nil {
@@ -151,7 +162,8 @@ func (s *Service) IssueOtp(ctx context.Context, a Actor, subjectID int64, purpos
 			AND consumed_at IS NULL AND invalidated_at IS NULL`, subjectID, purpose); err != nil {
 			return err
 		}
-		code := randomCode()
+		code = randomCode()
+		recipient = sub.Email.String
 		res, ierr := tx.ExecContext(ctx, `INSERT INTO identity_otp_challenges (agent_id, subject_user_id,
 			created_by, purpose, code_hash, sent_to_email, attempts, max_attempts, expires_at, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, 0, ?, UTC_TIMESTAMP() + INTERVAL 10 MINUTE, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))`,
@@ -174,8 +186,8 @@ func (s *Service) IssueOtp(ctx context.Context, a Actor, subjectID int64, purpos
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"challenge_id": challengeID,
-		"expires_at": formatTime(expiresAt), "max_attempts": maxAttempts}, nil
+	return &OTPChallenge{ID: challengeID, Email: recipient, Code: code,
+		ExpiresAt: expiresAt.Time.UTC().Format("2006-01-02T15:04:05.000000Z"), MaxAttempts: maxAttempts}, nil
 }
 
 func randomCode() string {

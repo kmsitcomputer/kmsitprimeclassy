@@ -150,20 +150,7 @@ func (s *Server) handleAdminSMTPSettingsUpdate(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if input["enabled"] == true {
-		get := func(key string) string {
-			if v, ok := input[key].(string); ok {
-				return v
-			}
-			if v, ok := before[key].(string); ok {
-				return v
-			}
-			if key == "port" {
-				if v, ok := before[key].(int); ok && v > 0 {
-					return strconv.Itoa(v)
-				}
-			}
-			return ""
-		}
+		get := func(key string) string { return smtpConfigValue(input, before, key) }
 		if get("host") == "" || get("from_address") == "" || get("port") == "" {
 			message := i18n.Translate(locale, "smtp.config_incomplete")
 			writeError(w, r, &httpx.Error{Status: 422, Message: message, Fields: map[string][]string{"enabled": {message}}})
@@ -203,6 +190,30 @@ func (s *Server) handleAdminSMTPSettingsUpdate(w http.ResponseWriter, r *http.Re
 		return
 	}
 	httpx.OK(w, after, i18n.Translate(locale, "smtp.saved"), nil)
+}
+
+func smtpConfigValue(input, before map[string]any, key string) string {
+	if value, ok := input[key]; ok {
+		switch v := value.(type) {
+		case string:
+			return v
+		case int:
+			return strconv.Itoa(v)
+		case int64:
+			return strconv.FormatInt(v, 10)
+		}
+	}
+	if value, ok := before[key]; ok {
+		switch v := value.(type) {
+		case string:
+			return v
+		case int:
+			return strconv.Itoa(v)
+		case int64:
+			return strconv.FormatInt(v, 10)
+		}
+	}
+	return ""
 }
 
 func smtpSettingsChangedKeys(input map[string]any) []string {
