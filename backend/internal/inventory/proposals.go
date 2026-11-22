@@ -466,7 +466,6 @@ func settleProposal(ctx context.Context, d *db.DB, actorID, agentID, proposalID 
 	// Validate against the demand lines and collect the affected targets.
 	type moveLine struct {
 		proposalItem proposalItemRow
-		demand       *demandLine
 		key          string
 		target       Target
 	}
@@ -486,8 +485,8 @@ func settleProposal(ctx context.Context, d *db.DB, actorID, agentID, proposalID 
 			target = ProductTarget(*dl.ProductID)
 		}
 		moves = append(moves, moveLine{
-			proposalItem: item, demand: dl,
-			key: targetKey(target.ProductID, target.VariationID), target: target,
+			proposalItem: item,
+			key:          targetKey(target.ProductID, target.VariationID), target: target,
 		})
 	}
 
@@ -551,10 +550,9 @@ func settleProposal(ctx context.Context, d *db.DB, actorID, agentID, proposalID 
 
 	for key, total := range totals {
 		var target Target
-		var dl *demandLine
 		for _, m := range moves {
 			if m.key == key {
-				target, dl = m.target, m.demand
+				target = m.target
 				break
 			}
 		}
@@ -591,11 +589,12 @@ func settleProposal(ctx context.Context, d *db.DB, actorID, agentID, proposalID 
 			{"shipping", total, "transit"},
 		}
 		for _, movementType := range movements {
+			productID, variationID := stockMovementTarget(target)
 			if _, err := tx.ExecContext(ctx, `INSERT INTO stock_movements
 				(agent_id, product_id, product_variation_id, type, quantity, stock_type, sub_location_id,
 				 counterpart_stock_type, reference_type, reference_id, note, created_by, created_at)
 				VALUES (?, ?, ?, 'fulfillment', ?, ?, NULL, ?, 'App\\\\Models\\\\StockRequest', ?, ?, ?, UTC_TIMESTAMP())`,
-				agentID, nullableInt(dl.ProductID), nullableInt(dl.VariationID),
+				agentID, productID, variationID,
 				movementType.quantity, movementType.stockType, movementType.counterpart,
 				requestID, note, actorID); err != nil {
 				return nil, err
@@ -978,6 +977,13 @@ func targetClauseRaw(t Target) string {
 		return "product_variation_id = ? AND product_id IS NULL"
 	}
 	return "product_id = ? AND product_variation_id IS NULL"
+}
+
+// stockMovementTarget returns the canonical, exclusive product-or-variation target. Demand lines retain both
+// parent product and variation IDs for their resource projection, but stock movements follow the same exclusive
+// target invariant as warehouse_stocks and reservations.
+func stockMovementTarget(t Target) (any, any) {
+	return nullableInt(t.ProductID), nullableInt(t.VariationID)
 }
 
 // reservationTargetID is the single foreign-key value accepted by targetClauseRaw and decrementReservation.
@@ -1432,19 +1438,20 @@ func primaryImagePath(product map[string]any) string {
 // rendering.
 func serializeProduct(ctx context.Context, d queryExecer, productID int64, withImages bool) (map[string]any, error) {
 	var (
-		product               serializedProduct
-		hasVariations, status sql.NullString
-		basePrice             sql.NullString
-		categoryID, createdBy sql.NullInt64
-		weight                sql.NullInt64
-		globalSKU             sql.NullString
+		product                       serializedProduct
+		hasVariations, status         sql.NullString
+		description, shortDescription sql.NullString
+		basePrice                     sql.NullString
+		categoryID, createdBy         sql.NullInt64
+		weight                        sql.NullInt64
+		globalSKU                     sql.NullString
 	)
 	err := d.QueryRowContext(ctx, `SELECT p.id, p.category_id, p.created_by, p.name, p.slug, p.description,
 			p.short_description, p.has_variations, CAST(p.base_price AS CHAR), p.weight_grams, p.status,
 			p.created_at, p.updated_at, p.deleted_at, p.sku
 		FROM products p WHERE p.id = ?`, productID).
-		Scan(&product.ID, &categoryID, &createdBy, &product.Name, &product.Slug, &product.Description,
-			&product.ShortDescription, &hasVariations, &basePrice, &weight, &status,
+		Scan(&product.ID, &categoryID, &createdBy, &product.Name, &product.Slug, &description,
+			&shortDescription, &hasVariations, &basePrice, &weight, &status,
 			&product.CreatedAt, &product.UpdatedAt, &product.DeletedAt, &globalSKU)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrStockRequestNotFound
@@ -1459,8 +1466,8 @@ func serializeProduct(ctx context.Context, d queryExecer, productID int64, withI
 		"created_by":        nullableInt(nullInt64Ptr(createdBy)),
 		"name":              product.Name,
 		"slug":              product.Slug,
-		"description":       product.Description,
-		"short_description": product.ShortDescription,
+		"description":       jsonNullableString(nullStringPtrLocal(description)),
+		"short_description": jsonNullableString(nullStringPtrLocal(shortDescription)),
 		"has_variations":    hasVariations.Valid && hasVariations.String == "1",
 		"base_price":        nil,
 		"status":            status.String,
@@ -1497,13 +1504,11 @@ func serializeProduct(ctx context.Context, d queryExecer, productID int64, withI
 }
 
 type serializedProduct struct {
-	ID               int64
-	Name, Slug       string
-	Description      string
-	ShortDescription string
-	CreatedAt        sql.NullTime
-	UpdatedAt        sql.NullTime
-	DeletedAt        sql.NullTime
+	ID         int64
+	Name, Slug string
+	CreatedAt  sql.NullTime
+	UpdatedAt  sql.NullTime
+	DeletedAt  sql.NullTime
 }
 
 func serializeProductImages(ctx context.Context, d queryExecer, productID int64) ([]any, error) {

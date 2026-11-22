@@ -281,8 +281,9 @@ func (s *Server) finalizeWarehouseReturn(ctx context.Context, itemID, actorID, a
 func restockWarehouseAgentReturn(ctx context.Context, tx *sql.Tx, returnItemID, actorID, agentID int64, productID, variationID sql.NullInt64, quantity int64) error {
 	var stockID int64
 	var before int64
+	stockProductID, stockVariationID := returnStockTarget(productID, variationID)
 	err := tx.QueryRowContext(ctx, `SELECT id,quantity FROM warehouse_stocks WHERE agent_id=? AND stock_type='transit' AND sub_location_id IS NULL
-		AND product_id <=> ? AND product_variation_id <=> ? FOR UPDATE`, agentID, nullableInt64Value(productID), nullableInt64Value(variationID)).Scan(&stockID, &before)
+		AND product_id <=> ? AND product_variation_id <=> ? FOR UPDATE`, agentID, stockProductID, stockVariationID).Scan(&stockID, &before)
 	if errors.Is(err, sql.ErrNoRows) {
 		var p, v any
 		if productID.Valid && !variationID.Valid {
@@ -330,9 +331,10 @@ func restockWarehouseSubReturn(ctx context.Context, tx *sql.Tx, returnItemID, ac
 		return err
 	}
 	var stockID, before int64
+	stockProductID, stockVariationID := returnStockTarget(productID, variationID)
 	err = tx.QueryRowContext(ctx, `SELECT id,quantity FROM warehouse_stocks WHERE stock_type='sub' AND sub_location_id=?
 		AND product_id <=> ? AND product_variation_id <=> ? FOR UPDATE`, subLocationID.Int64,
-		nullableInt64Value(productID), nullableInt64Value(variationID)).Scan(&stockID, &before)
+		stockProductID, stockVariationID).Scan(&stockID, &before)
 	if errors.Is(err, sql.ErrNoRows) {
 		var p, v any
 		if productID.Valid && !variationID.Valid {
@@ -365,6 +367,19 @@ func restockWarehouseSubReturn(ctx context.Context, tx *sql.Tx, returnItemID, ac
 		VALUES (?,?,?,'return_restock','sub',?,?, 'App\\Models\\ReturnItem',?,?,?,UTC_TIMESTAMP())`, agentID, p, v, subLocationID.Int64, quantity,
 		returnItemID, actorID, "before="+strconv.FormatInt(before, 10)+";after="+strconv.FormatInt(before+quantity, 10))
 	return err
+}
+
+// returnStockTarget follows the stock ledger's exclusive product-or-variation target. Order item snapshots may
+// retain both the parent product and its selected variation, while warehouse stock rows store only the selected
+// variation ID for variant inventory.
+func returnStockTarget(productID, variationID sql.NullInt64) (any, any) {
+	if variationID.Valid {
+		return nil, variationID.Int64
+	}
+	if productID.Valid {
+		return productID.Int64, nil
+	}
+	return nil, nil
 }
 
 func (s *Server) loadWarehouseReturnItem(ctx context.Context, itemID int64) (map[string]any, error) {
