@@ -129,3 +129,11 @@ Continue the remaining 13 NOT RUN areas beginning with a safe public read area (
 - Deleted the exact synthetic row afterward; original notification count/unread baseline returned to 1/1. Anonymous list returned 401. No screenshot/payload retained. Producer/dedupe, cross-user, pagination and external delivery cases remain open.
 - Notifications becomes PARTIAL. Current matrix: 45 areas; FULL PASS 0 / PARTIAL 39 / FAIL 0 / BLOCKED 1 / NOT RUN 5. No source change. Consent OTP remains BLOCKED due external email boundary.
 - **EXACT NEXT ACTION:** validate report counts and `git diff --check`, review/commit, then continue another NOT RUN area without real external effects.
+
+## Catalog management category cycle (2026-11-23)
+
+- A temporary Super Admin user was seeded only in `primeclassy_testing` and deleted after the test; password/hash files removed. No other role account touched.
+- Real Chromium on `/dashboard/products`: duplicate root category `Kue` returned 422; a unique category was created 201, renamed in UI 200, and deleted 200. Public `/categories` remained 200 without the temporary category. Direct SQL count for all temporary names is 0. No product/stock/price/order mutation.
+- First run's locator matched parent rows along with the target and stopped. The first synthetic category it had already created was then identified by exact test name and removed by UI; subsequent corrected locator cycle passed. No unintended change remains.
+- Catalog management becomes PARTIAL (category path only). Product management/import and create-only role matrix remain NOT RUN. Current matrix: 45 areas; FULL PASS 0 / PARTIAL 40 / FAIL 0 / BLOCKED 1 / NOT RUN 4. Consent OTP remains BLOCKED. IMP-011 NOT PASS / NOT CLOSED.
+- **EXACT NEXT ACTION:** validate report matrix and `git diff --check`, self-review, commit docs, then proceed to remaining safe NOT RUN areas.
