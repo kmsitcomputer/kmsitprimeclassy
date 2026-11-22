@@ -289,8 +289,8 @@ Area-level status is intentionally PARTIAL unless the area’s applicable UI/API
 | Checkout | Raja shipping order and ORS/KMSIT quotes | Partial | Courier options/quote/order 200/201 | Order/shipment fee readback | Validation matrix incomplete | PARTIAL — live provider E2E |
 | CMS admin | CMS management workflows | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | Commissions | Orders #4/#9 commission recipients/amounts | Partial | Workflow-created | Three approved rows verified for each sampled order | Settlement/negative cases absent | PARTIAL — DB readback |
-| Consent-events | Event capture and scoped reads | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
-| Consent | Consent state and revocation | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Consent-events | Order consent context/event reads and capture role gate | Partial | Admin reads 200; anonymous reads 401; Admin OTP attempt 403 by capture-role gate | Read-only `consent_events` count 0; no mutation | Session required; Admin is intentionally not a capture role | PARTIAL — browser/API probe; no event exists to render |
+| Consent | OTP-verified capture, state transition, withdrawal/dispute/reinstate | BLOCKED | No authorized capture-role OTP flow run | No consent row changed | Successful OTP delivery would send external email; user prohibited customer email without authorization | BLOCKED — safe testing requires a non-delivering test mail channel or explicit authorization |
 | CRM | Customer/search/assisted workflows | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | Dashboard | Role landing/dashboard smoke | Partial | Dashboard reads sampled | Full metric reconciliation absent | Role content/branch matrix absent | PARTIAL — seeded role smoke |
 | Delivery refusals | Refusal/cancel/retry transitions | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
@@ -383,4 +383,12 @@ The first media run reproduced a missing test storage fixture (the product/artic
 
 Real Chromium exercised Admin voucher management against the current local SPA and the API configured for `primeclassy_testing`. The provider was not involved. `GET /promo/vouchers` returned 200. Submitting value 0 returned 422 for `value` and made no row. A temporary voucher targeted to product 1 was created with `is_active=false` (201), appeared in the Admin table as Nonaktif, and was deleted through the UI (200). The list returned 200 and no matching code; direct read-only SQL against the isolated testing DB confirmed zero matching `vouchers` rows. A fresh anonymous browser session received 401 for the protected voucher list. No production or primary-local DB was written, and no business pricing or checkout behavior was changed. This is a narrow positive/negative/RBAC sample only; discount CRUD, voucher redemption/applicability, other role/Agent scopes, update/toggle and edge cases remain untested.
 
-**Updated area totals:** 45 areas: FULL PASS 0, PARTIAL 33, FAIL 0, BLOCKED 0 at area-status level, NOT RUN 12. The Promotions area is PARTIAL, not PASS. All previously documented business acceptance gaps remain open; IMP-011 stays NOT PASS / NOT CLOSED.
+**Updated area totals before the Consent probe:** 45 areas: FULL PASS 0, PARTIAL 33, FAIL 0, BLOCKED 0, NOT RUN 12. Promotions is PARTIAL, not PASS. This count is superseded by the dated Consent follow-up below.
+
+### Follow-up: Consent read scope and safe OTP boundary (2026-11-23)
+
+Using a synthetic branch Admin in real Chromium on `/orders/9`, the order detail rendered and called consent endpoints. `GET /orders/9/consent-context` and `/orders/9/consent-events` returned 200; context correctly reported `can_capture=false`, the event list was empty, and the panel remained hidden. Fresh anonymous Chromium requests to both routes returned 401. An authenticated Admin POST to the OTP endpoint was denied 403 by the capture-role gate; no OTP was issued or email sent. Direct read-only SQL confirmed `consent_events` remained at 0 rows. An earlier request without CSRF returned 419 before the handler and is not treated as a business validation result.
+
+Consent event reads are PARTIAL (read scope/auth proven; no stored event or broader Agent/consumer IDOR matrix). Consent capture/state lifecycle is BLOCKED: the accepted capture path requires a successful OTP to a verified consumer email, and this audit is not authorized to send customer email. The test environment has no confirmed non-delivering mail sink; no email channel was invoked. A safe test sink or explicit send authorization is needed to test successful OTP verification and subsequent capture/withdrawal/state transitions.
+
+**Updated area totals:** 45 areas: FULL PASS 0, PARTIAL 34, FAIL 0, BLOCKED 1, NOT RUN 10. IMP-011 remains NOT PASS / NOT CLOSED; no source code changed.

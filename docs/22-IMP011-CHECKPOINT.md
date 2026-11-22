@@ -90,3 +90,11 @@ Continue the remaining 13 NOT RUN areas beginning with a safe public read area (
 - Current matrix: 45 areas; FULL PASS 0 / PARTIAL 33 / FAIL 0 / BLOCKED 0 / NOT RUN 12. Promotions is PARTIAL. IMP-011 remains NOT PASS / NOT CLOSED.
 - Temporary Admin password file at `/private/tmp/imp011-pw/admin-pass` was removed after the browser run. Browser scripts are outside Git and contain no literal credentials.
 - **EXACT NEXT ACTION:** commit the reviewed report/checkpoint update, then continue another NOT RUN area.
+
+## Consent browser/API scope (2026-11-23)
+
+- Real Chromium used synthetic Admin on `/orders/9`. Consent context and events reads returned 200 (`can_capture=false`, event count 0); the panel was hidden as designed. Fresh anonymous reads returned 401. Authenticated Admin OTP issue attempt returned 403 at the capture-role gate. A pre-CSRF attempt returned 419 and is not counted as domain validation.
+- Read-only query in `primeclassy_testing` confirmed `consent_events` row count 0. No consent or order data was written. No email/WhatsApp was sent.
+- Consent-events becomes PARTIAL for read/auth evidence. Consent capture and state lifecycle is BLOCKED because successful OTP would email a verified consumer and no non-delivering test mail sink is verified; obtaining one or explicit send authorization is needed. Current 45 area counts: FULL PASS 0 / PARTIAL 34 / FAIL 0 / BLOCKED 1 / NOT RUN 10. IMP-011 remains NOT PASS / NOT CLOSED.
+- Synthetic Admin password and bcrypt helper output were removed from `/private/tmp/imp011-pw`. During reset, the initial hash helper command ran outside its Go module and a blank hash was written to that one synthetic test row; the valid bcrypt hash was immediately written before browser login, confirmed by successful authentication. No other account, production, or primary-local DB was changed.
+- **EXACT NEXT ACTION:** `git diff --check`, review updated report/checkpoint and verify 45-area counts, commit this evidence, then continue with another safe NOT RUN area. Consent OTP stays blocked unless a safe non-delivering channel becomes available.
