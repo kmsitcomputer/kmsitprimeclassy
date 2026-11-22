@@ -9,7 +9,7 @@ Continue IMP-011 real functional/business verification against the local Go-only
 ## Baseline and current source
 
 - Branch: `main`
-- Code baseline: `0dbc4c47e47deb3cbf66b92a08f3356a5d46a56a` (`fix IMP-011 live shipping and returns workflows`)
+- Prior backend code baseline: `0dbc4c47e47deb3cbf66b92a08f3356a5d46a56a` (`fix IMP-011 live shipping and returns workflows`). Latest committed frontend remediation: `f876e0d` (`fix product form default weight contract`).
 - The pending report/checkpoint documentation changes are to be committed separately from code.
 - Production was not accessed or deployed.
 
@@ -46,7 +46,7 @@ Continue IMP-011 real functional/business verification against the local Go-only
 
 ## Exact next action
 
-Continue with A-01 by enumerating the active 45 area-to-route mappings and their real UI entry points, then execute the next complete synthetic-user workflow in `primeclassy_testing` (new Agent activation/profile, product, authorized stock, checkout) only if it can be isolated and safely restored. Record each workflow's browser/API/DB/RBAC result and defects in `docs/22-IMP011-GO-FUNCTIONAL-BUSINESS-AUDIT.md`; remediate reproducible defects with a focused regression and a separate code commit. Keep map/provider unavailable conditions BLOCKED/NOT RUN rather than claiming PASS. Recompute the matrix and verdict after every verified unit.
+Continue A-01 by expanding Catalog management into the remaining variation, image, authorized stock, and lifecycle matrix, then proceed with the next isolated integrated Agent-to-consumer workflow in `primeclassy_testing`. Keep per-workflow browser/API/DB/RBAC evidence in `docs/22-IMP011-GO-FUNCTIONAL-BUSINESS-AUDIT.md`; fix reproducible defects with regression, rebuild, real-browser retest, and a separate code commit. Keep map/provider unavailable conditions and the Consent/Google Sheets blockers explicit. Recompute matrix counts after each verified unit; IMP-011 must remain NOT CLOSED until every active workflow meets acceptance.
 
 ## Follow-up completion (2026-11-23)
 
@@ -165,3 +165,14 @@ Continue the remaining 13 NOT RUN areas beginning with a safe public read area (
 - Owner authorization in this session covered shipping credentials only. Google Sheets external integration is BLOCKED pending an authorized test service account and destination. Do not claim provider PASS.
 - Matrix now: 45 areas; FULL PASS 0 / PARTIAL 43 / FAIL 0 / BLOCKED 2 / NOT RUN 0. Blockers: Consent OTP (no authorized email/safe sink) and Google Sheets (no authorized test credential/destination). Fresh installer remains unverified within PARTIAL; most PARTIAL areas still lack full acceptance matrices. IMP-011 is NOT PASS / NOT CLOSED.
 - **EXACT NEXT ACTION:** `git diff --check`, validate all 45 matrix rows and current totals, self-review and commit this update. Then continue broadening incomplete PARTIAL workflows; do not close IMP-011 while acceptance gaps or blockers remain.
+
+
+## Product draft remediation and verification (2026-11-23)
+
+- Reproduced real-browser product create HTTP 422: new form default sent 0 grams; backend contract requires at least 1. No row was inserted. Variation-create defaults shared the same contract mismatch.
+- Fixed Vue simple-product/staged-variation defaults and input minimums; committed as `f876e0d`. Regression asserts simple-product create payload has `weight_grams=1`.
+- Scoped frontend evidence in an isolated Linux copy: gallery component test 6/6 PASS; `npm run type-check`, `npm run build-only`, changed-file Oxlint, changed-file ESLint, and `git diff --check` PASS. The generated SPA bundle was copied only into the isolated test web mount.
+- Real Chromium against the rebuilt isolated test API/SPA: product create 201; fee save 200; public query 200/0 matches; draft detail 404; duplicate SKU 422 (`sku`); permanent delete 200. Test DB readback confirmed the product, fee, SKU, image, variation, and temporary Super Admin rows each count 0 after cleanup.
+- Test API image rebuilt from current backend source and isolated container is `running/healthy` with an HTTP 8082 healthcheck matching its testing-only `HTTP_ADDR`. `GET /up` via test proxy 200. Main local API/SPA and production were untouched.
+- Matrix remains 45: FULL PASS 0 / PARTIAL 43 / FAIL 0 / BLOCKED 2 / NOT RUN 0. Catalog management is still PARTIAL; Consent OTP and Google Sheets are blocked.
+- **Exact next action:** continue variation/image/stock and role-scoped product lifecycle tests, then integrated Agent-to-consumer ordering workflow; update this report/checkpoint, commit documentation, and continue without closing IMP-011.
