@@ -106,3 +106,11 @@ Continue the remaining 13 NOT RUN areas beginning with a safe public read area (
 - Reporting UI `/dashboard/reports`: five visible Admin tabs all returned HTTP 200. Agent-fee tab absent and direct endpoint 403; anonymous finance-summary 401. 390px mobile no overflow. Counts observed (1/2/1/3/1) are not reconciled with ledger and no export was triggered.
 - Matrix: 45 areas; FULL PASS 0 / PARTIAL 36 / FAIL 0 / BLOCKED 1 / NOT RUN 8. CRM and Reporting are PARTIAL; Consent capture/OTP remains BLOCKED because successful flow sends an external email. IMP-011 stays NOT PASS / NOT CLOSED. No source change.
 - **EXACT NEXT ACTION:** run `git diff --check`, inspect diff, verify 45 matrix rows and the current totals, commit report/checkpoint, then continue with an active NOT RUN area using safe test data and no external side effects.
+
+## Invoice PDF access workflow (2026-11-23)
+
+- Used synthetic branch Admin in real Chromium on already-issued test order 9. UI download completed; `GET /api/v1/orders/9/invoice` returned 200 `application/pdf` (2,124 bytes). Invoice content was not saved or logged.
+- Branch Admin reading invoice for other-branch order 2 received 403; anonymous request for order 9 received 401. Read-only SQL before/after: invoice remains issued and snapshot count remains 1, so no number/snapshot was created.
+- Invoices becomes PARTIAL. Payment grouping, config variants, PDF visual/contents and broader role/owner matrix remain untested. Temporary Admin password/hash files were deleted. No source changed.
+- Current 45-area totals: FULL PASS 0 / PARTIAL 37 / FAIL 0 / BLOCKED 1 / NOT RUN 7. IMP-011 remains NOT PASS / NOT CLOSED.
+- **EXACT NEXT ACTION:** `git diff --check`, inspect and validate the 45-row status counts, commit the documentation, then continue a safe NOT RUN area.
