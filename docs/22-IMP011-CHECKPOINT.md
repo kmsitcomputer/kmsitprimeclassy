@@ -144,3 +144,10 @@ Continue the remaining 13 NOT RUN areas beginning with a safe public read area (
 - Fresh install remains unverified. `backend/cmd/migrate` only provisions Go runtime-owned `pc_go_sessions`; repository has no full business-schema bootstrap/fresh DB fixture. Do not run the wizard against the existing test DB, and do not claim full installer PASS. Need canonical full schema source or isolated bootstrap fixture.
 - Installer area becomes PARTIAL for installed-state guard only. Current matrix: 45 areas; FULL PASS 0 / PARTIAL 41 / FAIL 0 / BLOCKED 1 / NOT RUN 3. Consent OTP remains BLOCKED. IMP-011 is not closed.
 - **EXACT NEXT ACTION:** verify report and `git diff --check`, self-review/commit, then continue delivery refusals, Google Sheets status/safe read, or Sub inventory as possible.
+
+## Delivery refusal negative transition (2026-11-23)
+
+- Reset only assigned synthetic Courier user 982 in `primeclassy_testing` to a random password; loaded it in real Chromium and opened `/dashboard/kurir`. Attempted refusal on delivered order item 8 / shipment 6; API returned 422. Courier read of Coordinator-only `/dispatch/refusals` returned 403.
+- Read-only DB: zero refusal rows; shipment 6 remains `delivered`; item 8 remains `terkirim`. No state, stock, or order changes. Temporary password/email files deleted.
+- Delivery refusals becomes PARTIAL (negative state + role checks only). Positive capture, partial carving, Coordinator reverse custody/disposition/retry remain open. Current matrix: 45 areas; FULL PASS 0 / PARTIAL 42 / FAIL 0 / BLOCKED 1 / NOT RUN 2. IMP-011 remains NOT PASS / NOT CLOSED.
+- **EXACT NEXT ACTION:** check report counts, review diff and `git diff --check`, commit, then continue Google Sheets safe status/connectivity and Sub inventory.
