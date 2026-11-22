@@ -175,4 +175,14 @@ Continue the remaining 13 NOT RUN areas beginning with a safe public read area (
 - Real Chromium against the rebuilt isolated test API/SPA: product create 201; fee save 200; public query 200/0 matches; draft detail 404; duplicate SKU 422 (`sku`); permanent delete 200. Test DB readback confirmed the product, fee, SKU, image, variation, and temporary Super Admin rows each count 0 after cleanup.
 - Test API image rebuilt from current backend source and isolated container is `running/healthy` with an HTTP 8082 healthcheck matching its testing-only `HTTP_ADDR`. `GET /up` via test proxy 200. Main local API/SPA and production were untouched.
 - Matrix remains 45: FULL PASS 0 / PARTIAL 43 / FAIL 0 / BLOCKED 2 / NOT RUN 0. Catalog management is still PARTIAL; Consent OTP and Google Sheets are blocked.
-- **Exact next action:** continue variation/image/stock and role-scoped product lifecycle tests, then integrated Agent-to-consumer ordering workflow; update this report/checkpoint, commit documentation, and continue without closing IMP-011.
+- **Exact next action:** continue authorized stock and role-scoped product lifecycle tests, then integrated Agent-to-consumer ordering workflow; update this report/checkpoint, commit documentation, and continue without closing IMP-011.
+
+
+## Product variation and image workflow (2026-11-23)
+
+- Initial real Chromium image upload returned 500 because the isolated test API was configured with `MEDIA_ROOT=/srv/storage/public` but only its separate private-storage root was mounted. Removed the exact partial draft/variation through the authorized test UI (200); DB cleanup confirmed.
+- Added a dedicated disposable writable media mount to the isolated test API container; no source or primary-local/production storage changed.
+- Rerun real Chromium: draft product 201, variation 201, variation-fee write 200, two product/variation image uploads 201, managed detail 200, public detail 404, permanent delete 200. UI detail showed 1g variation, `Ukuran=1kg`, and separate product/variation primary images.
+- Post-cleanup DB counts for product, SKU, variation, fees and image rows are all zero; synthetic Super Admin removed; temporary media file count zero. Catalog remains PARTIAL.
+- Matrix remains 45: FULL PASS 0 / PARTIAL 43 / FAIL 0 / BLOCKED 2 / NOT RUN 0.
+- **Exact next action:** continue authorized warehouse/Agent stock receipt or transfer and the role-scoped stock lifecycle, then run the integrated Agent-to-consumer order workflow in `primeclassy_testing`; document and commit each evidence unit.
