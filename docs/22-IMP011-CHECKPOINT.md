@@ -158,3 +158,10 @@ Continue the remaining 13 NOT RUN areas beginning with a safe public read area (
 - Real Chromium/API: `/sub-stock/my` 200 with 2 stock rows; replenishment targets 200 with 4; own requests 200 with 1; request 1 detail 200; nonexistent request 404; anonymous read 401. Adding `requested_by=1` did not change/widen the one-row own result. Read-only DB confirms two rows and request 1 remains requested; no writes.
 - Sub inventory becomes PARTIAL. Positive request/cancel/approval/execution/receive, transfer/reservation, concurrency and cross-Sub isolation remain open. Current matrix: 45 areas; FULL PASS 0 / PARTIAL 43 / FAIL 0 / BLOCKED 1 / NOT RUN 1. Google Sheets NOT RUN. Consent OTP remains BLOCKED; IMP-011 NOT PASS / NOT CLOSED.
 - **EXACT NEXT ACTION:** validate report counts and `git diff --check`, commit evidence, then inspect Google Sheets availability using only non-secret metadata; do not invoke sync/export or use credentials without Owner authorization.
+
+## Google Sheets prerequisites (2026-11-23)
+
+- Checked only non-secret local metadata: the configured service-account path was not readable in the isolated test API; test DB has 0 destinations, 0 sync configs, and 0 sync-log rows. No credential was opened; no primary-local Google config was read; no Google API request, connection test, sync or export was made.
+- Owner authorization in this session covered shipping credentials only. Google Sheets external integration is BLOCKED pending an authorized test service account and destination. Do not claim provider PASS.
+- Matrix now: 45 areas; FULL PASS 0 / PARTIAL 43 / FAIL 0 / BLOCKED 2 / NOT RUN 0. Blockers: Consent OTP (no authorized email/safe sink) and Google Sheets (no authorized test credential/destination). Fresh installer remains unverified within PARTIAL; most PARTIAL areas still lack full acceptance matrices. IMP-011 is NOT PASS / NOT CLOSED.
+- **EXACT NEXT ACTION:** `git diff --check`, validate all 45 matrix rows and current totals, self-review and commit this update. Then continue broadening incomplete PARTIAL workflows; do not close IMP-011 while acceptance gaps or blockers remain.
