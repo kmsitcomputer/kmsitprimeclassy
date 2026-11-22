@@ -185,4 +185,14 @@ Continue the remaining 13 NOT RUN areas beginning with a safe public read area (
 - Rerun real Chromium: draft product 201, variation 201, variation-fee write 200, two product/variation image uploads 201, managed detail 200, public detail 404, permanent delete 200. UI detail showed 1g variation, `Ukuran=1kg`, and separate product/variation primary images.
 - Post-cleanup DB counts for product, SKU, variation, fees and image rows are all zero; synthetic Super Admin removed; temporary media file count zero. Catalog remains PARTIAL.
 - Matrix remains 45: FULL PASS 0 / PARTIAL 43 / FAIL 0 / BLOCKED 2 / NOT RUN 0.
-- **Exact next action:** continue authorized warehouse/Agent stock receipt or transfer and the role-scoped stock lifecycle, then run the integrated Agent-to-consumer order workflow in `primeclassy_testing`; document and commit each evidence unit.
+- **Exact next action:** continue the positive warehouse receipt/transfer lifecycle only when it can be verified without deleting immutable stock movements; then run the integrated Agent-to-consumer order workflow in `primeclassy_testing`; document and commit each evidence unit.
+
+
+## Warehouse stock request/rejection workflow (2026-11-23)
+
+- Real Chromium: synthetic Gudang selected product 1 and submitted one transit addition request (201). On the successful Admin session, Admin-as-requester was denied 403 with XSRF present; empty reject reason was stopped in the UI without an API call; valid rejection returned 200. Gudang KPI and Admin summary returned 200 after the script waited for dashboard requests to finish.
+- Readback: request reached `rejected`; zero stock movements referenced it. The exact rejected test request and both synthetic users were removed; request-table count returned to prior baseline 3. No stock balance changed.
+- An initial unfinished request was removed only after verifying no movement; it arose from a temporary Admin password helper overwrite, recovered with a fresh random test-only password. No customer/primary-local/production credentials changed.
+- This verifies request/reject and role boundaries, not physical stock receipt. Do not bypass immutable-ledger safety by deleting movement rows.
+- Matrix remains 45: FULL PASS 0 / PARTIAL 43 / FAIL 0 / BLOCKED 2 / NOT RUN 0.
+- **Exact next action:** trace a positive receipt/transfer plus legitimate reversal/consumption path using the locked stock invariants; if no reversible end-to-end test exists, retain a valid isolated synthetic ledger fixture and continue the Agent-to-consumer workflow.
