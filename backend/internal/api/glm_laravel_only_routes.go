@@ -145,6 +145,7 @@ func (s *Server) registerGLMLaravelOnlyRoutes() {
 	s.mux.Handle("GET /api/v1/shipments/{shipment}/eligible-couriers", chain(http.HandlerFunc(s.handleShipmentEligibleCouriers), RequireAuth, s.RequireAgentLinked, koordGate))
 	s.mux.Handle("PATCH /api/v1/shipments/{shipment}/status", chain(http.HandlerFunc(s.handleShipmentStatus), RequireAuth, s.RequireAgentLinked, shipGate))
 	s.mux.Handle("PATCH /api/v1/shipments/{shipment}/items/{orderItem}/status", chain(http.HandlerFunc(s.handleShipmentItemStatus), RequireAuth, s.RequireAgentLinked, shipGate))
+	s.mux.Handle("POST /api/v1/shipments/{shipment}/items/{orderItem}/status", chain(http.HandlerFunc(s.handleShipmentItemStatusSpoofed), RequireAuth, s.RequireAgentLinked, shipGate))
 
 	// Management reports (ReportController) — read-only, role-gated per route below.
 	// Each route mirrors its Laravel route/middleware gate exactly (see backend/routes/api_v1.php).
@@ -239,6 +240,7 @@ func matchesGLMLaravelOnlyRoute(method, path string) bool {
 		"GET /api/v1/shipments/{shipment}/eligible-couriers",
 		"PATCH /api/v1/shipments/{shipment}/status",
 		"PATCH /api/v1/shipments/{shipment}/items/{orderItem}/status",
+		"POST /api/v1/shipments/{shipment}/items/{orderItem}/status",
 		"GET /api/v1/reports/cancellations-refunds",
 		"GET /api/v1/reports/couriers",
 		"GET /api/v1/reports/couriers-per-agent",
@@ -1913,7 +1915,13 @@ func (s *Server) handleShipmentItemStatus(w http.ResponseWriter, r *http.Request
 	var body struct {
 		Status string `json:"status"`
 	}
-	_ = httpx.DecodeJSON(r, &body)
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		if err := r.ParseMultipartForm(8 << 20); err == nil {
+			body.Status = r.FormValue("status")
+		}
+	} else {
+		_ = httpx.DecodeJSON(r, &body)
+	}
 	status := body.Status
 	if status == "" {
 		writeError(w, r, httpx.Validation(map[string][]string{"status": {i18n.ValidationMessage(LocaleFrom(ctx), "required", "status")}}))
@@ -1923,11 +1931,40 @@ func (s *Server) handleShipmentItemStatus(w http.ResponseWriter, r *http.Request
 		writeError(w, r, httpx.Validation(map[string][]string{"status": {i18n.ValidationMessage(LocaleFrom(ctx), "in", "status")}}))
 		return
 	}
-	if err := s.dispatchService().TransitionOrderItem(ctx, dispatchActor(r), shipmentID, itemID, status); err != nil {
+	var proof *media.Upload
+	if r.MultipartForm != nil && len(r.MultipartForm.File["proof"]) > 0 {
+		file := r.MultipartForm.File["proof"][0]
+		f, openErr := file.Open()
+		if openErr == nil {
+			content, readErr := io.ReadAll(io.LimitReader(f, 12<<20))
+			_ = f.Close()
+			if readErr == nil {
+				proof = &media.Upload{Filename: file.Filename, Content: content}
+			}
+		}
+	}
+	if err := s.dispatchService().TransitionOrderItem(ctx, dispatchActor(r), shipmentID, itemID, status, proof); err != nil {
 		writeDispatchError(w, r, err)
 		return
 	}
 	httpx.OK(w, nil, msg(ctx, "order.status_updated"), nil)
+}
+
+// Laravel routes multipart form-method-spoofed PATCH requests through the PATCH route.
+func (s *Server) handleShipmentItemStatusSpoofed(w http.ResponseWriter, r *http.Request) {
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		writeError(w, r, httpx.NewError(http.StatusMethodNotAllowed, msg(r.Context(), "system.generic_error")))
+		return
+	}
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		writeError(w, r, httpx.NewError(http.StatusBadRequest, msg(r.Context(), "system.generic_error")))
+		return
+	}
+	if strings.ToUpper(r.FormValue("_method")) != http.MethodPatch {
+		writeError(w, r, httpx.NewError(http.StatusMethodNotAllowed, msg(r.Context(), "system.generic_error")))
+		return
+	}
+	s.handleShipmentItemStatus(w, r)
 }
 
 func (s *Server) handleNotificationsAdminMarkRead(w http.ResponseWriter, r *http.Request) {

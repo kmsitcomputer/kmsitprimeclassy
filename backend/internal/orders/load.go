@@ -129,6 +129,9 @@ func (s *Service) loadOrder(ctx context.Context, orderID, paymentTxnID int64) (*
 		o.LoadTransactionVerification = true
 		p, err := s.loadPaymentTransaction(ctx, s.Database, paymentTxnID, false)
 		if err == nil {
+			if err := s.attachRelations(ctx, p, o.LoadTransactionCodProof, o.LoadTransactionVerification); err != nil {
+				return nil, err
+			}
 			o.Payment = p
 		} else if !errors.Is(err, sql.ErrNoRows) {
 			return nil, err

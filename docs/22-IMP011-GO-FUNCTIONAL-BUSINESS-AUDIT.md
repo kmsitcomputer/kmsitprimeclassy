@@ -188,3 +188,30 @@ The checked-in 45-area route snapshot remains the scope denominator. The earlier
 ## Remaining limitations and final verdict
 
 **Superseded verdict: NOT PASS.** See the dated continuation section above for current evidence and remaining blockers. The original paragraph reflects the initial audit point in time.
+
+## IMP-011 continuation — checkout, warehouse and courier completion (2026-11-22)
+
+All writes below used `primeclassy_testing` through a temporary API/browser stack. The main local database was not a mutation target; production was not accessed.
+
+### Newly completed browser workflow
+
+- With the test-only KMSIT route configured, browser checkout received an HTTP 200 quote for 3.33 km / Rp4,660 and created order `D-112600001` (test order id 2) for Rp52,160. This supersedes the earlier insufficient-stock attempt recorded above. The order detail returned HTTP 200 and had a shipment-linked item. Payment proof upload was synthetic; Finance approved the simulated bank-transfer payment in the testing UI, and the test order became `paid`.
+- Official warehouse UI flow added Transit stock, Admin approved the stock request, Koordinator requested fulfillment, Gudang handed over the item, and Koordinator received the proposal. The first receipt attempt reproduced MySQL argument count failure. Fixed the product/variation target argument handling in `backend/internal/inventory/proposals.go`; retry through the same browser workflow returned HTTP 200 and the proposal became approved. Sellable stock and reservation values were read back through the Go API.
+- Koordinator assigned the shipment to a test courier. Courier UI multipart method spoofing initially returned 404. Added a POST form-spoof route with explicit `_method=PATCH` validation and the same authentication, agent-link and role middleware. A real Playwright call then completed pickup and delivery with a synthetic proof image; both returned HTTP 200.
+- The real delivery test exposed two aggregate defects. A shipment aggregate attempted to write invalid `shipped` to the `shipments.status` enum; changed it to `in_transit`. It also classified completed `terkirim` items as `pending`; corrected the delivered predicate and timestamp predicate. **The aggregate correction was made after the successful browser transaction and still needs a fresh end-to-end regression.** Before correction, the test DB showed order/item `terkirim`, order payment `paid`, and shipment `pending`.
+- Order read omitted the bank-transfer verification relation, preventing Finance UI review. Added relation loading to both full order read paths and an isolated-testing-DB regression.
+
+### Verification performed in this continuation
+
+- API and dispatch packages compile with `APP_ENV=testing DB_DATABASE=primeclassy_testing go test ./internal/api ./internal/dispatch -run '^$' -count=1` — PASS (compile-only).
+- Inventory SQL-target regression passed; prior in-checkpoint order verification regression passed against the isolated test DB.
+- Playwright Chromium, real app UI/session, courier multipart pickup and delivery against test API — PASS (HTTP 200 for both transitions after spoof-route and proof handling fixes).
+- Database readback after courier flow — order `terkirim`, payment `paid`, item `terkirim`, shipment `pending`. This is evidence for the aggregate defect above, not a passing fulfillment state. The follow-up aggregate correction has not yet been re-run through a new browser transaction.
+- `docker compose build api` and local API recreation — PASS. Test-only API was recreated from the same isolated env and synthetic install marker. No provider key was output.
+
+### Open acceptance blockers
+
+- RajaOngkir and ORS historical credentials remain undecryptable; no historical key was found. Their live API, quote and checkout result remain **BLOCKED**. KMSIT real route is available; live fallback checkout result is evidenced above.
+- The shipment aggregate correction is unverified by a post-fix business transaction. Existing test order was created and completed before the final aggregate edit.
+- Full 45-area active workflow verification remains incomplete. Most modules still lack browser happy-path, validation, denial, persistence and cross-module evidence. REM-11 remains excluded.
+- No basis exists to declare all business workflows PASS. **IMP-011 remains NOT PASS / NOT CLOSED.**

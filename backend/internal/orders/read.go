@@ -445,6 +445,9 @@ func (s *Service) LoadOrderForRead(ctx context.Context, orderID int64, full bool
 					p.Instructions = decoded
 				}
 			}
+			if err := s.attachRelations(ctx, &p, order.LoadTransactionCodProof, order.LoadTransactionVerification); err != nil {
+				return nil, err
+			}
 			order.Payment = &p
 		}
 	} else if !errors.Is(err, sql.ErrNoRows) {

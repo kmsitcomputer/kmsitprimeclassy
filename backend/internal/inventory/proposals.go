@@ -560,7 +560,7 @@ func settleProposal(ctx context.Context, d *db.DB, actorID, agentID, proposalID 
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE warehouse_stocks SET quantity = quantity - ?, updated_at = UTC_TIMESTAMP()
 			WHERE agent_id = ? AND stock_type = 'transit' AND sub_location_id IS NULL AND `+targetClauseRaw(target),
-			total, agentID, nullableInt(target.ProductID), nullableInt(target.VariationID)); err != nil {
+			targetMutationArgs(total, agentID, target)...); err != nil {
 			return nil, err
 		}
 		// The shipping bucket may not exist yet — insert-or-increment in one statement (the row is protected by
@@ -574,11 +574,10 @@ func settleProposal(ctx context.Context, d *db.DB, actorID, agentID, proposalID 
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE warehouse_stocks SET quantity = quantity + ?, updated_at = UTC_TIMESTAMP()
 			WHERE agent_id = ? AND stock_type = 'shipping' AND sub_location_id IS NULL AND `+targetClauseRaw(target),
-			total, agentID, nullableInt(target.ProductID), nullableInt(target.VariationID)); err != nil {
+			targetMutationArgs(total, agentID, target)...); err != nil {
 			return nil, err
 		}
-		if _, err := tx.ExecContext(ctx, decrementReservation(target),
-			total, agentID, nullableInt(target.ProductID), nullableInt(target.VariationID)); err != nil {
+		if _, err := tx.ExecContext(ctx, decrementReservation(target), targetMutationArgs(total, agentID, target)...); err != nil {
 			return nil, err
 		}
 
@@ -979,6 +978,19 @@ func targetClauseRaw(t Target) string {
 		return "product_variation_id = ? AND product_id IS NULL"
 	}
 	return "product_id = ? AND product_variation_id IS NULL"
+}
+
+// reservationTargetID is the single foreign-key value accepted by targetClauseRaw and decrementReservation.
+// A product and a variation are mutually exclusive target variants (see Target's invariant in sellable.go).
+func reservationTargetID(t Target) int64 {
+	if t.VariationID != nil {
+		return *t.VariationID
+	}
+	return *t.ProductID
+}
+
+func targetMutationArgs(quantity int, agentID int64, t Target) []any {
+	return []any{quantity, agentID, reservationTargetID(t)}
 }
 
 func decrementReservation(t Target) string {

@@ -49,12 +49,12 @@ func (s *Service) TransitionShipment(ctx context.Context, a Actor, shipmentID in
 		return &DomainError{Status: 422, Message: fmt.Sprintf("Gunakan endpoint khusus untuk status \"%s\".", newStatus)}
 	}
 	return s.database.Tx(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		return s.transition(ctx, tx, a, shipmentID, 0, newStatus)
+		return s.transition(ctx, tx, a, shipmentID, 0, newStatus, nil)
 	})
 }
 
 // TransitionOrderItem ports CourierService::updateOrderItemStatus (per-ITEM work-unit path).
-func (s *Service) TransitionOrderItem(ctx context.Context, a Actor, shipmentID, orderItemID int64, newStatus string) error {
+func (s *Service) TransitionOrderItem(ctx context.Context, a Actor, shipmentID, orderItemID int64, newStatus string, evidence *media.Upload) error {
 	if newStatus != "dikirim" && newStatus != "terkirim" {
 		return &DomainError{Status: 422, Message: fmt.Sprintf("Gunakan endpoint khusus untuk status \"%s\".", newStatus)}
 	}
@@ -73,12 +73,12 @@ func (s *Service) TransitionOrderItem(ctx context.Context, a Actor, shipmentID, 
 		if itemShipment.Int64 != shipmentID {
 			return &DomainError{Status: 404, Message: "Data yang diminta tidak ditemukan."}
 		}
-		return s.transition(ctx, tx, a, shipmentID, orderItemID, newStatus)
+		return s.transition(ctx, tx, a, shipmentID, orderItemID, newStatus, evidence)
 	})
 }
 
 // transition is the shared core: Order → Shipment → items lock order.
-func (s *Service) transition(ctx context.Context, tx *sql.Tx, a Actor, shipmentID, onlyItemID int64, newStatus string) error {
+func (s *Service) transition(ctx context.Context, tx *sql.Tx, a Actor, shipmentID, onlyItemID int64, newStatus string, evidence *media.Upload) error {
 	var orderID, agentID int64
 	var orderStatus, shipmentStatus string
 	var providerCode sql.NullString
@@ -182,7 +182,13 @@ func (s *Service) transition(ctx context.Context, tx *sql.Tx, a Actor, shipmentI
 	// Office roles (agen/admin/super_admin bulk override) are exempt — they fall through Laravel's
 	// assertMayOperateShipment without the kurir proof branch.
 	if newStatus == "terkirim" && (a.Role == "kurir" || a.Role == "sales-kurir-sub" || a.Role == "koordinator-kurir") {
-		return &DomainError{Status: 422, Message: "Kurir wajib mengunggah bukti pengiriman untuk menandai order sebagai terkirim."}
+		if evidence == nil {
+			return &DomainError{Status: 422, Message: "Kurir wajib mengunggah bukti pengiriman untuk menandai order sebagai terkirim."}
+		}
+		mediableType := "App\\Models\\Shipment"
+		if _, err := media.Store(ctx, tx, "shipment_proof", *evidence, &mediableType, &shipmentID, &a.ID); err != nil {
+			return err
+		}
 	}
 	items, err := tx.QueryContext(ctx, `SELECT id, status, courier_fee_amount+0, stock_source, handed_over_at IS NULL
 		FROM order_items WHERE shipment_id = ? FOR UPDATE`, shipmentID)
