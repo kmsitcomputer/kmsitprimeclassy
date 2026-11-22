@@ -215,3 +215,126 @@ All writes below used `primeclassy_testing` through a temporary API/browser stac
 - The shipment aggregate correction is unverified by a post-fix business transaction. Existing test order was created and completed before the final aggregate edit.
 - Full 45-area active workflow verification remains incomplete. Most modules still lack browser happy-path, validation, denial, persistence and cross-module evidence. REM-11 remains excluded.
 - No basis exists to declare all business workflows PASS. **IMP-011 remains NOT PASS / NOT CLOSED.**
+
+## IMP-011 continuation — live shipping, checkout remediation, and current matrix (2026-11-23)
+
+This section is the current source of truth for the continuation. Earlier dated statements that RajaOngkir/ORS were credential-blocked, courier options were unavailable, the shipment aggregate lacked a fresh E2E, or Playwright was unavailable are superseded below. This supersession does **not** imply the remaining 45-area workflows passed.
+
+All application writes and orders below used `primeclassy_testing` through a temporary Go API and a freshly built SPA. `primeclassy_go_local` was not a write target during this continuation; production was not accessed. Provider keys came from the Owner’s authorized attachment, were entered only in the Agent UI against the test API, and were neither echoed nor included in screenshots, logs, this report, or Git. A DB readback confirmed the two saved provider ciphertexts contain neither Owner key as plaintext. The test API’s `APP_ENV=testing` / `DB_DATABASE=primeclassy_testing` were checked before it was recreated.
+
+### Defect register and fixes
+
+| ID | Reproduced defect / root cause | Fix and verification | State |
+|---|---|---|---|
+| D-01 | Checkout `POST /checkout/courier-options` was a placeholder that unconditionally returned 422 after validation. | It now shares checkout identity, ownership, line-weight, address and agent-profile validation, then returns live prices from the same guarded RajaOngkir service as the order quote. Prices are recalculated by `/checkout/quote`; the picker’s returned price is not trusted for order creation. Local DB-backed shipping regression and browser live quote passed. | Fixed |
+| D-02 | Disabling ORS in an Agent’s settings made offer eligibility fall back to KMSIT, but `openRouteDistance` still attempted ORS based only on its global flag. | Distance resolution now checks the Agent’s disabled-provider set before calling ORS. A DB-backed regression asserts ORS is not called and KMSIT supplies the distance. Real browser checkout with ORS disabled returned 200 / 3.33 km / Rp4.660; the Agent toggle was restored to active. | Fixed |
+| D-03 | A saved RajaOngkir/ORS key is deliberately write-only, but blank key on edit was validated as a missing required field, causing 422. | Blank means preserve the encrypted old key only after successful decryption with the configured `APP_KEY`. First-time blank save remains 422; unreadable ciphertext returns a safe 422 and is left byte-for-byte untouched. UI now explains this behavior. DB regression covers RajaOngkir and ORS; actual Agent UI blank-key edits returned 200 and both live connection tests still returned 200. | Fixed |
+| D-04 | Provider projection returned only RajaOngkir origin label, not its destination ID; a reload lost the ID needed to save other settings. | Safe non-secret `origin_destination_id` is returned, including legacy numeric IDs normalized to strings, and restored into the Agent form. Current test UI read ID `4816`, saved blank-key config with HTTP 200, and connected successfully. | Fixed |
+| D-05 | Shipment recomputation could write invalid `shipped`, classify completed items as pending, and omit terminal timestamps. | Aggregate status/timestamp handling was corrected in the earlier continuation. A fresh transaction below verifies delivered shipment and timestamps after the fix. | Fixed / fresh E2E passed |
+| D-06 | Courier return list used assignment as proof of pickup, showing post-pickup actions before the pickup event. | `picked_up_by_me` now comes from the courier’s pickup activity log. Browser return flow verified the pre-pickup and post-pickup action states and successful transitions. | Fixed |
+| D-07 | Admin return UI showed Finance-only refund action; Finance could not read the list route needed for its action. | Finance is allowed to read returns; refund action is restricted to Finance/Super Admin; schedule/review controls remain operational-role-only. UI tests and latest-browser role checks passed. | Fixed |
+| D-08 | Inventory proposal receipt had a SQL argument-count defect; transfer proof form method spoofing and order payment relation were incomplete. | Earlier fixes in the continuation corrected arguments, permitted explicit multipart `_method=PATCH` through courier middleware, and loaded transfer verification for order reads. Their browser/database evidence is recorded in the preceding section. | Fixed |
+| D-09 | Local checkout order creation hit MySQL 1449 because two self-sub shipment triggers named a missing definer. | The controlled local definer-only repair and before/after logical dump comparison are recorded above. A new order reached shipment creation and the post-fix shipment aggregate passed. Trigger bodies, stock rules, and production were unchanged. | Fixed / fresh E2E passed |
+
+### Live provider results
+
+| Provider / workflow | Browser + API evidence | Result |
+|---|---|---|
+| RajaOngkir / Komerce | Agent UI destination search `POST /agent/shipping-providers/1/destinations` HTTP 200, 103 destination choices; selected Bandung destination ID `4816`. Agent courier list HTTP 200; two supported courier choices were enabled and saved. Config save and connection test returned HTTP 200. | Live provider response received. No credentials were returned by the provider projection or stored in frontend state after save. |
+| RajaOngkir checkout picker | `POST /checkout/courier-options` HTTP 200 with 18 priced courier/service options. Current test build re-check: browser Review showed TIKI ECO at Rp6.000. | Live quote displayed in checkout. |
+| RajaOngkir order | Browser `POST /orders` HTTP 201 created test order `D-112600004`. Database readback: order state `diterima`, payment `unpaid`, shipping fee Rp6.000, total Rp53.500; linked RajaOngkir shipment `pending` with Rp6.000 fee snapshot and one linked item. | Internal test order created. No payment, courier booking, or external shipment was initiated. |
+| OpenRouteService | Agent UI saved the Owner key encrypted, connection test HTTP 200 returned a real route of 3.33 km / 6 minutes. Blank-key profile edits (`driving-hgv`, then restored `driving-car`) both returned HTTP 200; subsequent live connection still returned HTTP 200. | Live connection and supported route profile verified. The alternate profile was save-tested, not separately routed. |
+| ORS-backed checkout | Browser selected Kurir Toko; `/checkout/quote` HTTP 200 returned provider `openroute`, distance 3.33 km, shipping Rp4.660, total Rp52.160. | Live route/price shown in review. |
+| KMSIT Routing | Agent UI `POST /agent/shipping-providers/3/test` HTTP 200 returned 3.33 km / 4 minutes. A fresh browser run saved `motorcycle` temporarily with blank token, received HTTP 200 / 3.33 km / 4 minutes, restored `car`, and received HTTP 200 / 3.33 km / 4 minutes. Both configurations were testing-DB-only and the original `car` profile was restored. | Live route response received for both supported profiles; blank-token save retained the existing key. |
+| KMSIT fallback | Agent UI temporarily disabled ORS for this Agent, then a browser checkout quote returned HTTP 200, 3.33 km / Rp4.660 through the Kurir Toko method. The ORS switch was restored through the UI and read back active. The regression pins that disabled ORS is not called and KMSIT is selected. | Fallback verified; no fallback policy or tariff changed. |
+
+The Rajongkir order remains intentionally unpaid/pending. The prior test order `D-112600003` completed the internal bank-transfer simulation, warehouse/dispatch/courier delivery, commissions, return pickup, inspection/restock, and simulated Finance refund; it is the transaction that verified the fixed shipment aggregate. It was never a real payment or customer refund. Readback recorded order/item delivered and shipment `delivered` with both timestamps, then the return item completed and restock entered Transit. Three commissions remained approved (Agent Rp8.000, Sales Rp4.000, Courier Rp2.000); no duplicate was observed. The return/refund workflow did not trigger an external money transfer.
+
+Screenshots are stored outside Git at `/private/tmp/primeclassy-imp011-evidence/`, including `raja-latest-checkout-review.png`, `raja-order-created.png`, `openroute-checkout-review.png`, `kmsit-fallback-checkout.png`, `gps-map-checkout.png`, and `provider-secret-retention.png`. These screenshots do not show provider keys. A Playwright trace was **NOT RUN**; sanitized API path/method/status summaries were captured outside the repository.
+
+### GPS, geocoding, and map
+
+- Browser geolocation permission supplied test coordinates `-6.9147, 107.6098`; the checkout form displayed those coordinates and `POST /checkout/geocode` returned HTTP 200.
+- Reverse-geocode returned `matched:false`, so checkout correctly kept manual region selection. A single read-only Nominatim lookup returned public labels `Jawa Barat / Kota Bandung / Sumur Bandung / Babakan Ciamis`; no exact row exists for that full chain in `primeclassy_testing`. This is a test master-data mismatch, not evidence to guess or fuzzy-map a region. A valid matching region/address needs authoritative fixture data or a different test coordinate.
+- The built SPA has no `VITE_GOOGLE_MAPS_API_KEY`: checkout rendered its “map unavailable” state and emitted no Google Maps request. Actual map rendering is **BLOCKED** on local build configuration. No Maps key was inferred or exposed.
+- Saved-address checkout and manual-address fallback were exercised. GPS permission denial, map click/autocomplete, and responsive tablet/mobile flows remain NOT RUN.
+
+### Regression and local build evidence
+
+- `APP_ENV=testing DB_DATABASE=primeclassy_testing go test ./internal/agentadmin -count=1` — PASS, including encrypted-secret preservation, first-time required-key validation, unreadable-ciphertext no-mutation, and origin-ID projection.
+- `APP_ENV=testing DB_DATABASE=primeclassy_testing go test ./internal/api -count=1` — PASS.
+- `APP_ENV=testing DB_DATABASE=primeclassy_testing go test ./internal/shipping -count=1` — PASS, including live-courier-options contract and disabled-ORS → KMSIT regression.
+- `go vet ./internal/api ./internal/agentadmin ./internal/checkout ./internal/shipping ./internal/courier ./internal/dispatch ./internal/inventory ./internal/orders` — PASS.
+- `APP_ENV=testing DB_DATABASE=primeclassy_testing go build ./cmd/api` and `docker compose build api` — PASS. The temporary test API was recreated from that image and stayed attached only to the testing database. The primary local API container was not restarted; there was no production deployment.
+- `npm run test -- --run src/views/admin/__tests__/AdminReturnsView.spec.ts src/views/dashboard/__tests__/AgentShippingProvidersKmsit.spec.ts` — PASS, 14 tests.
+- `npm run type-check` and `npm run build-only` — PASS. Vite emitted the existing large-chunk advisory.
+- Real Chromium Playwright ran against the rebuilt SPA and testing API. RajaOngkir quote/order, ORS checkout quote, KMSIT fallback checkout, Finance/Admin return permissions, live provider settings/connection, and GPS/manual-fallback checks are recorded above.
+- `git diff --check` — PASS. Code/test commit: `0dbc4c47e47deb3cbf66b92a08f3356a5d46a56a` on branch `main`. Report update is being committed separately. Build image is local only; testing API is current, primary local API is not restarted, and production remains untouched.
+
+### Current 45-area functional matrix
+
+Area-level status is intentionally PARTIAL unless the area’s applicable UI/API/DB/negative/RBAC workflows were all audited. A passing representative path does not make a whole area PASS. The migration denominator remains 45 areas / 375 active Go routes; REM-11 remains excluded.
+
+| Area | Representative workflow / role | UI | API | DB | Negative / RBAC | Status / evidence |
+|---|---|---|---|---|---|---|
+| Addresses | Konsumen selects saved address; GPS coordinates/manual fallback | Partial | Geocode 200, unmatched | Read-only master lookup | Exact-match fails closed | PARTIAL — GPS screenshot |
+| Admin operations | Admin return controls and role access | Partial | Return list 200 | Return workflow rows | Admin has no refund action | PARTIAL — RBAC browser check |
+| Agent | Agen profile and shipping configuration | Partial | Profile/provider routes 200 | Encrypted test configs | Blank-key retention tested | PARTIAL — provider/browser evidence |
+| Agent directory | Directory browse/search/permissions | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| CMS articles | Article admin and storefront render | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Identity/session | Seeded active roles login/session/logout | Partial | Login/me/logout previously 200/401 as expected | Session lifecycle sampled | Full IDOR/cross-agent matrix absent | PARTIAL — role smoke only |
+| Catalog bestsellers | Bestseller listing/configuration | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Catalog | Storefront product listing/detail/cart | Partial | Product and catalog reads 200 | Seed product/cart used | Catalog CRUD/ownership not audited | PARTIAL — checkout browser |
+| Catalog categories | Category browse and management | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Checkout | Raja shipping order and ORS/KMSIT quotes | Partial | Courier options/quote/order 200/201 | Order/shipment fee readback | Validation matrix incomplete | PARTIAL — live provider E2E |
+| CMS admin | CMS management workflows | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Commissions | Order #4 commission recipients/amounts | Partial | Workflow-created | Three approved rows verified | Settlement/negative cases absent | PARTIAL — DB readback |
+| Consent-events | Event capture and scoped reads | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Consent | Consent state and revocation | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| CRM | Customer/search/assisted workflows | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Dashboard | Role landing/dashboard smoke | Partial | Dashboard reads sampled | Full metric reconciliation absent | Role content/branch matrix absent | PARTIAL — seeded role smoke |
+| Delivery refusals | Refusal/cancel/retry transitions | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Dispatch | Koordinator fulfillment/assignment | Partial | Request/receive/assign 200 | Shipment state read | Full denial/concurrency matrix absent | PARTIAL — order #4 workflow |
+| Google Sheets | OAuth/sheet sync/export | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| CMS homepage | Homepage blocks and storefront | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Installer | Fresh install/recovery path | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Invoices | Invoice create/print/payment grouping | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Courier | Pickup/delivery and return pickup | Partial | Item status/proof/return 200 | Shipment/item/audit verified | Courier ownership matrix incomplete | PARTIAL — order #4 workflow |
+| Languages | Locale management/fallback | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Catalog management | Category/product administration | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Media | Synthetic payment/shipment proof upload | Partial | Uploads returned success | Media refs read in workflow | MIME/size/access matrix absent | PARTIAL — synthetic proofs |
+| Notifications | Notification preferences/dispatch | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Item receipts | Warehouse handover/receipt proposal | Partial | Proposal/receive 201/200 | Stock movement readback | Duplicate/overreceipt tests absent | PARTIAL — order #4 workflow |
+| Orders | KMSIT order delivered/returned; Raja order created | Partial | Create/read/payment/fulfillment sampled | Totals/statuses/shipment linked | Idempotency/double-submit matrix absent | PARTIAL — orders #4 and #5 |
+| CMS pages | Page CRUD/public render | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Payment proofs | Synthetic transfer proof and Finance simulation | Partial | Upload/review/approve 200 | Payment status/amount verified | Reject/idempotency cases absent | PARTIAL — order #4 |
+| Products | Kue Lumpur storefront/checkout | Partial | Detail/list 200 | Existing fixture product only | New product CRUD/duplicate validation absent | PARTIAL — storefront path |
+| Profile | Agent store profile update/reload | Partial | Save/read sampled | Test Agent profile readback | Invalid/cross-agent profile cases absent | PARTIAL — earlier browser evidence |
+| Promotions | Promotion CRUD/applicability | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Referral | Referral attribution/commission rules | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Regions | Raja destination search and reverse-geocode | Partial | Search/geocode 200 | Master mismatch confirmed | No fuzzy mapping | PARTIAL — provider/GPS evidence |
+| Reporting | Sales/stock/finance report reconciliation | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Returns | Consumer request → pickup → inspection → refund simulation | Partial | Workflow transitions 200 | Restock/refund/order ledger checked | Repeated refund/invalid return matrix absent | PARTIAL — completed return #1 |
+| Website settings | Site metadata/configuration | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Shipping/delivery | RajaOngkir, ORS, KMSIT and fallback | Partial | Live tests/quotes 200 | Encrypted configs and fee snapshots | Timeout/quota/invalid provider matrix absent | PARTIAL — live provider evidence |
+| Agent inventory | Official receipt/fulfillment and source checks | Partial | Warehouse/dispatch actions sampled | Transit/sellable movement read | Concurrency/over-request cases incomplete | PARTIAL — order #4 workflow |
+| Sub inventory | Sub ownership, transfer and reservation lifecycle | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| User management | Synthetic Korsal creation/login | Partial | Create/login sampled | User row/API list verified earlier | New Agent activation/cross-agent matrix absent | PARTIAL — seeded branch workflow |
+| Warehouse stock | Official stock receipt and balance | Partial | Proposal/receipt 201/200 | Transit/inventory readback | Insufficient/duplicate receipt cases absent | PARTIAL — order #4 workflow |
+| Warehouse operations | Request → approval → handover → receipt | Partial | Role transitions sampled | Ledger movement checked | Concurrency/denial/full rollback matrix absent | PARTIAL — order #4 workflow |
+
+**Area totals:** 45 areas; 23 PARTIAL; 22 NOT RUN; 0 fully audited PASS; 0 known unresolved runtime FAIL in the representative flows above. The sub-workflow catalog itself is incomplete, so an exact total of all business workflows discovered/tested would be misleading; this remains an acceptance gap.
+
+### Remaining blockers and verdict
+
+- **A-01 — Acceptance breadth:** 22 areas remain NOT RUN and 23 are only representative-path PARTIAL. New Agent creation/activation, new product/category CRUD, authorized stock receipt for a newly created Agent, broad role CRUD/denial/cross-Agent isolation, settlement/reporting, and remaining active modules still need real UI/API/DB tests. REM-11 stays excluded.
+- **A-02 — Map configuration:** testing build has no `VITE_GOOGLE_MAPS_API_KEY`; map rendering and map-picker interaction cannot be verified until a valid local test configuration is supplied. Do not infer or copy a production key.
+- **A-03 — Reverse-geocode fixture match:** the live public geocoder’s exact Bandung village/district chain is absent from the current test master data. GPS coordinates are captured and manual fallback works; exact automatic region selection remains unverified. Resolve only with authoritative region fixture data or a matching test coordinate.
+- **A-04 — Provider negative matrix:** live happy paths and both KMSIT profiles passed, but invalid credential, invalid origin/destination, no courier, timeout, rate-limit, malformed provider response, and ORS failure-triggered fallback still lack end-to-end evidence. Stub regressions cover selected parser/fallback behavior only.
+- **A-05 — Browser evidence breadth:** no sanitized trace, tablet/mobile sweep, console-error assertion, or all-role functional dashboard matrix was completed. Most areas still require real browser workflows.
+
+**Final verdict: NOT PASS / IMP-011 NOT CLOSED.** Shipping credentials, provider connectivity, live quote/checkout, current test ciphertext use, trigger repair, and representative order/fulfillment/return flows now have real evidence. The all-active-workflows acceptance condition is not met while A-01 through A-05 remain open. The local source commit is `0dbc4c47e47deb3cbf66b92a08f3356a5d46a56a`; the testing API runs the current source image, the primary local API was not restarted, and no production deployment occurred.
+
+### Follow-up: KMSIT supported routing profiles (2026-11-23)
+
+Real Chromium against the testing SPA/API logged in as the test Agent, saved the KMSIT profile as `motorcycle` with the token field blank, ran `POST /api/v1/agent/shipping-providers/3/test`, and observed HTTP 200 with 3.33 km / 4 minutes. The browser then restored `car`, re-ran the live test, and observed the same HTTP 200 / 3.33 km / 4 minutes. Both profile saves returned HTTP 200; the final UI reflected `car`. Provider credential was neither read nor displayed. This closes the alternate-profile happy-path item only; provider negative/error cases remain open.
