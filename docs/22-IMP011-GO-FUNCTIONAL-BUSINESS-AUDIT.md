@@ -282,7 +282,7 @@ Area-level status is intentionally PARTIAL unless the area’s applicable UI/API
 | Agent | Agen profile and shipping configuration | Partial | Profile/provider routes 200 | Encrypted test configs | Blank-key retention tested | PARTIAL — provider/browser evidence |
 | Agent directory | Directory browse/search/permissions | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | CMS articles | Article admin and storefront render | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
-| Identity/session | Seeded active roles login/session/logout | Partial | Login/me/logout previously 200/401 as expected | Session lifecycle sampled | Full IDOR/cross-agent matrix absent | PARTIAL — role smoke only |
+| Identity/session | Seeded active roles login/session/logout; consumer own-order vs other-owner read | Partial | Login/me/logout and owner-scoped order reads | Own order 9 HTTP 200; other consumer order 2 HTTP 404 | Full IDOR/cross-agent matrix absent | PARTIAL — role smoke + ownership probe |
 | Catalog bestsellers | Bestseller listing/configuration | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | Catalog | Storefront product listing/detail/cart | Partial | Product and catalog reads 200 | Seed product/cart used | Catalog CRUD/ownership not audited | PARTIAL — checkout browser |
 | Catalog categories | Category browse and management | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
@@ -305,7 +305,7 @@ Area-level status is intentionally PARTIAL unless the area’s applicable UI/API
 | Media | Synthetic payment/shipment proof upload | Partial | Uploads returned success | Media refs read in workflow | MIME/size/access matrix absent | PARTIAL — synthetic proofs |
 | Notifications | Notification preferences/dispatch | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | Item receipts | Warehouse handover/receipt proposal | Partial | Proposal/receive 201/200 | Stock movement readback | Duplicate/overreceipt tests absent | PARTIAL — orders #4/#9 workflow |
-| Orders | Live Raja order paid and delivered; previous return/refund workflow | Partial | Quote/order/payment/fulfillment sampled | Totals/statuses/shipment linked | Idempotency/double-submit matrix absent | PARTIAL — orders #4/#5/#9 |
+| Orders | Live Raja order paid and delivered; previous return/refund workflow | Partial | Quote/order/payment/fulfillment sampled | Totals/statuses/shipment linked | Cross-owner read denied (404); idempotency/double-submit matrix absent | PARTIAL — orders #4/#5/#9 |
 | CMS pages | Page CRUD/public render | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | Payment proofs | Synthetic transfer proof and Finance simulation | Partial | Upload/review/approve 200 | Payment status/amount verified | Reject/idempotency cases absent | PARTIAL — orders #4/#9 |
 | Products | Kue Lumpur storefront/checkout | Partial | Detail/list 200 | Existing fixture product only | New product CRUD/duplicate validation absent | PARTIAL — storefront path |
@@ -342,7 +342,7 @@ Real Chromium against the testing SPA/API logged in as the test Agent, saved the
 
 ### Follow-up: complete Agent branch order fulfillment (2026-11-23)
 
-A fresh synthetic branch workflow was executed in a real Chromium browser against the rebuilt local SPA and the isolated Go test API (`APP_ENV=testing`, `DB_DATABASE=primeclassy_testing`). The main-local database was not a write target and production was not accessed. For continuity, a random temporary password was set only for the synthetic Koordinator and Kurir test users in `primeclassy_testing`; no business user credential or provider secret was changed. Temporary passwords and hash helper files were kept outside Git and removed after the run.
+A fresh synthetic branch workflow was executed in a real Chromium browser against the rebuilt local SPA and the isolated Go test API (`APP_ENV=testing`, `DB_DATABASE=primeclassy_testing`). The main-local database was not a write target and production was not accessed. For continuity, a random temporary password was set only for the synthetic Koordinator and Kurir test users in `primeclassy_testing`; no business user credential or provider secret was changed. Temporary passwords and hash helper files for synthetic Koordinator, Kurir, and Konsumen accounts were kept outside Git and removed after their browser runs.
 
 - A new synthetic Agent was registered and configured its own store profile through the browser. The Agent created synthetic Admin and Gudang users; Gudang requested one Kue Lumpur unit and Admin approved it. Agent sellable readback moved Transit 0→1 and Available 0→1. A new consumer registered with that Agent referral attribution; catalog showed the real fixture product and available stock.
 - Agent saved the Owner-authorized RajaOngkir and ORS credentials through the UI into the test database, selected a live Bandung destination and enabled courier services. Provider connection tests passed (HTTP 200). Checkout displayed 18 live courier/service options, selected TIKI ECO Rp6.000, and `/checkout/quote` returned HTTP 200 (total Rp53.500). The ORS route with distinct coordinates returned HTTP 200 / 2.47 km / 6 minutes. No key or ciphertext was included in output or evidence.
@@ -353,3 +353,8 @@ A fresh synthetic branch workflow was executed in a real Chromium browser agains
 - This fresh transaction verifies the post-fix delivered shipment aggregate in browser/UI plus database (superseding the earlier pre-fix aggregate failure evidence). It does not close negative-path, concurrency, reconciliation or 45-area coverage requirements. The Playwright trace was NOT RUN; the transaction was an internal test only, with no carrier booking or external shipment.
 
 **Status remains NOT PASS / NOT CLOSED.** The area matrix remains 45 total: 23 PARTIAL, 22 NOT RUN, 0 fully audited PASS. Existing open items A-01 through A-05 remain active: broad API/role/error/RBAC coverage; absent Google Maps test key; exact reverse-geocode region fixture mismatch; provider negative/failure matrix; and trace/responsive/console verification. Local code commit remains `0dbc4c47e47deb3cbf66b92a08f3356a5d46a56a`; no code was changed in this follow-up. Test API is running the current local image; primary local API was not restarted; no deployment occurred.
+
+
+### Follow-up: consumer order ownership check (2026-11-23)
+
+Using the synthetic Konsumen account for order 9 in real Chromium, `GET /api/v1/orders/9` returned HTTP 200. Reading order 2, which belongs to another consumer and another Agent in `primeclassy_testing`, returned HTTP 404 with the standard envelope and no order data. The test consumer was not allowed to enumerate or read the other user’s order. This is sampled owner isolation evidence only; broader cross-Agent, admin/role, and order mutation IDOR cases remain open under A-01.
