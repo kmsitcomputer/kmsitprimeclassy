@@ -297,7 +297,7 @@ Area-level status is intentionally PARTIAL unless the area’s applicable UI/API
 | Dispatch | Koordinator fulfillment/assignment | Partial | Request/receive/assign 200 | Shipment state read | Full denial/concurrency matrix absent | PARTIAL — orders #4/#9 workflow |
 | Google Sheets | OAuth/sheet sync/export | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | CMS homepage | Public product block rendering | Partial | `/homepage` 200; synthetic image loaded at desktop/tablet/mobile | Active block links product 1; test-only file supplied in isolated API storage | Empty/error content and admin edits/permission untested | PARTIAL — browser and responsive probe |
-| Installer | Fresh install/recovery path | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Installer | Existing install state and sealed setup guard | Partial | Real Chromium `/setup` redirected to `/`; install status 200; requirements endpoint 403 when locked | Read-only status confirmed schema and Super Admin present; no writes | Installed guard verified; fresh-database provisioning path untested | PARTIAL — installed environment only |
 | Invoices | Existing issued order PDF download and owner/branch access | Partial | Same-branch Admin invoice HTTP 200 `application/pdf`; other branch 403; anonymous 401 | Order 9 stayed issued with one invoice snapshot before/after | Role/branch denial sampled; payment grouping, invoice config and PDF/layout matrix untested | PARTIAL — real Chromium + DB readback |
 | Courier | Pickup/delivery and return pickup | Partial | Item pickup/delivery proof 200 | Shipment/item/audit verified | Courier ownership matrix incomplete | PARTIAL — orders #4/#9 workflow |
 | Languages | Public UI locale switch and persisted fallback | Partial | `GET /languages` HTTP 200 (`id`,`en`); UI switches English and Arabic | Browser local preference persisted on reload; no DB mutation | CMS language activation/translation fallback not tested | UI route public; language admin RBAC not tested | PARTIAL — Chromium English/Arabic and RTL |
@@ -434,3 +434,11 @@ The product-management UI showed the existing category tree to a temporary Super
 This is category-only coverage. Product create/edit/archive/import, create-only Agent/Admin category restrictions, hierarchy/cycle/parent conflicts, and full catalog integration remain untested.
 
 **Updated area totals:** 45 areas: FULL PASS 0, PARTIAL 40, FAIL 0, BLOCKED 1, NOT RUN 4. Catalog management is PARTIAL; Consent OTP lifecycle remains BLOCKED; IMP-011 remains NOT PASS / NOT CLOSED. No source code changed.
+
+### Follow-up: Installer state and first-run boundary (2026-11-23)
+
+Real Chromium navigated to `/setup` against the isolated, already-installed test API. The router redirected to `/`. `GET /api/v1/install/status` returned 200 with `installed`, `has_tables` and `has_super_admin` all true. `GET /api/v1/install/requirements` returned 403 because the installation lock is present. This confirmed the post-install guard without attempting any installer writes.
+
+Fresh installation remains unverified. The test environment already has a full schema and the checked-in `backend/cmd/migrate` intentionally provisions only Go-owned runtime tables (`pc_go_sessions`), not the business domain schema. No canonical full schema bootstrap/fresh database fixture is present in the repository, and no second disposable schema was provisioned in this probe. Do not claim first-run install PASS based on the locked-state check. A verified full schema bootstrap fixture/source is needed to exercise the wizard end to end without reintroducing Laravel.
+
+**Updated area totals:** 45 areas: FULL PASS 0, PARTIAL 41, FAIL 0, BLOCKED 1, NOT RUN 3. Installer is PARTIAL for installed-state guard only; fresh provisioning remains an explicit acceptance gap. IMP-011 remains NOT PASS / NOT CLOSED. No source code changed.

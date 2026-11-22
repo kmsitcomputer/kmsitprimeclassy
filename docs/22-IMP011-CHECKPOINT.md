@@ -137,3 +137,10 @@ Continue the remaining 13 NOT RUN areas beginning with a safe public read area (
 - First run's locator matched parent rows along with the target and stopped. The first synthetic category it had already created was then identified by exact test name and removed by UI; subsequent corrected locator cycle passed. No unintended change remains.
 - Catalog management becomes PARTIAL (category path only). Product management/import and create-only role matrix remain NOT RUN. Current matrix: 45 areas; FULL PASS 0 / PARTIAL 40 / FAIL 0 / BLOCKED 1 / NOT RUN 4. Consent OTP remains BLOCKED. IMP-011 NOT PASS / NOT CLOSED.
 - **EXACT NEXT ACTION:** validate report matrix and `git diff --check`, self-review, commit docs, then proceed to remaining safe NOT RUN areas.
+
+## Installer installed-state guard (2026-11-23)
+
+- Real Chromium `/setup` against the testing deployment redirected to `/`; `GET /api/v1/install/status` 200 reports installed/tables/Super Admin true. Requirements endpoint 403 due to installation lock. This was read-only; no `.env`, DB, or lock file changed.
+- Fresh install remains unverified. `backend/cmd/migrate` only provisions Go runtime-owned `pc_go_sessions`; repository has no full business-schema bootstrap/fresh DB fixture. Do not run the wizard against the existing test DB, and do not claim full installer PASS. Need canonical full schema source or isolated bootstrap fixture.
+- Installer area becomes PARTIAL for installed-state guard only. Current matrix: 45 areas; FULL PASS 0 / PARTIAL 41 / FAIL 0 / BLOCKED 1 / NOT RUN 3. Consent OTP remains BLOCKED. IMP-011 is not closed.
+- **EXACT NEXT ACTION:** verify report and `git diff --check`, self-review/commit, then continue delivery refusals, Google Sheets status/safe read, or Sub inventory as possible.
