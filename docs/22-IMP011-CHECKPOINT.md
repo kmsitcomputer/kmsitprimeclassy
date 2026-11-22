@@ -114,3 +114,11 @@ Continue the remaining 13 NOT RUN areas beginning with a safe public read area (
 - Invoices becomes PARTIAL. Payment grouping, config variants, PDF visual/contents and broader role/owner matrix remain untested. Temporary Admin password/hash files were deleted. No source changed.
 - Current 45-area totals: FULL PASS 0 / PARTIAL 37 / FAIL 0 / BLOCKED 1 / NOT RUN 7. IMP-011 remains NOT PASS / NOT CLOSED.
 - **EXACT NEXT ACTION:** `git diff --check`, inspect and validate the 45-row status counts, commit the documentation, then continue a safe NOT RUN area.
+
+## CMS Admin draft lifecycle (2026-11-23)
+
+- CMS routes enforce `super_admin`. Created one synthetic Super Admin user in `primeclassy_testing`, used a random password, and deleted the test user after the browser run. Password/hash files were removed. No real account was modified.
+- Real Chromium: CMS article list 200; duplicate slug returned 422 field `slug`; unique draft create 201 and appeared in UI; public draft detail returned 404; UI delete 200; anonymous admin list 401. Direct read-only SQL after cleanup confirmed the temporary article slug and synthetic user id each have zero rows.
+- CMS admin is PARTIAL; only draft Article CRUD/negative case covered. Pages, homepage blocks, media/languages, other-role denial and translation breadth remain open. No source changed. No external traffic.
+- Current area counts: 45 areas; FULL PASS 0 / PARTIAL 38 / FAIL 0 / BLOCKED 1 / NOT RUN 6. IMP-011 remains NOT PASS / NOT CLOSED.
+- **EXACT NEXT ACTION:** review `git diff`, validate matrix row/status totals and `git diff --check`, commit evidence, then continue with a safe NOT RUN area.
