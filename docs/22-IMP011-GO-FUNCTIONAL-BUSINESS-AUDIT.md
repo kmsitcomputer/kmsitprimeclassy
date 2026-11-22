@@ -136,6 +136,55 @@ This session did not exercise all 45 areas’ happy paths, invalid input, permis
 - `git diff --check` — PASS.
 - Imported local DB / production DB / production services — no writes from this audit.
 
+
+## IMP-011 continuation — owner-authorized provider and browser work (2026-11-22)
+
+This evidence supersedes the earlier point-in-time statements above about the local trigger repair, available browser tooling, live KMSIT reachability, and browser execution. It does not supersede the `NOT RUN`/`PARTIAL` statuses for workflows that remain unverified.
+
+### Database trigger remediation and integrity
+
+- Read-only metadata audit of `primeclassy_go_local`: 128 tables, five triggers, no routines or views. The two self-sub courier triggers alone referenced the unavailable `prime_app@%` definer. Their complete definitions and SQL mode/charset metadata were preserved in external logical backups before change.
+- Logical pre-change backup: `/private/tmp/primeclassy_go_local_imp011_20261122_1645.sql` (4,251,776 bytes; SHA-256 `152c37b0da245515ad50792598b83239154911c09f5239a2bbdd67f2bdd3fc6e`). A post-change logical dump compared equal after normalizing only the two definer strings and dump timestamp. Trigger bodies, schema, and data were unchanged. Both definers now resolve to the authenticated schema account `primeclassy_app@%`.
+- This was a local development database only. No production endpoint or database was accessed. Test DB backup: `/private/tmp/primeclassy_testing_imp011_before_trigger_repair.sql` (295,645 bytes; SHA-256 `cd04f9af72222be98de631c01dcfeff594c304c61672990c6c488e800b4d05d1`). Its five trigger definitions were preserved; only missing definer values were normalized. Post-dump comparison confirmed equality after those definer-only changes.
+- Regression evidence: serialized `bash tools/parity/run_go_tests.sh` passed after trigger repair, including all Go packages and database-backed inventory/shipping/API tests. An actual order insert was attempted in browser but business validation rejected it before shipment creation because test Agent sellable stock was 0; therefore the trigger path was not re-exercised through a successful order. Trigger repair is **SCHEMA VERIFIED; ORDER E2E NOT VERIFIED**.
+
+### Encryption compatibility and provider results
+
+- Laravel `encrypted:array` envelope format is compatible with Go AES-256-CBC when the matching `APP_KEY` is available. Main local DB contained five valid Laravel envelopes (KMSIT 1, ORS 2, RajaOngkir 2). The current Go key decrypted the one KMSIT config, but neither ORS nor RajaOngkir configs. Available historical Laravel/IMP-010 environment sources were checked without printing keys; none supplied a key that decrypted those four rows, and no `APP_PREVIOUS_KEYS` was configured. Main DB was read only.
+- Under the explicit owner authorization, the decryptable KMSIT encrypted blob was copied unchanged to the isolated testing DB for the synthetic Agent fixture. A guarded live routing request succeeded through both the Go service and the browser UI (HTTP 200); the service returned a real 3.33 km route for the isolated test fixture. A separate read-only request against the main local config also returned a route (10.1 km). No API key/token was printed, logged, screenshotted, or written to Git.
+- RajaOngkir destination search, courier list, live quote, and provider connection **BLOCKED**: historical key unavailable. ORS connection and route **BLOCKED** for the same reason; the configured runtime has no ORS key. No substitute key was used. KMSIT real server connection and route are **PASS**; provider-specific checkout quote remains partial (see below).
+
+### Real browser results and order attempt
+
+- Chromium/Playwright 1.64.1 ran against the rebuilt frontend with a temporary Go API connected only to `primeclassy_testing`. The temporary browser/API containers were stopped afterward. Main local API, SPA, and Nuxt were rebuilt from current source and healthy; local routes `/up`, `/api/v1/install/status`, `/`, and `/products` returned HTTP 200. Production was not changed.
+- Ten seeded active roles (Super Admin, Agen, Admin, Finance, Sales, Sub, Gudang, Koordinator, Kurir, Konsumen) each passed browser login → role landing/dashboard → `/auth/me` session check → logout; logout returned 200 and subsequent session check returned 401. The Agent UI also saved and reloaded store profile (PUT 200), tested real KMSIT (200), created a synthetic Korsal (201; visible through database-backed API list), and logged the Korsal in (200). Screenshots and sanitized summaries are outside the repository at `/private/tmp/primeclassy-imp011-evidence/`.
+- Consumer browser workflow added the seeded Kue Lumpur product to cart, loaded the saved address, chose Kurir Toko, selected manual bank transfer, and reached review. `/api/v1/checkout/quote` returned 200. The displayed quote had 0 km / Rp0 shipping. The seeded destination lacked usable route coordinates, so this run could not evaluate the KMSIT checkout fallback; it does **not** prove a provider pricing defect or a successful fallback calculation. GPS permission/geolocation and map tile rendering were not verified.
+- Browser order submission returned HTTP 422 with `Stok tidak mencukupi untuk "Kue Lumpur"` (`available=0`, `requested=1`). This is consistent with the isolated fixture lacking Agent sellable inventory. The API rejection occurred before a valid order was returned; a before/after aggregate database query was not captured, so DB-side absence of partial effects is **NOT VERIFIED**. No real payment occurred. Because the order did not reach shipment insertion, successful order/fulfillment and the repaired trigger remain unverified end to end. The order failure is not a 500 or trigger error.
+- KMSIT was restored inactive in the isolated test DB after the fallback setup. The synthetic tariff/config/test fixture state is confined to `primeclassy_testing` and is reset by the repository fixture loader. No main local DB provider active flags or credentials were modified.
+
+### Updated active-area matrix summary
+
+The checked-in 45-area route snapshot remains the scope denominator. The earlier route table marks migration coverage only; this table records the continuation’s browser evidence. Every area not named below remains **NOT RUN** for functional end-to-end coverage (happy path + validation + permissions + DB effects + frontend contract + integration/error handling).
+
+| Areas | Current continuation evidence | Status |
+|---|---|---|
+| Identity & session | Ten seeded roles logged in, loaded role landing page and `/auth/me`, logged out; tested login/session lifecycle only | PARTIAL — dashboard content and full RBAC matrix not audited |
+| agent | Agent store profile save/reload (200); real KMSIT test (200); synthetic Korsal creation and Korsal login | PARTIAL |
+| Checkout | Real browser product → cart → saved address → shipping/payment → quote 200; quote is 0 km/Rp0 due fixture coordinates; order rejected on unavailable stock | PARTIAL / BLOCKED for valid quote and order |
+| Orders | Browser order API reached; rejected with stock validation before insert | BLOCKED for successful order state transitions |
+| Shipping & delivery | Live KMSIT route/test passed; checkout route fallback not proven; Raja/ORS unavailable | PARTIAL |
+| Regions / addresses | Saved test address loaded; GPS, reverse geocode in browser, address mutation, and map not verified | PARTIAL |
+| commissions, products/catalog, inventory, payments, fulfillment, returns/refunds, CMS/storefront, dashboards/reporting, and all other matrix areas | No complete real browser happy/negative/RBAC/integrity audit in this continuation | NOT RUN (unless separately marked in the earlier evidence table) |
+
+### Remaining blockers and verdict
+
+- **B-01 — Historical encryption key:** RajaOngkir and ORS saved ciphertext cannot be decrypted by any available authorized local key source. Owner must provide the historical Laravel `APP_KEY`/`APP_PREVIOUS_KEYS` or restore those provider credentials through the supported UI. Existing rows were not altered.
+- **B-02 — Checkout test data and inventory workflow:** current isolated checkout fixture provides no Agent sellable stock for the selected product and a destination without usable coordinates. A valid warehouse-authorized stock receipt/transfer workflow and test address with coordinates are required to prove live route quote and successful order creation. The tested agent must not bypass stock authorization with direct production-like data edits.
+- **B-03 — Incomplete 45-area audit:** actual browser workflows, input validation, denied access, DB integrity and integration/error paths remain untested across most areas. No evidence supports the requested all-active-business-workflows PASS.
+- **B-04 — RajaOngkir and ORS live integrations:** blocked by B-01; no live provider response claimed.
+
+**Final verdict: NOT PASS / IMP-011 NOT CLOSED.** The local trigger metadata repair, Go regression suite, role login/session smoke, Agent profile/Korsal UI workflow, and live KMSIT route are evidenced. Acceptance is not met: Raja/ORS are credential-blocked, provider-backed checkout quote is unverified, browser order creation stops at stock validation, and most of the 45 areas have not had full functional audits.
+
 ## Remaining limitations and final verdict
 
-**Verdict: NOT PASS.** Checkout/order is a primary workflow and local order creation has a confirmed HTTP 500 from the two missing-definer triggers. The saved provider ciphertext 422, exact login/config payloads, live external integration responses, full business workflow coverage, and browser E2E remain open. The automated Go/frontend/SSR checks pass, but they do not clear the live local DB blocker or prove provider credentials.
+**Superseded verdict: NOT PASS.** See the dated continuation section above for current evidence and remaining blockers. The original paragraph reflects the initial audit point in time.
