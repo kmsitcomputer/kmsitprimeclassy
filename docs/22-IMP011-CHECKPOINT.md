@@ -26,7 +26,7 @@ Continue IMP-011 real functional/business verification against the local Go-only
 - Code fixes committed in `0dbc4c4`: live courier-options quote path, disabled-ORS KMSIT fallback, safe blank-key retention and origin ID projection, plus earlier shipment/return/Finance/UI fixes.
 - Real RajaOngkir/ORS/KMSIT happy paths, checkout quote/order, representative payment simulation, warehouse/fulfillment/delivery, commissions and return/refund simulation are documented in the audit report.
 - Latest follow-up: real Chromium, test Agent, testing SPA/API. KMSIT `motorcycle` profile save + live connection returned HTTP 200 / 3.33 km / 4 minutes; restored `car` profile and retest returned HTTP 200 / 3.33 km / 4 minutes. Blank token retained stored secret. Test DB only.
-- Current report matrix has 45 areas: 23 PARTIAL, 22 NOT RUN, 0 fully audited PASS. IMP-011 is NOT PASS / NOT CLOSED.
+- At the start of this continued work, report matrix was 45 areas: 23 PARTIAL, 22 NOT RUN, 0 fully audited PASS. IMP-011 is NOT PASS / NOT CLOSED.
 - Map is blocked by absent local test `VITE_GOOGLE_MAPS_API_KEY`; exact reverse-geocode region chain does not exist in test master data. Do not guess or fuzzy-map.
 
 ## Commands and results during this continuation
@@ -53,10 +53,26 @@ Continue with A-01 by enumerating the active 45 area-to-route mappings and their
 - Completed order 9 (`D-112600005`) fulfillment end-to-end in real Chromium against the test SPA/API: Coordinator received proposal #4 (HTTP 200), assigned Courier to shipment #6 (HTTP 200), Courier pickup and delivery with synthetic proof each returned HTTP 200.
 - Readback from `primeclassy_testing`: order `terkirim`/`paid`, item `terkirim` 1/1, shipment `delivered` with shipped/delivered timestamps; warehouse ledger moved Transit −1 / Shipping +1; 3 commissions approved. Full detail added to `docs/22-IMP011-GO-FUNCTIONAL-BUSINESS-AUDIT.md`.
 - Reset passwords only for synthetic test Coordinator/Courier/Consumer accounts to random temporary values to recover isolated browser access. Never changed main-local or production accounts. Temporary password and hash helper files were kept outside Git and have been deleted.
-- Report matrix remains 23 PARTIAL / 22 NOT RUN / 0 fully audited PASS. IMP-011 remains NOT PASS / NOT CLOSED. No source changes in this follow-up.
+- Report matrix at that checkpoint was 23 PARTIAL / 22 NOT RUN / 0 fully audited PASS. IMP-011 remains NOT PASS / NOT CLOSED. No source changes in that follow-up.
 
 ## Exact next action
 
 Continue A-01 by testing additional active area workflows (next: modules with a safe synthetic write path and clear UI contract) in the isolated testing stack. Reconcile each against the 45-area/API matrix, add bounded fixes with focused regressions for reproducible source defects, and retain A-02 through A-05 as explicit BLOCKED/NOT RUN until required map fixture/configuration, provider error cases, traces, responsive, and console evidence exist. Do not close IMP-011 without full acceptance.
 
 - Additional real-browser authorization probe: synthetic order-9 consumer read own order (`GET /orders/9` 200) and a different consumer’s order (`GET /orders/2` 404); no other-order data was returned. Full IDOR matrix remains open.
+
+
+## Public storefront verification (2026-11-23)
+
+- Agent public directory tested in real Chromium at desktop/tablet/mobile: 2 cards, API HTTP 200, 2 active-profile rows in test DB, only documented public contact/location/referral fields, no horizontal overflow, referral button routed to registration. Screenshots and a desktop trace are outside Git under `/private/tmp/imp011-pw/`. Admin directory CRUD/RBAC remains untested; area becomes PARTIAL.
+- CMS homepage tested at the same breakpoints: `/homepage` HTTP 200, one active product block, no overflow. Initial request reproduced a missing test media file. A valid synthetic JPEG was added only to the isolated test API container storage; image then loaded at desktop/tablet/mobile. CMS homepage remains PARTIAL because CMS admin edit/RBAC and error states are not covered.
+- Matrix advanced to FULL PASS 0 / PARTIAL 30 / FAIL 0 / BLOCKED 0 / NOT RUN 15 after bestseller validation, category browsing, published article/page rendering, locale switching, and an isolated synthetic-media rerun. This continuation has eight documented probe rows; none is fully accepted. `git diff --check` required before docs commit.
+
+## Exact next action
+
+Continue the remaining 15 NOT RUN areas beginning with a safe public read area (e.g. Consent public/event surface if active); recover or safely seed a synthetic Super Admin identity only in the isolated testing database for CMS admin areas. Test installer separately on a disposable DB/environment. Continue the detailed workflow matrix and preserve PARTIAL/NOT RUN statuses until negative, RBAC, DB, and integration requirements are covered. The CMS image fixture was already supplied in isolated test API storage and verified at three breakpoints; do not mutate the primary local storage or production.
+
+- Safe public read areas also verified: bestseller scope/validation (valid 200 empty because DB has zero eligible receipt rows; four malformed queries 422); category hierarchy → filtered catalog (2 categories, 3 products); published article list/detail and published About page. Details and evidence paths are in the audit report.
+- CMS homepage/article covers initially referenced missing test-local assets; valid synthetic JPEGs were added only to the isolated test API container’s media root. Both images subsequently loaded in browser at desktop/tablet/mobile. No source or DB mutation.
+
+- Locale UI test: `/api/v1/languages` returned active content locales `id`,`en`; browser switched to English, persisted through reload, and Arabic rendered with `dir=rtl`. Locale selector is only partially covered; language admin and translation fallback remain open.
