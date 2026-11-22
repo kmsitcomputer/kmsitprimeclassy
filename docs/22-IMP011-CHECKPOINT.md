@@ -66,7 +66,7 @@ Continue A-01 by testing additional active area workflows (next: modules with a 
 
 - Agent public directory tested in real Chromium at desktop/tablet/mobile: 2 cards, API HTTP 200, 2 active-profile rows in test DB, only documented public contact/location/referral fields, no horizontal overflow, referral button routed to registration. Screenshots and a desktop trace are outside Git under `/private/tmp/imp011-pw/`. Admin directory CRUD/RBAC remains untested; area becomes PARTIAL.
 - CMS homepage tested at the same breakpoints: `/homepage` HTTP 200, one active product block, no overflow. Initial request reproduced a missing test media file. A valid synthetic JPEG was added only to the isolated test API container storage; image then loaded at desktop/tablet/mobile. CMS homepage remains PARTIAL because CMS admin edit/RBAC and error states are not covered.
-- Matrix advanced to FULL PASS 0 / PARTIAL 32 / FAIL 0 / BLOCKED 0 / NOT RUN 13 after bestseller validation, category browsing, published article/page rendering, locale switching, public site settings, referral attribution, and an isolated synthetic-media rerun. Ten workflow evidence rows are documented; none is fully accepted. `git diff --check` required before docs commit.
+- Matrix at that checkpoint was FULL PASS 0 / PARTIAL 32 / FAIL 0 / BLOCKED 0 / NOT RUN 13 after bestseller validation, category browsing, published article/page rendering, locale switching, public site settings, referral attribution, and an isolated synthetic-media rerun. Ten workflow evidence rows were documented; none was fully accepted.
 
 ## Exact next action
 
@@ -80,3 +80,13 @@ Continue the remaining 13 NOT RUN areas beginning with a safe public read area (
 - Website settings public read: `/api/v1/settings` returned HTTP 200, visible brand matched `site_title`, and public field names included no credential-like keys. Admin edits/RBAC and SEO metadata remain untested.
 
 - Referral area upgraded to PARTIAL based on the real-browser consumer registration using Agent referral, `/auth/me` Agent attribution, and order-9 commission rows; negative/abuse cases remain untested.
+
+## Promotions browser verification (2026-11-23)
+
+- Branch `main`, starting HEAD `a1877fab340dfcbf79be583a0f06d17914837432`; working tree was clean at start.
+- Used real Chromium, current local SPA, and test API configured as `APP_ENV=testing` / `DB_DATABASE=primeclassy_testing`. Main local DB and production were untouched.
+- Synthetic Admin opened `/dashboard/promo`; list/products loaded HTTP 200. A voucher submission with value 0 returned 422 for `value`. One unique voucher targeted to product 1 was created inactive (201), verified as `Nonaktif`, and removed in UI (DELETE 200). The list returned 200 with no matching voucher; direct read-only SQL on `primeclassy_testing.vouchers` confirmed count 0. A fresh anonymous browser received HTTP 401 for the protected voucher list.
+- No external provider, real customer, payment, or active promotion was involved. Discount CRUD, voucher redemption/applicability, update/toggle, and broad branch/role scopes remain open. No source defect or source change was involved, so no source regression suite was applicable.
+- Current matrix: 45 areas; FULL PASS 0 / PARTIAL 33 / FAIL 0 / BLOCKED 0 / NOT RUN 12. Promotions is PARTIAL. IMP-011 remains NOT PASS / NOT CLOSED.
+- Temporary Admin password file at `/private/tmp/imp011-pw/admin-pass` was removed after the browser run. Browser scripts are outside Git and contain no literal credentials.
+- **EXACT NEXT ACTION:** commit the reviewed report/checkpoint update, then continue another NOT RUN area.
