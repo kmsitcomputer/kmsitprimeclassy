@@ -122,3 +122,10 @@ Continue the remaining 13 NOT RUN areas beginning with a safe public read area (
 - CMS admin is PARTIAL; only draft Article CRUD/negative case covered. Pages, homepage blocks, media/languages, other-role denial and translation breadth remain open. No source changed. No external traffic.
 - Current area counts: 45 areas; FULL PASS 0 / PARTIAL 38 / FAIL 0 / BLOCKED 1 / NOT RUN 6. IMP-011 remains NOT PASS / NOT CLOSED.
 - **EXACT NEXT ACTION:** review `git diff`, validate matrix row/status totals and `git diff --check`, commit evidence, then continue with a safe NOT RUN area.
+
+## Notifications read lifecycle (2026-11-23)
+
+- Inserted one synthetic in-app notification row for Admin 978 directly in `primeclassy_testing`; no external email/WhatsApp call. Real Chromium list/unread count returned 200, clicked its row, and mark-read API returned 200. Unread count moved 2→1 and Unread-only view hid it. Read-only SQL confirmed `read_at` set.
+- Deleted the exact synthetic row afterward; original notification count/unread baseline returned to 1/1. Anonymous list returned 401. No screenshot/payload retained. Producer/dedupe, cross-user, pagination and external delivery cases remain open.
+- Notifications becomes PARTIAL. Current matrix: 45 areas; FULL PASS 0 / PARTIAL 39 / FAIL 0 / BLOCKED 1 / NOT RUN 5. No source change. Consent OTP remains BLOCKED due external email boundary.
+- **EXACT NEXT ACTION:** validate report counts and `git diff --check`, review/commit, then continue another NOT RUN area without real external effects.
