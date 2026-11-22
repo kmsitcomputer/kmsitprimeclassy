@@ -86,6 +86,19 @@ describe('edit mode: one gallery per variation', () => {
 })
 
 describe('create mode: variant images land in the new variant gallery', () => {
+  it('uses the API minimum weight for a new simple product by default', async () => {
+    api.createProduct.mockResolvedValue({ id: 50 })
+    const w = await mountForm('/new', 'admin')
+    await w.find('input').setValue('IMP011-PRODUCT-WEIGHT')
+    await w.findAll('label').find((label) => label.text().includes('Nama Produk'))!.find('input').setValue('Weight contract regression')
+    await w.findAll('label').find((label) => label.text().includes('Harga Dasar'))!.find('input').setValue('1250')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(api.createProduct).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      sku: 'IMP011-PRODUCT-WEIGHT', name: 'Weight contract regression', base_price: 1250, weight_grams: 1,
+    }))
+  })
+
   it('uploads each staged variant image to the id returned by the server, first = primary', async () => {
     api.createProduct.mockResolvedValue({ id: 50 })
     api.createVariation.mockResolvedValueOnce({ id: 501 }).mockResolvedValueOnce({ id: 502 })

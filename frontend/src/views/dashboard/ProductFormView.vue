@@ -69,7 +69,7 @@ const form = reactive({
   description: '' as string | null,
   status: 'draft' as 'draft' | 'active' | 'inactive',
   base_price: 0,
-  weight_grams: 0,
+  weight_grams: 1,
   stock: 0,
   agent_fee: 0,
   sales_fee: 0,
@@ -97,7 +97,7 @@ const hasVariations = computed(() => (isEditing.value ? !!product.value?.has_var
 
 function blankVariant(): StagedVariant {
   return {
-    sku: '', price: 0, weight_grams: 0, stock: 0, attributes: [{ key: '', value: '' }],
+    sku: '', price: 0, weight_grams: 1, stock: 0, attributes: [{ key: '', value: '' }],
     agent_fee: 0, sales_fee: 0, courier_fee: 0, files: [],
   }
 }
@@ -135,7 +135,7 @@ const variationError = ref('')
 const variationSaving = ref(false)
 const editingVariationId = ref<number | null>(null)
 const variationEditForm = reactive({
-  sku: '', price: 0, weight_grams: 0, is_active: true, stock: 0,
+  sku: '', price: 0, weight_grams: 1, is_active: true, stock: 0,
   agent_fee: 0, sales_fee: 0, courier_fee: 0,
   // REM-08: attributes of THIS variant only (siblings are never touched).
   attributes: [] as AttributeRow[],
@@ -481,7 +481,7 @@ async function submit() {
           </label>
           <label class="block text-sm text-stone-600 dark:text-stone-300">
             Berat (gram)
-            <input v-model.number="form.weight_grams" type="number" min="0" class="mt-1 block w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950" />
+            <input v-model.number="form.weight_grams" type="number" min="1" class="mt-1 block w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950" />
           </label>
         </div>
         <div v-else class="rounded-lg bg-stone-50 px-3 py-2 text-xs text-stone-500 dark:bg-stone-800/60 dark:text-stone-400">
@@ -599,7 +599,7 @@ async function submit() {
                   </label>
                   <label class="block text-xs text-stone-500 dark:text-stone-400">
                     Berat (gram)
-                    <input v-model.number="variationEditForm.weight_grams" type="number" min="0" class="mt-0.5 block w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-sm dark:border-stone-700 dark:bg-stone-950" />
+                    <input v-model.number="variationEditForm.weight_grams" type="number" min="1" class="mt-0.5 block w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-sm dark:border-stone-700 dark:bg-stone-950" />
                   </label>
                   <label v-if="canManageStock" class="block text-xs text-stone-500 dark:text-stone-400">
                     Stok
@@ -694,7 +694,7 @@ async function submit() {
               </label>
               <label class="block text-xs text-stone-500 dark:text-stone-400">
                 Berat (gram)
-                <input v-model.number="newVariant.weight_grams" type="number" min="0" class="mt-0.5 block w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-sm dark:border-stone-700 dark:bg-stone-950" />
+                <input v-model.number="newVariant.weight_grams" type="number" min="1" class="mt-0.5 block w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-sm dark:border-stone-700 dark:bg-stone-950" />
               </label>
               <label v-if="canManageStock" class="block text-xs text-stone-500 dark:text-stone-400">
                 Stok
