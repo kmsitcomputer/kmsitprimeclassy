@@ -11,6 +11,8 @@ import { formatRupiah, formatDate, skuLabel } from '@/utils/format'
 
 const auth = useAuthStore()
 const isSuperAdmin = computed(() => auth.user?.role === 'super_admin')
+const canManageRefund = computed(() => isSuperAdmin.value || auth.can('finance.refund.manage'))
+const canManageReturns = computed(() => ['super_admin', 'agen', 'admin'].includes(auth.user?.role ?? ''))
 const agentId = ref<number | undefined>(undefined)
 
 const returns = ref<ReturnRequestRecord[]>([])
@@ -141,7 +143,7 @@ async function finalize(itemId: number) {
               </span>
               <span class="flex items-center gap-2">
                 <span class="text-stone-400">{{ REFUND_LABEL[item.refund_status] }}</span>
-                <AppButton v-if="item.status === 'approved' && item.refund_status === 'pending'" size="sm" :disabled="busyId === item.id" @click="markRefunded(item.id)">
+                <AppButton v-if="canManageRefund && item.status === 'approved' && item.refund_status === 'pending'" size="sm" :disabled="busyId === item.id" @click="markRefunded(item.id)">
                   Tandai Sudah Dikembalikan
                 </AppButton>
               </span>
@@ -159,7 +161,7 @@ async function finalize(itemId: number) {
         </ul>
 
         <!-- GAP-A: set/ubah jadwal pickup untuk item yang masih menunggu penjemputan. -->
-        <div v-if="schedulable(r)" class="mt-2 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-2 text-xs dark:border-stone-800">
+        <div v-if="canManageReturns && schedulable(r)" class="mt-2 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-2 text-xs dark:border-stone-800">
           <span class="text-stone-500 dark:text-stone-400">
             Jadwal pickup{{ scheduledDate(r) ? `: ${formatDate(scheduledDate(r)!)}` : ' belum diatur' }}
           </span>
@@ -176,7 +178,7 @@ async function finalize(itemId: number) {
           <span v-if="scheduleErrors[r.id]" class="text-red-600 dark:text-red-400">{{ scheduleErrors[r.id] }}</span>
         </div>
 
-        <div v-if="r.status === 'requested' || r.status === 'under_review'" class="mt-2 flex gap-2 border-t border-stone-100 pt-2 dark:border-stone-800">
+        <div v-if="canManageReturns && (r.status === 'requested' || r.status === 'under_review')" class="mt-2 flex gap-2 border-t border-stone-100 pt-2 dark:border-stone-800">
           <AppButton size="sm" :disabled="busyId === r.id" @click="review(r, true)">Setujui</AppButton>
           <AppButton size="sm" variant="danger" :disabled="busyId === r.id" @click="review(r, false)">Tolak</AppButton>
         </div>

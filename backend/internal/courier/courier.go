@@ -294,10 +294,12 @@ func (s *Service) Returns(ctx context.Context, a Actor, q map[string][]string) (
 func (s *Service) returnItems(ctx context.Context, returnID, courierID int64) ([]map[string]any, error) {
 	rows, err := s.database.DB.QueryContext(ctx, `SELECT ri.id, ri.order_item_id, ri.quantity_returned,
 		ri.condition_note, ri.courier_id, ri.pickup_scheduled_for, oi.product_name_snapshot,
-		oi.variation_label_snapshot, oi.sku_snapshot, oi.status FROM return_items ri
+		oi.variation_label_snapshot, oi.sku_snapshot, oi.status,
+		EXISTS(SELECT 1 FROM activity_logs al JOIN couriers c ON c.user_id = al.causer_id
+			WHERE al.subject_type = 'AppModelsReturnItem' AND al.subject_id = ri.id AND al.event = 'return_item.picked_up' AND c.id = ?) FROM return_items ri
 		JOIN order_items oi ON oi.id = ri.order_item_id
 		WHERE ri.return_id = ? AND ri.status IN ('pending','approved') AND ri.courier_id = ?
-		AND oi.status = 'pengembalian' ORDER BY ri.id`, returnID, courierID)
+		AND oi.status = 'pengembalian' ORDER BY ri.id`, courierID, returnID, courierID)
 	if err != nil {
 		return nil, err
 	}
@@ -310,13 +312,14 @@ func (s *Service) returnItems(ctx context.Context, returnID, courierID int64) ([
 		var sched sql.NullTime
 		var pname, vlabel, sku sql.NullString
 		var status string
-		if err := rows.Scan(&id, &orderItemID, &qty, &note, &cID, &sched, &pname, &vlabel, &sku, &status); err != nil {
+		var pickedUpByMe bool
+		if err := rows.Scan(&id, &orderItemID, &qty, &note, &cID, &sched, &pname, &vlabel, &sku, &status, &pickedUpByMe); err != nil {
 			return nil, err
 		}
 		items = append(items, map[string]any{"id": id, "order_item_id": orderItemID,
 			"product_name": nullStr(pname), "variation_label": nullStr(vlabel), "sku": nullStr(sku),
 			"quantity_returned": qty, "status": status, "condition_note": nullStr(note),
-			"pickup_scheduled_for": fmtDate(sched), "picked_up_by_me": cID.Valid && cID.Int64 == courierID})
+			"pickup_scheduled_for": fmtDate(sched), "picked_up_by_me": pickedUpByMe})
 	}
 	return items, rows.Err()
 }

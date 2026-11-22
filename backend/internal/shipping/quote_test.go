@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/kmsitcomputer/primeclassy-go/internal/config"
@@ -303,6 +304,56 @@ func TestKmsitFallbackAndSsrfGuard(t *testing.T) {
 	}
 }
 
+func TestAgentDisabledOpenRouteUsesKmsitFallback(t *testing.T) {
+	d := openTestDB(t)
+	reset(t, d)
+	var openrouteID, kmsitID int64
+	var openrouteWasActive, kmsitWasActive bool
+	if err := d.QueryRow(`SELECT id,is_active FROM shipping_providers WHERE code='openroute'`).Scan(&openrouteID, &openrouteWasActive); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.QueryRow(`SELECT id,is_active FROM shipping_providers WHERE code='kmsit'`).Scan(&kmsitID, &kmsitWasActive); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = d.Exec(`UPDATE shipping_providers SET is_active=? WHERE id=?`, openrouteWasActive, openrouteID)
+		_, _ = d.Exec(`UPDATE shipping_providers SET is_active=? WHERE id=?`, kmsitWasActive, kmsitID)
+		_, _ = d.Exec(`DELETE FROM agent_shipping_provider_settings WHERE agent_id=? AND shipping_provider_id=?`, testAgentID, openrouteID)
+	})
+	_, _ = d.Exec(`UPDATE shipping_providers SET is_active=1 WHERE id IN (?,?)`, openrouteID, kmsitID)
+	_, err := d.Exec(`INSERT INTO agent_shipping_provider_settings (agent_id,shipping_provider_id,is_active,created_at,updated_at)
+		VALUES (?,?,0,NOW(),NOW()) ON DUPLICATE KEY UPDATE is_active=0`, testAgentID, openrouteID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedConfig(t, d, openrouteID, `{"api_key":"should-not-be-used","profile":"driving-car"}`)
+	seedTariff(t, d, openrouteID, "2000.00", "0.00", "0.00", false, nil)
+
+	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v2/directions/") {
+			t.Errorf("ORS must not be called when disabled for this agent")
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		if r.URL.Path != "/api/v1/routes" || r.Header.Get("X-API-Key") != "kmsit-token" {
+			t.Errorf("unexpected KMSIT route request: path=%q", r.URL.Path)
+		}
+		_, _ = w.Write([]byte(`{"distance_m":2345.6,"duration_s":300}`))
+	}))
+	defer stub.Close()
+	seedConfig(t, d, kmsitID, `{"base_url":"`+stub.URL+`","token":"kmsit-token","profile":"car"}`)
+	service := newService(d, stub.URL, []string{"127.0.0.1"})
+	ctx := shipping.Context{OriginLat: -6.9, OriginLng: 107.6, DestLat: -6.95, DestLng: 107.65,
+		AgentID: testAgentID, PreferredProvider: strPtr("openroute")}
+	result, err := service.Quote(context.Background(), ctx)
+	if err != nil {
+		t.Fatalf("quote through KMSIT fallback: %v", err)
+	}
+	if result.ProviderCode != "openroute" || deref(result.DistanceKm) != 2.35 || result.Cost != 4700 {
+		t.Errorf("fallback result = provider %q, distance %v, cost %v; want openroute, 2.35 km, 4700", result.ProviderCode, deref(result.DistanceKm), result.Cost)
+	}
+}
+
 // TestRajaOngkirOptionSelection pins the courier intersection (agent-enabled ∩ Super-Admin-supported) and the
 // cheapest-first ordering, plus the explicit courier+service selection.
 func TestRajaOngkirOptionSelection(t *testing.T) {
@@ -367,6 +418,44 @@ func TestRajaOngkirOptionSelection(t *testing.T) {
 	}
 	if result.Cost != 20000 {
 		t.Errorf("selected cost = %v, want 20000", result.Cost)
+	}
+}
+
+func TestRajaOngkirCourierOptionsReturnsServerPricedServices(t *testing.T) {
+	d := openTestDB(t)
+	reset(t, d)
+
+	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/destination/domestic-destination":
+			_, _ = w.Write([]byte(`{"data":[{"id":"32730101","label":"Sukawarna, Sukajadi, Bandung, Jawa Barat","province_name":"Jawa Barat","city_name":"Bandung","district_name":"Sukajadi","subdistrict_name":"Sukawarna"}]}`))
+		case "/calculate/domestic-cost":
+			if err := r.ParseForm(); err != nil {
+				t.Errorf("form: %v", err)
+			}
+			if got := r.Form.Get("courier"); got != "jne" {
+				t.Errorf("courier = %q, want enabled courier jne", got)
+			}
+			_, _ = w.Write([]byte(`{"data":[{"code":"jne","service":"REG","cost":12000,"etd":"2-3"},{"code":"jne","service":"YES","cost":20000,"etd":"1-2"}]}`))
+		default:
+			t.Errorf("unexpected path %q", r.URL.Path)
+		}
+	}))
+	defer stub.Close()
+
+	raJaID := providerID(t, d, "rajaongkir")
+	seedConfig(t, d, raJaID, `{"api_key":"raja-key","origin_destination_id":"456","origin_label":"Bandung","couriers":["jne"]}`)
+	svc := newService(d, stub.URL, nil)
+	village := "32730101"
+	options, err := svc.CourierOptions(context.Background(), shipping.Context{AgentID: testAgentID, DestVillageID: &village, WeightGrams: 1000})
+	if err != nil {
+		t.Fatalf("courier options: %v", err)
+	}
+	if len(options) != 2 {
+		t.Fatalf("options = %d, want 2", len(options))
+	}
+	if options[0].Courier != "jne" || options[0].Service != "REG" || options[0].Cost != 12000 || options[0].ETD == nil || *options[0].ETD != "2-3" {
+		t.Errorf("cheapest option = %+v, want jne REG 12000 ETD 2-3", options[0])
 	}
 }
 

@@ -16,7 +16,10 @@ const returnsApi = vi.hoisted(() => ({
 }))
 vi.mock('@/api/returns', () => ({ ...returnsApi }))
 
-const auth = vi.hoisted(() => ({ user: { id: 1, role: 'admin' } as { id: number; role: string } }))
+const auth = vi.hoisted(() => ({
+  user: { id: 1, role: 'admin' } as { id: number; role: string },
+  can: vi.fn((permission: string) => permission === 'finance.refund.manage' && auth.user.role === 'keuangan'),
+}))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 
 vi.mock('@/layouts/DashboardLayout.vue', () => ({ default: { template: '<div><slot /></div>' } }))
@@ -35,6 +38,7 @@ const ret = (over = {}) => ({
 beforeEach(() => {
   Object.values(returnsApi).forEach((fn) => fn.mockReset())
   auth.user = { id: 1, role: 'admin' }
+  auth.can.mockImplementation((permission: string) => permission === 'finance.refund.manage' && auth.user.role === 'keuangan')
   returnsApi.listReturns.mockResolvedValue({ returns: [ret()], meta: { current_page: 1, last_page: 1, total: 1 } })
 })
 
@@ -87,5 +91,24 @@ describe('AdminReturnsView pickup scheduling (GAP-A)', () => {
     await wrapper.findAll('button').find((b) => b.text() === 'Simpan Jadwal')!.trigger('click')
     await flushPromises()
     expect(returnsApi.scheduleReturnPickup).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('AdminReturnsView refund permission', () => {
+  it('does not offer the Finance-only refund action to Admin', async () => {
+    auth.user = { id: 1, role: 'admin' }
+    returnsApi.listReturns.mockResolvedValue({ returns: [ret({ status: 'requested', items: [item({ status: 'pending' })] })], meta: { current_page: 1, last_page: 1, total: 1 } })
+    const wrapper = await mountView()
+    expect(wrapper.text()).not.toContain('Tandai Sudah Dikembalikan')
+    expect(wrapper.text()).toContain('Setujui')
+  })
+
+  it('offers only refund actions to Finance with the refund permission', async () => {
+    auth.user = { id: 2, role: 'keuangan' }
+    const wrapper = await mountView()
+    expect(wrapper.text()).toContain('Tandai Sudah Dikembalikan')
+    expect(wrapper.text()).not.toContain('Setujui')
+    expect(wrapper.text()).not.toContain('Tolak')
+    expect(wrapper.text()).not.toContain('Simpan Jadwal')
   })
 })

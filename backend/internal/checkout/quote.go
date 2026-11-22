@@ -553,6 +553,60 @@ func (q *Quoter) variationLabel(ctx context.Context, variationID *int64) (*strin
 	return &label, nil
 }
 
+// CourierOptions builds the same agent, product-weight and destination context
+// as Quote, then asks the RajaOngkir service for current priced services. It is
+// read-only: it creates no order, reservation, or voucher usage.
+func (q *Quoter) CourierOptions(ctx context.Context, konsumenID int64, req QuoteRequest) ([]shipping.PricedCourierOption, error) {
+	agentID, err := q.AgentBranchOf(ctx, konsumenID)
+	if err != nil {
+		return nil, err
+	}
+	if agentID == nil {
+		return nil, &Problem{Status: 422, Message: q.Messages("order.no_agent_branch")}
+	}
+	if len(req.Lines) == 0 {
+		return nil, &Problem{Status: 422, Message: q.Messages("order.empty_items")}
+	}
+	profile, err := shipping.PickupLocation(ctx, q.Database, agentID)
+	if err != nil {
+		return nil, err
+	}
+	if profile == nil {
+		return nil, &Problem{Status: 422, Message: q.Messages("order.agent_profile_incomplete")}
+	}
+	dest, err := q.ResolveDestination(ctx, konsumenID, req.Destination)
+	if err != nil {
+		return nil, err
+	}
+	totalWeight := 0
+	for _, line := range req.Lines {
+		_, weight, _, _, lineErr := q.quoteLine(ctx, *agentID, line)
+		if lineErr != nil {
+			return nil, lineErr
+		}
+		totalWeight += weight
+	}
+	originLat, originLng := 0.0, 0.0
+	if profile.Latitude != nil {
+		originLat = *profile.Latitude
+	}
+	if profile.Longitude != nil {
+		originLng = *profile.Longitude
+	}
+	destLat, destLng := 0.0, 0.0
+	if dest.Latitude != nil {
+		destLat = *dest.Latitude
+	}
+	if dest.Longitude != nil {
+		destLng = *dest.Longitude
+	}
+	return q.Shipping.CourierOptions(ctx, shipping.Context{
+		OriginLat: originLat, OriginLng: originLng, DestLat: destLat, DestLng: destLng,
+		DestRegencyID: dest.RegencyID, DestVillageID: dest.VillageID,
+		WeightGrams: totalWeight, AgentID: *agentID,
+	})
+}
+
 // resolveDestination is OrderService::resolveDestination.
 func (q *Quoter) ResolveDestination(ctx context.Context, konsumenID int64, d Destination) (DestinationSnapshot, error) {
 	if d.AddressID != nil {

@@ -30,6 +30,16 @@ type CourierOption struct {
 	Service string
 }
 
+// PricedCourierOption is a server-quoted option shown in the checkout picker.
+// The client may select courier+service, but its price is always recalculated
+// by Quote before an order is created.
+type PricedCourierOption struct {
+	Courier string  `json:"courier"`
+	Service string  `json:"service"`
+	Cost    float64 `json:"cost"`
+	ETD     *string `json:"etd"`
+}
+
 // Context is ShippingQuoteContext.
 type Context struct {
 	OriginLat         float64
@@ -306,6 +316,35 @@ func (s *Service) quoteRajaOngkir(ctx context.Context, c Context, row Provider) 
 		ProviderCode: "rajaongkir",
 		Meta:         map[string]any{"api_version": "komerce_v2", "courier": selected.Courier, "service": selected.Service},
 	}, nil
+}
+
+// CourierOptions returns the live RajaOngkir prices used by the checkout
+// picker. Eligibility and credential checks match Quote; callers must still
+// submit the selected courier/service to Quote so the cost is recalculated.
+func (s *Service) CourierOptions(ctx context.Context, c Context) ([]PricedCourierOption, error) {
+	row, err := providerRow(ctx, s.DB, "rajaongkir")
+	if err != nil {
+		return nil, err
+	}
+	if row == nil {
+		return nil, &QuoteError{Message: "RajaOngkir provider row is missing"}
+	}
+	disabled, err := disabledProviderIDs(ctx, s.DB, &c.AgentID)
+	if err != nil {
+		return nil, err
+	}
+	if !row.IsActive || disabled[row.ID] {
+		return nil, &QuoteError{Message: "RajaOngkir provider is not available"}
+	}
+	options, err := s.rajaOngkirOptions(ctx, c, *row)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PricedCourierOption, 0, len(options))
+	for _, option := range options {
+		out = append(out, PricedCourierOption{Courier: option.Courier, Service: option.Service, Cost: option.Value, ETD: option.ETD})
+	}
+	return out, nil
 }
 
 func (s *Service) rajaOngkirOptions(ctx context.Context, c Context, row Provider) ([]rajaOngkirOption, error) {
@@ -759,7 +798,11 @@ type distanceResult struct {
 // openRouteDistance is resolveRoute: ORS first (eligible + credentialed), else the agent's KMSIT fallback, else
 // fail closed. The tariff is identical for both sources; the provider code stays `openroute`.
 func (s *Service) openRouteDistance(ctx context.Context, c Context, row Provider) (distanceResult, error) {
-	if row.IsActive {
+	disabled, err := disabledProviderIDs(ctx, s.DB, &c.AgentID)
+	if err != nil {
+		return distanceResult{}, err
+	}
+	if row.IsActive && !disabled[row.ID] {
 		cfg, err := s.providerConfig(ctx, c.AgentID, row.ID)
 		if err != nil {
 			return distanceResult{}, err

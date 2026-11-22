@@ -2,8 +2,8 @@ package api
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"strconv"
@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kmsitcomputer/primeclassy-go/internal/agentadmin"
+	"github.com/kmsitcomputer/primeclassy-go/internal/checkout"
 	"github.com/kmsitcomputer/primeclassy-go/internal/httpx"
 	"github.com/kmsitcomputer/primeclassy-go/internal/i18n"
 	"github.com/kmsitcomputer/primeclassy-go/internal/shipping"
@@ -186,137 +187,64 @@ func envOr(key, fallback string) string {
 
 func contextBG() context.Context { return context.Background() }
 
-// handleCheckoutCourierOptions ports CheckoutController::courierOptions: the
-// RajaOngkir courier-picker sub-step. The provider path is identical to the
-// reference: provider gate → context build → provider call; in the isolated env
-// the provider call cannot succeed, so the answer is the shared 422.
+// handleCheckoutCourierOptions returns current RajaOngkir services for the
+// checkout picker. Prices are read-only previews and are recalculated by the
+// normal checkout quote before an order can be created.
 func (s *Server) handleCheckoutCourierOptions(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	user, ok := requireUser(w, r)
-	if !ok {
+	actor := UserFrom(ctx)
+	if actor == nil {
+		writeError(w, r, unauthorizedError(ctx))
 		return
 	}
-	var body struct {
-		KonsumenID     *int64            `json:"konsumen_id"`
-		Items          *[]map[string]any `json:"items"`
-		AddressID      *int64            `json:"address_id"`
-		RecipientName  *string           `json:"recipient_name"`
-		RecipientPhone *string           `json:"recipient_phone"`
-		AddressLine    *string           `json:"address_line"`
-		VillageID      *string           `json:"village_id"`
-		Latitude       *float64          `json:"latitude"`
-		Longitude      *float64          `json:"longitude"`
+	var payload quotePayload
+	if err := httpx.DecodeJSON(r, &payload); err != nil {
+		writeError(w, r, err)
+		return
 	}
-	_ = httpx.DecodeJSON(r, &body)
-	fields := fieldErrors{}
-	if body.KonsumenID != nil {
-		var cnt int
-		_ = s.database.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE id = ?`, *body.KonsumenID).Scan(&cnt)
-		if cnt == 0 {
-			fields.add("konsumen_id", "konsumen id yang dipilih tidak valid.")
-		}
+	if fields := validateQuote(ctx, s.database, payload); len(fields) > 0 {
+		writeError(w, r, &httpx.Error{Status: http.StatusUnprocessableEntity, Message: msg(ctx, "system.validation_failed"), Fields: fields})
+		return
 	}
-	if body.Items == nil || len(*body.Items) == 0 {
-		fields.add("items", "item wajib diisi.")
-	} else {
-		for i, it := range *body.Items {
-			key := "items." + strconv.Itoa(i)
-			pid, _ := it["product_id"].(float64)
-			if pid == 0 {
-				fields.add(key+".product_id", key+".product_id wajib diisi.")
-			} else {
-				var cnt int
-				_ = s.database.QueryRowContext(ctx, `SELECT COUNT(*) FROM products WHERE id = ?`, int64(pid)).Scan(&cnt)
-				if cnt == 0 {
-					fields.add(key+".product_id", key+".product_id yang dipilih tidak valid.")
-				}
-			}
-			q, _ := it["quantity"].(float64)
-			if q < 1 {
-				fields.add(key+".quantity", key+".quantity harus minimal 1.")
-			} else if q > 1000 {
-				fields.add(key+".quantity", key+".quantity tidak boleh lebih besar dari 1000.")
-			} else if _, ok := it["quantity"]; !ok {
-				fields.add(key+".quantity", key+".quantity wajib diisi.")
-			}
-		}
+	konsumen, err := resolveKonsumen(ctx, s, actor, payload.KonsumenID)
+	if err != nil {
+		writeError(w, r, err)
+		return
 	}
-	if body.AddressID == nil {
-		if body.RecipientName == nil || *body.RecipientName == "" {
-			fields.add("recipient_name", "nama penerima wajib diisi apabila address id tidak ada.")
-		}
-		if body.RecipientPhone == nil || *body.RecipientPhone == "" {
-			fields.add("recipient_phone", "telepon penerima wajib diisi apabila address id tidak ada.")
-		}
-		if body.AddressLine == nil || *body.AddressLine == "" {
-			fields.add("address_line", "alamat wajib diisi apabila address id tidak ada.")
-		}
-		if body.VillageID == nil || *body.VillageID == "" {
-			fields.add("village_id", "village id wajib diisi apabila address id tidak ada.")
+	if !canCreateOrder(actor, konsumen) {
+		writeError(w, r, &httpx.Error{Status: http.StatusForbidden, Message: "This action is unauthorized."})
+		return
+	}
+	lines := make([]checkout.QuoteLine, 0, len(payload.Items))
+	for _, item := range payload.Items {
+		lines = append(lines, checkout.QuoteLine{ProductID: *item.ProductID, ProductVariationID: item.ProductVariationID, Quantity: int(*item.Quantity)})
+	}
+	quoter := &checkout.Quoter{Database: s.database, Messages: func(key string, params ...string) string { return message(ctx, key, params...) }, Shipping: &shipping.Service{DB: s.database, AppKey: s.cfg.AppKey, Config: s.cfg.Shipping}}
+	options, err := quoter.CourierOptions(ctx, konsumen.ID, checkout.QuoteRequest{
+		Lines: lines,
+		Destination: checkout.Destination{AddressID: payload.AddressID, RecipientName: payload.RecipientName, RecipientPhone: payload.RecipientPhone,
+			AddressLine: payload.AddressLine, VillageID: payload.VillageID, Latitude: payload.Latitude, Longitude: payload.Longitude,
+			PostalCode: payload.PostalCode, ProvinceID: payload.ProvinceID, RegencyID: payload.RegencyID, DistrictID: payload.DistrictID},
+	})
+	if err != nil {
+		var problem *checkout.Problem
+		if errors.As(err, &problem) {
+			writeError(w, r, &httpx.Error{Status: problem.Status, Message: problem.Message, FieldStrings: problem.Fields})
 		} else {
-			var cnt int
-			_ = s.database.QueryRowContext(ctx, `SELECT COUNT(*) FROM villages WHERE id = ?`, *body.VillageID).Scan(&cnt)
-			if cnt == 0 {
-				fields.add("village_id", "village id yang dipilih tidak valid.")
-			}
+			writeError(w, r, shippingProblemForOptions(ctx, err))
 		}
-		if body.Latitude == nil {
-			fields.add("latitude", "garis lintang wajib diisi apabila address id tidak ada.")
-		} else if *body.Latitude < -90 || *body.Latitude > 90 {
-			fields.add("latitude", "garis lintang harus di antara -90 sampai 90.")
-		}
-		if body.Longitude == nil {
-			fields.add("longitude", "garis bujur wajib diisi apabila address id tidak ada.")
-		} else if *body.Longitude < -180 || *body.Longitude > 180 {
-			fields.add("longitude", "garis bujur harus di antara -180 sampai 180.")
-		}
-	}
-	if len(fields) > 0 {
-		writeError(w, r, httpx.Validation(map[string][]string(fields)))
 		return
 	}
-	// konsumen resolution mirrors resolveKonsumen + create policy (same scope).
-	konsumenID := user.ID
-	if user.Role == "konsumen" {
-		konsumenID = user.ID
-	} else if body.KonsumenID != nil {
-		konsumenID = *body.KonsumenID
-	}
-	var agentID sql.NullInt64
-	if err := s.database.QueryRowContext(ctx, `SELECT agent_id FROM users WHERE id = ?`, konsumenID).Scan(&agentID); err != nil || !agentID.Valid {
-		writeError(w, r, httpx.NewError(http.StatusUnprocessableEntity, "Konsumen tidak terhubung ke agen/cabang mana pun."))
-		return
-	}
-	var profileCnt int
-	_ = s.database.QueryRowContext(ctx, `SELECT COUNT(*) FROM agent_profiles WHERE user_id = ?`, agentID.Int64).Scan(&profileCnt)
-	if profileCnt == 0 {
-		writeError(w, r, httpx.NewError(http.StatusUnprocessableEntity, "Profil agen belum lengkap."))
-		return
-	}
-	// RajaOngkir gate + provider call (unreachable in the isolated env).
-	var isActive bool
-	var providerID int64
-	err := s.database.QueryRowContext(ctx, `SELECT id, is_active FROM shipping_providers WHERE code = 'rajaongkir'`).Scan(&providerID, &isActive)
-	if err != nil || !isActive {
-		writeMethodUnavailable(w, r)
-		return
-	}
-	var disabled int
-	_ = s.database.QueryRowContext(ctx, `SELECT COUNT(*) FROM agent_shipping_provider_settings
-		WHERE agent_id = ? AND shipping_provider_id = ? AND is_active = 0`, agentID.Int64, providerID).Scan(&disabled)
-	if disabled > 0 {
-		writeMethodUnavailable(w, r)
-		return
-	}
-	// Provider call itself: the RajaOngkir API is external; in the isolated env it
-	// cannot succeed, so the reference contract is the shared 422 below.
-	writeMethodUnavailable(w, r)
+	httpx.OK(w, options, "OK", nil)
 }
 
-func writeMethodUnavailable(w http.ResponseWriter, r *http.Request) {
-	writeError(w, r, &httpx.Error{Status: http.StatusUnprocessableEntity,
-		Message:   "Metode pengiriman yang dipilih sedang tidak tersedia.",
-		ErrorsAny: map[string]any{"shipping_method": "Tidak valid."}})
+func shippingProblemForOptions(ctx context.Context, err error) error {
+	var providerErr *shipping.QuoteError
+	if !errors.As(err, &providerErr) {
+		return err
+	}
+	return &httpx.Error{Status: http.StatusUnprocessableEntity, Message: message(ctx, "shipping.method_not_available"),
+		FieldStrings: map[string]string{"shipping_method": message(ctx, "system.field_invalid")}}
 }
 
 // handleAgentProviderDestinations ports AgentShippingProviderController::destinations.

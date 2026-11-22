@@ -555,11 +555,15 @@ Shipment', ?, ?, NULL, ?, UTC_TIMESTAMP(6))`,
 func (s *Service) syncShipmentAggregate(ctx context.Context, tx *sql.Tx, shipmentID int64) error {
 	_, err := tx.ExecContext(ctx, `UPDATE shipments sh SET
 		status = CASE
+			WHEN sh.status = 'delivered' THEN 'delivered'
 			WHEN NOT EXISTS(SELECT 1 FROM order_items i WHERE i.shipment_id = sh.id AND i.status <> 'dibatalkan') THEN sh.status
 			WHEN NOT EXISTS(SELECT 1 FROM order_items i WHERE i.shipment_id = sh.id AND i.status NOT IN ('dibatalkan','terkirim')) THEN 'delivered'
-			WHEN EXISTS(SELECT 1 FROM order_items i WHERE i.shipment_id = sh.id AND i.status = 'dikirim') THEN 'in_transit'
+			WHEN EXISTS(SELECT 1 FROM order_items i WHERE i.shipment_id = sh.id AND i.status IN ('dikirim','terkirim')) THEN 'in_transit'
 			ELSE 'pending' END,
-		delivered_at = IF(NOT EXISTS(SELECT 1 FROM order_items i WHERE i.shipment_id = sh.id AND i.status NOT IN ('dibatalkan','terkirim')) AND sh.delivered_at IS NULL, UTC_TIMESTAMP(6), sh.delivered_at),
+		shipped_at = IF(EXISTS(SELECT 1 FROM order_items i WHERE i.shipment_id = sh.id AND i.status IN ('dikirim','terkirim')),
+			COALESCE(sh.shipped_at, UTC_TIMESTAMP(6)), sh.shipped_at),
+		delivered_at = IF(sh.delivered_at IS NOT NULL, sh.delivered_at,
+			IF(NOT EXISTS(SELECT 1 FROM order_items i WHERE i.shipment_id = sh.id AND i.status NOT IN ('dibatalkan','terkirim')), UTC_TIMESTAMP(6), NULL)),
 		updated_at = UTC_TIMESTAMP(6) WHERE sh.id = ?`, shipmentID)
 	return err
 }

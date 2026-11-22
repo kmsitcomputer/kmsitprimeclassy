@@ -118,8 +118,9 @@ async function load() {
   try {
     providers.value = await getAgentShippingProviders()
     const savedRajaOngkir = providers.value.find((provider) => provider.code === 'rajaongkir')
-    if (savedRajaOngkir?.origin && !rajaOngkirForm.origin_label) {
-      rajaOngkirForm.origin_label = savedRajaOngkir.origin
+    if (savedRajaOngkir?.configured) {
+      rajaOngkirForm.origin_destination_id = savedRajaOngkir.origin_destination_id || ''
+      rajaOngkirForm.origin_label = savedRajaOngkir.origin || ''
     }
     if (savedRajaOngkir) {
       await loadCouriers(savedRajaOngkir.id)
@@ -338,6 +339,7 @@ const openRoute = () => providers.value.find((p) => p.code === 'openroute')
           <div>
             <label class="mb-1 block text-xs font-medium text-stone-600 dark:text-stone-300">API Key</label>
             <PasswordInput v-model="rajaOngkirForm.api_key" autocomplete="off" />
+            <p v-if="rajaOngkir()?.configured" class="mt-0.5 text-[11px] text-stone-400" data-test="raja-api-key-hint">API key tersimpan. Kosongkan untuk mempertahankan, isi untuk mengganti.</p>
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-stone-600 dark:text-stone-300">Cari origin resmi</label>
@@ -438,6 +440,7 @@ const openRoute = () => providers.value.find((p) => p.code === 'openroute')
           <div>
             <label class="mb-1 block text-xs font-medium text-stone-600 dark:text-stone-300">API Key</label>
             <PasswordInput v-model="openRouteForm.api_key" autocomplete="off" />
+            <p v-if="openRoute()?.configured" class="mt-0.5 text-[11px] text-stone-400" data-test="ors-api-key-hint">API key tersimpan. Kosongkan untuk mempertahankan, isi untuk mengganti.</p>
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-stone-600 dark:text-stone-300">Routing profile</label>

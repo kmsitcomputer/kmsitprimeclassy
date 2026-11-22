@@ -259,20 +259,21 @@ func (s *Service) SavePaymentConfig(ctx context.Context, agentID, methodID int64
 }
 
 type ShippingProvider struct {
-	ID           int64          `json:"id"`
-	Code         string         `json:"code"`
-	Name         string         `json:"name"`
-	GlobalActive bool           `json:"globally_active"`
-	Active       bool           `json:"is_active"`
-	Configured   bool           `json:"configured"`
-	APIVersion   *string        `json:"api_version"`
-	Origin       *string        `json:"origin"`
-	Couriers     []string       `json:"couriers"`
-	Profile      *string        `json:"profile"`
-	BaseURL      *string        `json:"base_url"`
-	HasToken     *bool          `json:"has_token"`
-	OriginCoords map[string]any `json:"origin_coordinates"`
-	Pricing      map[string]any `json:"pricing"`
+	ID                  int64          `json:"id"`
+	Code                string         `json:"code"`
+	Name                string         `json:"name"`
+	GlobalActive        bool           `json:"globally_active"`
+	Active              bool           `json:"is_active"`
+	Configured          bool           `json:"configured"`
+	APIVersion          *string        `json:"api_version"`
+	Origin              *string        `json:"origin"`
+	OriginDestinationID *string        `json:"origin_destination_id"`
+	Couriers            []string       `json:"couriers"`
+	Profile             *string        `json:"profile"`
+	BaseURL             *string        `json:"base_url"`
+	HasToken            *bool          `json:"has_token"`
+	OriginCoords        map[string]any `json:"origin_coordinates"`
+	Pricing             map[string]any `json:"pricing"`
 }
 
 func (s *Service) ShippingProviders(ctx context.Context, agentID int64) ([]ShippingProvider, error) {
@@ -309,6 +310,7 @@ func (s *Service) ShippingProviders(ctx context.Context, agentID int64) ([]Shipp
 		case "rajaongkir":
 			p.APIVersion = stringPtr(valueString(cfg, "api_version", "legacy"))
 			p.Origin = stringVal(cfg, "origin_label")
+			p.OriginDestinationID = identifierString(cfg, "origin_destination_id")
 			p.Couriers = valueStrings(cfg["couriers"])
 		case "openroute":
 			// The index falls back to config('services.openroute.profile') — 'driving-car'.
@@ -390,6 +392,14 @@ func (s *Service) SaveShippingConfig(ctx context.Context, agentID, providerID in
 	if code == "openroute" && strings.TrimSpace(valueString(config, "profile", "")) == "" {
 		config["profile"] = "driving-car"
 	}
+	// Provider credentials are write-only. A blank key during an edit means
+	// keep the existing encrypted key; a first-time save still fails required
+	// validation, and unreadable historical ciphertext fails closed.
+	if code == "rajaongkir" || code == "openroute" {
+		if err := s.preserveExistingCredential(ctx, agentID, providerID, config, "api_key"); err != nil {
+			return err
+		}
+	}
 	if err := validateShippingConfig(code, config); err != nil {
 		return err
 	}
@@ -435,6 +445,28 @@ func (s *Service) SaveShippingConfig(ctx context.Context, agentID, providerID in
 		VALUES (?,?,?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
 		ON DUPLICATE KEY UPDATE config=VALUES(config),updated_at=UTC_TIMESTAMP(6)`, agentID, providerID, raw)
 	return err
+}
+
+func (s *Service) preserveExistingCredential(ctx context.Context, agentID, providerID int64, config map[string]any, field string) error {
+	if strings.TrimSpace(valueString(config, field, "")) != "" {
+		return nil
+	}
+	var raw string
+	err := s.database.QueryRowContext(ctx, `SELECT config FROM agent_shipping_provider_configs WHERE agent_id=? AND shipping_provider_id=?`, agentID, providerID).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil // first-time save: required validation below reports the missing credential
+	}
+	if err != nil {
+		return err
+	}
+	old, err := cryptox.DecryptArray(s.appKey, raw)
+	if err != nil {
+		return fail(422, "Konfigurasi terenkripsi tidak dapat dibaca; simpan ulang kredensial.")
+	}
+	if secret := valueString(old, field, ""); secret != "" {
+		config[field] = secret
+	}
+	return nil
 }
 
 func (s *Service) validateSupportedCouriers(ctx context.Context, config map[string]any) error {
@@ -1085,6 +1117,26 @@ func stringVal(m map[string]any, k string) *string {
 		return nil
 	}
 	return &v
+}
+func identifierString(m map[string]any, k string) *string {
+	switch v := m[k].(type) {
+	case string:
+		return &v
+	case json.Number:
+		value := v.String()
+		return &value
+	case int:
+		value := strconv.Itoa(v)
+		return &value
+	case int64:
+		value := strconv.FormatInt(v, 10)
+		return &value
+	case float64:
+		value := strconv.FormatInt(int64(v), 10)
+		return &value
+	default:
+		return nil
+	}
 }
 func valueString(m map[string]any, k, def string) string {
 	if v, ok := m[k].(string); ok {

@@ -40,6 +40,7 @@ export interface AgentShippingProviderRow {
   configured: boolean
   api_version?: 'komerce_v2' | 'legacy' | null
   origin?: string | null
+  origin_destination_id?: string | null
   couriers?: string[]
   profile?: string | null
   /** KMSIT only: the Agen's own endpoint (no credentials can be embedded) and whether a token is stored; the token is never returned. */

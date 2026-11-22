@@ -48,6 +48,26 @@ describe('AgentShippingProvidersView — KMSIT', () => {
     expect(w.html()).not.toContain('kmsit-secret')
   })
 
+  it('tells agents saved RajaOngkir and ORS keys are write-only and can be kept blank during edits', async () => {
+    api.getAgentShippingProviders.mockResolvedValue([
+      row({ id: 1, code: 'rajaongkir', configured: true, origin: 'Bandung', origin_destination_id: '4816' }),
+      row({ id: 2, code: 'openroute', configured: true, profile: 'driving-car' }),
+      row({ id: 3, code: 'kmsit', configured: true, base_url: 'https://route.example.id', has_token: true, profile: 'car' }),
+    ])
+    api.getAgentShippingCouriers.mockResolvedValue([{ code: 'jne', name: 'JNE', supported: true, enabled: true }])
+    const w = mountView()
+    await flushPromises()
+    expect(w.get('[data-test="raja-api-key-hint"]').text()).toContain('Kosongkan untuk mempertahankan')
+    expect(w.get('[data-test="ors-api-key-hint"]').text()).toContain('Kosongkan untuk mempertahankan')
+    expect((w.findAll('input[type="password"]').at(0)!.element as HTMLInputElement).value).toBe('')
+    expect((w.findAll('input[type="password"]').at(1)!.element as HTMLInputElement).value).toBe('')
+    await w.findAll('form')[0]!.trigger('submit')
+    await flushPromises()
+    expect(api.saveAgentShippingProviderConfig).toHaveBeenCalledWith(1, { config: {
+      api_key: '', api_version: 'komerce_v2', origin_destination_id: '4816', origin_label: 'Bandung', origin_search: 'Kota Bandung', couriers: ['jne'],
+    } })
+  })
+
   it('saves without a token when the field is left blank (keeps the stored one)', async () => {
     const w = mountView()
     await flushPromises()

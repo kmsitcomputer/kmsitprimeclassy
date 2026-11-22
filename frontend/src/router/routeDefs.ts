@@ -541,7 +541,7 @@ export const routeDefs: RouteDef[] = [
     {
       path: '/admin/returns',
       name: 'admin-returns',
-      meta: { requiresAuth: true, requiresPermission: 'orders.manage.fulfillment' },
+      meta: { requiresAuth: true, requiresAnyPermission: ['orders.manage.fulfillment', 'finance.refund.manage'] },
     },
     {
       path: '/offline',
