@@ -151,3 +151,10 @@ Continue the remaining 13 NOT RUN areas beginning with a safe public read area (
 - Read-only DB: zero refusal rows; shipment 6 remains `delivered`; item 8 remains `terkirim`. No state, stock, or order changes. Temporary password/email files deleted.
 - Delivery refusals becomes PARTIAL (negative state + role checks only). Positive capture, partial carving, Coordinator reverse custody/disposition/retry remain open. Current matrix: 45 areas; FULL PASS 0 / PARTIAL 42 / FAIL 0 / BLOCKED 1 / NOT RUN 2. IMP-011 remains NOT PASS / NOT CLOSED.
 - **EXACT NEXT ACTION:** check report counts, review diff and `git diff --check`, commit, then continue Google Sheets safe status/connectivity and Sub inventory.
+
+## Sub inventory read-scope workflow (2026-11-23)
+
+- Existing synthetic Sales-Kurir-Sub user 16 / Agent 10 was given a random temporary password in `primeclassy_testing`; browser run used `/dashboard/sub-stock`. Temporary email/password/hash files were removed after use.
+- Real Chromium/API: `/sub-stock/my` 200 with 2 stock rows; replenishment targets 200 with 4; own requests 200 with 1; request 1 detail 200; nonexistent request 404; anonymous read 401. Adding `requested_by=1` did not change/widen the one-row own result. Read-only DB confirms two rows and request 1 remains requested; no writes.
+- Sub inventory becomes PARTIAL. Positive request/cancel/approval/execution/receive, transfer/reservation, concurrency and cross-Sub isolation remain open. Current matrix: 45 areas; FULL PASS 0 / PARTIAL 43 / FAIL 0 / BLOCKED 1 / NOT RUN 1. Google Sheets NOT RUN. Consent OTP remains BLOCKED; IMP-011 NOT PASS / NOT CLOSED.
+- **EXACT NEXT ACTION:** validate report counts and `git diff --check`, commit evidence, then inspect Google Sheets availability using only non-secret metadata; do not invoke sync/export or use credentials without Owner authorization.
