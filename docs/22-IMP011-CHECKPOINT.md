@@ -198,6 +198,19 @@ Continue the remaining 13 NOT RUN areas beginning with a safe public read area (
 - **Exact next action:** trace a positive receipt/transfer plus legitimate reversal/consumption path using the locked stock invariants; if no reversible end-to-end test exists, retain a valid isolated synthetic ledger fixture and continue the Agent-to-consumer workflow.
 
 
+## SMTP OTP continuation checkpoint (2026-11-23)
+
+- Branch `main`; source HEAD `482ce2e67ffa035d5f52131b7df9fe12f787bb6b` (`fix email OTP delivery via configured SMTP`). Production remains untouched.
+- Owner-authorized local `backend/smtp.text` was used only through the Super Admin UI in isolated `primeclassy_testing` browser/API. File remains untracked; credentials are not in Git or this checkpoint.
+- Fixed SMTP settings save 422: integer port was rejected by a string-only completeness check. Added `smtpConfigValue` and a focused regression.
+- Added actual SMTP delivery for email verification OTP, with challenge invalidation on send failure and no code/email in the API response. Synthetic Consumer registration and verification request ran in real Chromium; request 201; SMTP connection/auth test 200; DB confirms non-placeholder challenge hash. No OTP code is exposed in logs/API.
+- Inbox receipt/code verification is still BLOCKED: no mailbox read capability. User must supply the received code to complete the browser verification; consumer remains unverified. Consent OTP area stays BLOCKED. No additional message was sent.
+- Focused API tests PASS; `go vet ./internal/api ./internal/auth ./internal/consent` PASS; test API Docker build PASS; isolated API healthy using `primeclassy-imp011-test-api:20261123-otp`.
+- Audit report has a new sanitized evidence section. Current matrix remains 45: FULL PASS 0 / PARTIAL 43 / FAIL 0 / BLOCKED 2 / NOT RUN 0. Google Sheets remains blocked. IMP-011 NOT PASS / NOT CLOSED.
+- Current intended dirty files: audit and checkpoint documentation plus untracked user-provided `backend/smtp.text`. Never stage the SMTP file.
+- **EXACT NEXT ACTION:** run `git diff --check`, inspect documentation diff, commit only the audit and checkpoint; then continue remaining PARTIAL workflows. Do not resend OTP or repeat completed order/return workflow. If mailbox code arrives, verify once in the isolated browser and reconcile the status; otherwise preserve BLOCKED.
+
+
 ## Integrated variation order + return disposition continuation (2026-11-23)
 
 ### Current objective / phase
