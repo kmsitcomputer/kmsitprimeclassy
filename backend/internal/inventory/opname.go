@@ -123,7 +123,7 @@ func CreateOpname(ctx context.Context, d *db.DB, actor Actor, opnameType string,
 		}
 		for _, key := range sortTargets(ordered) {
 			t := ordered[key]
-			snap, err := snapshotStock(ctx, tx, actor.AgentID, st, subLocationID, t)
+			snap, err := SnapshotOpnameStock(ctx, tx, actor.AgentID, st, subLocationID, t)
 			if err != nil {
 				return err
 			}
@@ -132,7 +132,7 @@ func CreateOpname(ctx context.Context, d *db.DB, actor Actor, opnameType string,
 				 system_stock_id, system_stock_revision, created_at, updated_at)
 				VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
 				opnameID, nullableInt(t.ProductID), nullableInt(t.VariationID), nullableInt(subLocationID),
-				snap.quantity, nullableInt(snap.stockID), snap.revision); err != nil {
+				snap.Quantity, nullableInt(snap.StockID), snap.Revision); err != nil {
 				return err
 			}
 		}
@@ -144,36 +144,38 @@ func CreateOpname(ctx context.Context, d *db.DB, actor Actor, opnameType string,
 	return LoadOpnameStoreResponse(ctx, d, actor, opnameID)
 }
 
-type snapshot struct {
-	quantity int64
-	stockID  *int64
-	revision int64
+// OpnameStockSnapshot is the locked physical baseline for an opname item.
+type OpnameStockSnapshot struct {
+	Quantity int64
+	StockID  *int64
+	Revision int64
 }
 
-// snapshotStock reads (and locks) the current warehouse row plus the revision counter for one target.
-func snapshotStock(ctx context.Context, tx *sql.Tx, agentID int64, stockType string, subLocationID *int64, target Target) (snapshot, error) {
+// SnapshotOpnameStock reads (and locks) the current warehouse row plus the revision counter for one target.
+func SnapshotOpnameStock(ctx context.Context, tx *sql.Tx, agentID int64, stockType string, subLocationID *int64, target Target) (OpnameStockSnapshot, error) {
 	if subLocationID != nil {
 		var id int64
-		if err := tx.QueryRowContext(ctx, `SELECT id FROM warehouse_sub_locations WHERE id = ? FOR UPDATE`, *subLocationID).Scan(&id); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT id FROM warehouse_sub_locations
+			WHERE id = ? AND agent_id = ? AND is_active = 1 FOR UPDATE`, *subLocationID, agentID).Scan(&id); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
-				return snapshot{}, transferInvalid("Target reconciliation tidak valid.")
+				return OpnameStockSnapshot{}, transferInvalid("Target reconciliation tidak valid.")
 			}
-			return snapshot{}, err
+			return OpnameStockSnapshot{}, err
 		}
 	}
 	row, err := lockWarehouseRow(ctx, tx, agentID, target, stockType, subLocationID)
 	if err != nil {
-		return snapshot{}, err
+		return OpnameStockSnapshot{}, err
 	}
 	revision, err := CurrentRevision(ctx, tx, agentID, stockType, subLocationID, target.ProductID, target.VariationID)
 	if err != nil {
-		return snapshot{}, err
+		return OpnameStockSnapshot{}, err
 	}
-	snap := snapshot{revision: revision}
+	snap := OpnameStockSnapshot{Revision: revision}
 	if row != nil {
 		id := row.ID
-		snap.stockID = &id
-		snap.quantity = row.Quantity
+		snap.StockID = &id
+		snap.Quantity = row.Quantity
 	}
 	return snap, nil
 }

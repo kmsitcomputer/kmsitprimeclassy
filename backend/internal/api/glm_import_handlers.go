@@ -28,6 +28,7 @@ import (
 
 	"github.com/kmsitcomputer/primeclassy-go/internal/auth"
 	"github.com/kmsitcomputer/primeclassy-go/internal/httpx"
+	"github.com/kmsitcomputer/primeclassy-go/internal/inventory"
 )
 
 var importHeaders = []string{"type", "sku", "product_slug", "product_name", "category_id",
@@ -182,7 +183,7 @@ func importReadXlsx(raw []byte) ([][]string, error) {
 		}
 	}
 	for _, f := range zr.File {
-		if m, _ := regexp.MatchString(`(?i)^xl/worksheets/[^/]+\\.xml$`, f.Name); m {
+		if m, _ := regexp.MatchString(`(?i)^xl/worksheets/[^/]+\.xml$`, f.Name); m {
 			b, rerr := f.Open()
 			if rerr != nil {
 				return nil, errors.New("File XLSX tidak valid.")
@@ -238,7 +239,6 @@ func parseSheetXML(data []byte, shared map[string]string) ([][]string, error) {
 	if err := xml.Unmarshal(data, &sheet); err != nil {
 		return nil, errors.New("File XLSX tidak valid.")
 	}
-	maxRows := 0
 	var grid [][]string
 	for _, row := range sheet.SD {
 		if len(grid) > importMaxRows+1 {
@@ -248,6 +248,9 @@ func parseSheetXML(data []byte, shared map[string]string) ([][]string, error) {
 		col := 0
 		for _, c := range row.C {
 			idx := colRefToIndex(c.R)
+			if idx < 0 || idx >= importMaxColumns {
+				return nil, errors.New("Jumlah kolom melebihi batas.")
+			}
 			for col < idx {
 				cells = append(cells, "")
 				col++
@@ -261,7 +264,6 @@ func parseSheetXML(data []byte, shared map[string]string) ([][]string, error) {
 		}
 		grid = append(grid, cells)
 	}
-	_ = maxRows
 	return grid, nil
 }
 
@@ -395,6 +397,8 @@ func (s *Server) importResolveContext(ctx context.Context, actor *importActor, a
 	}
 	return &importContext{AgentID: resolved, StockType: stockType, SubLocationID: subLoc}, nil
 }
+
+var errImportConflict = errors.New("Idempotency key dipakai dengan data berbeda.")
 
 var errStockForbidden = errors.New("Sub Location bukan milik Agen ini.")
 
@@ -777,7 +781,11 @@ func (s *Server) handleCatalogImport(w http.ResponseWriter, r *http.Request, app
 			}
 			outcome, aerr := s.importApplyRow(ctx, user, p, ictx, batchKey)
 			if aerr != nil {
-				p.err("apply_failed")
+				if errors.Is(aerr, errImportConflict) {
+					p.err("idempotency_conflict")
+				} else {
+					p.err("apply_failed")
+				}
 				p.Outcome = "rejected"
 			} else {
 				p.Outcome = outcome
@@ -858,9 +866,12 @@ func (s *Server) importApplyRow(ctx context.Context, user *auth.User, p *importP
 			WHERE import_row_key = ?`, rowKey).Scan(&existingFP)
 		if err == nil {
 			if existingFP.String != fingerprint {
-				return "", errors.New("Idempotency key dipakai dengan data berbeda.")
+				return "", errImportConflict
 			}
 			return "stock_pending_replay", nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return "", err
 		}
 	}
 	if p.Action == "update" && !staged {
@@ -875,37 +886,49 @@ func (s *Server) importApplyRow(ctx context.Context, user *auth.User, p *importP
 		}
 		return "catalog_created", nil
 	}
-	// staged path: create/update in draft + stage the opname row
-	var targetKind string
-	var targetID int64
+	// Keep the draft product or variation, its SKU owner, and the opname in one transaction.
 	var pending map[string]any
-	if p.Action == "update" {
-		targetKind = p.Target["kind"].(string)
-		targetID = p.Target["id"].(int64)
-		pending = map[string]any{"kind": targetKind, "id": targetID, "changes": p.Changes,
-			"attributes": p.Attributes}
-	} else {
-		id, err := s.importCreateStaged(ctx, user, p)
-		if err != nil {
-			return "", err
-		}
-		targetID = id
-		if p.Type == "simple" {
-			targetKind = "product"
-			if p.Changes["status"] == "active" {
-				pending = map[string]any{"kind": "product", "id": id,
-					"changes": map[string]any{"status": "active"}, "attributes": nil}
-			}
+	err := s.database.Tx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		var targetKind string
+		var targetID int64
+		if p.Action == "update" {
+			targetKind = p.Target["kind"].(string)
+			targetID = p.Target["id"].(int64)
+			pending = map[string]any{"kind": targetKind, "id": targetID, "changes": p.Changes,
+				"attributes": p.Attributes}
 		} else {
-			targetKind = "variant"
-			if act, ok := p.Changes["is_active"].(bool); ok && act {
-				pending = map[string]any{"kind": "variant", "id": id,
-					"changes": map[string]any{"is_active": true}, "attributes": nil}
+			id, err := s.importCreateTx(ctx, tx, user.ID, p, true)
+			if err != nil {
+				return err
+			}
+			targetID = id
+			if p.Type == "simple" {
+				targetKind = "product"
+				if p.Changes["status"] == "active" {
+					pending = map[string]any{"kind": "product", "id": id,
+						"changes": map[string]any{"status": "active"}, "attributes": nil}
+				}
+			} else {
+				targetKind = "variant"
+				if active, _ := p.Changes["is_active"].(bool); active {
+					pending = map[string]any{"kind": "variant", "id": id,
+						"changes": map[string]any{"is_active": true}, "attributes": nil}
+				}
 			}
 		}
-	}
-	if err := s.importStageRow(ctx, user.ID, ictx, targetKind, targetID, rowKey, fingerprint,
-		*p.StockTarget, pending); err != nil {
+		return s.importStageRow(ctx, tx, user.ID, ictx, targetKind, targetID, rowKey, fingerprint,
+			*p.StockTarget, pending)
+	})
+	if err != nil {
+		// A concurrent writer may have committed the same row while this transaction was
+		// waiting for its unique SKU or import row key. The failed transaction rolled back.
+		var existing string
+		if lookup := s.database.QueryRowContext(ctx, "SELECT import_fingerprint FROM stock_opname_items WHERE import_row_key=?", rowKey).Scan(&existing); lookup == nil {
+			if existing != fingerprint {
+				return "", errImportConflict
+			}
+			return "stock_pending_replay", nil
+		}
 		return "", err
 	}
 	if pending != nil {
@@ -1062,47 +1085,40 @@ func slugifyName(name string) string {
 
 // importCreate ports the unstaged create path (product or variation, final state).
 func (s *Server) importCreate(ctx context.Context, user *auth.User, p *importPlan) (int64, error) {
-	if p.Type == "simple" {
-		return s.insertImportProduct(ctx, user.ID, p, false)
-	}
-	// variation create (ProductVariationService::create semantics)
 	var id int64
 	err := s.database.Tx(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		parentID := p.Target["product_id"].(int64)
-		active, _ := p.Changes["is_active"].(bool)
-		res, ierr := tx.ExecContext(ctx, `INSERT INTO product_variations
-			(product_id, sku, price, weight_grams, is_active, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))`,
-			parentID, p.Sku, p.Changes["price"], p.Changes["weight_grams"], active)
-		if ierr != nil {
-			return ierr
-		}
-		id, _ = res.LastInsertId()
-		if _, err := tx.ExecContext(ctx, "INSERT INTO catalog_skus (sku, owner_type, owner_id) VALUES (?, 'variant', ?)",
-			p.Sku, id); err != nil {
-			return err
-		}
-		return s.replaceVariationAttrsTx(ctx, tx, parentID, id, p.Attributes)
+		var err error
+		id, err = s.importCreateTx(ctx, tx, user.ID, p, false)
+		return err
 	})
-	if err != nil {
-		return 0, err
-	}
-	return id, nil
-}
-
-// importCreateStaged ports the staged create path (never active before approval).
-func (s *Server) importCreateStaged(ctx context.Context, user *auth.User, p *importPlan) (int64, error) {
-	if p.Type == "simple" {
-		return s.insertImportProduct(ctx, user.ID, p, true)
-	}
-	save := p.Changes["is_active"]
-	p.Changes["is_active"] = false
-	id, err := s.importCreate(ctx, user, p)
-	p.Changes["is_active"] = save
 	return id, err
 }
 
-func (s *Server) insertImportProduct(ctx context.Context, actorID int64, p *importPlan, staged bool) (int64, error) {
+func (s *Server) importCreateTx(ctx context.Context, tx *sql.Tx, actorID int64, p *importPlan, staged bool) (int64, error) {
+	if p.Type == "simple" {
+		return s.insertImportProduct(ctx, tx, actorID, p, staged)
+	}
+	parentID := p.Target["product_id"].(int64)
+	active, _ := p.Changes["is_active"].(bool)
+	res, err := tx.ExecContext(ctx, `INSERT INTO product_variations
+		(product_id, sku, price, weight_grams, is_active, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))`,
+		parentID, p.Sku, p.Changes["price"], p.Changes["weight_grams"], active && !staged)
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO catalog_skus (sku, owner_type, owner_id) VALUES (?, 'variant', ?)",
+		p.Sku, id); err != nil {
+		return 0, err
+	}
+	return id, s.replaceVariationAttrsTx(ctx, tx, parentID, id, p.Attributes)
+}
+
+func (s *Server) insertImportProduct(ctx context.Context, tx *sql.Tx, actorID int64, p *importPlan, staged bool) (int64, error) {
 	name, _ := p.Changes["name"].(string)
 	slug, _ := p.Changes["slug"].(string)
 	if slug == "" {
@@ -1112,7 +1128,7 @@ func (s *Server) insertImportProduct(ctx context.Context, actorID int64, p *impo
 	if staged && status == "active" {
 		status = "draft"
 	}
-	res, err := s.database.ExecContext(ctx, `INSERT INTO products
+	res, err := tx.ExecContext(ctx, `INSERT INTO products
 		(name, slug, sku, has_variations, base_price, weight_grams, category_id, status, created_by,
 		created_at, updated_at)
 		VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))`,
@@ -1121,8 +1137,11 @@ func (s *Server) insertImportProduct(ctx context.Context, actorID int64, p *impo
 	if err != nil {
 		return 0, err
 	}
-	id, _ := res.LastInsertId()
-	if _, err := s.database.ExecContext(ctx, "INSERT INTO catalog_skus (sku, owner_type, owner_id) VALUES (?, 'product', ?)",
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO catalog_skus (sku, owner_type, owner_id) VALUES (?, 'product', ?)",
 		p.Sku, id); err != nil {
 		return 0, err
 	}
@@ -1131,68 +1150,60 @@ func (s *Server) insertImportProduct(ctx context.Context, actorID int64, p *impo
 
 // importStageRow ports StockOpnameService::stageImportRow (one draft physical
 // opname item per import row; unique row key enforced by the database).
-func (s *Server) importStageRow(ctx context.Context, actorID int64, ictx *importContext,
+func (s *Server) importStageRow(ctx context.Context, tx *sql.Tx, actorID int64, ictx *importContext,
 	kind string, targetID int64, rowKey, fingerprint string, target int64, pending map[string]any) error {
-	return s.database.Tx(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		number := ""
-		for attempt := 0; attempt < 10; attempt++ {
-			b := make([]byte, 5)
-			crand.Read(b)
-			cand := "OPN-" + time.Now().UTC().Format("20060102150405") + "-" + hex.EncodeToString(b)[:5]
-			var exists bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM stock_opnames WHERE opname_number = ?)`,
-				cand).Scan(&exists); err != nil {
-				return err
-			}
-			if !exists {
-				number = cand
-				break
-			}
+	number := ""
+	for attempt := 0; attempt < 10; attempt++ {
+		b := make([]byte, 5)
+		crand.Read(b)
+		cand := "OPN-" + time.Now().UTC().Format("20060102150405") + "-" + hex.EncodeToString(b)[:5]
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM stock_opnames WHERE opname_number = ?)`,
+			cand).Scan(&exists); err != nil {
+			return err
 		}
-		if number == "" {
-			return errors.New("could not allocate a unique opname number")
+		if !exists {
+			number = cand
+			break
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO stock_opnames
+	}
+	if number == "" {
+		return errors.New("could not allocate a unique opname number")
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO stock_opnames
 			(agent_id, opname_number, opname_type, stock_type, sub_location_id, status, notes, created_by,
 			created_at, updated_at)
 			VALUES (?, ?, 'physical_opname', ?, ?, 'draft', 'Import katalog (target fisik diusulkan, wajib dihitung Gudang)', ?,
 			UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))`,
-			ictx.AgentID, number, ictx.StockType, ictx.SubLocationID, actorID)
-		if err != nil {
-			return err
-		}
-		opnameID, _ := res.LastInsertId()
-		var productID, variationID any
-		if kind == "product" {
-			productID = targetID
-		} else {
-			variationID = targetID
-		}
-		var snapQty, snapStockID, snapSub sql.NullInt64
-		if ictx.SubLocationID != nil {
-			snapSub = sql.NullInt64{Int64: *ictx.SubLocationID, Valid: true}
-		}
-		_ = tx.QueryRowContext(ctx, `SELECT id, quantity FROM warehouse_stock
-			WHERE agent_id = ? AND stock_type = ? AND sub_location_id <=> ? AND product_id <=> ?
-			AND product_variation_id <=> ? FOR UPDATE`,
-			ictx.AgentID, ictx.StockType, snapSub, productID, variationID).Scan(&snapStockID, &snapQty)
-		var revision int64
-		_ = tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(revision), 0) FROM warehouse_stock_revisions
-			WHERE agent_id = ? AND stock_type = ? AND sub_location_id <=> ? AND product_id <=> ?
-			AND product_variation_id <=> ?`,
-			ictx.AgentID, ictx.StockType, snapSub, productID, variationID).Scan(&revision)
-		pendingJSON := any(nil)
-		if pending != nil {
-			b, _ := json.Marshal(pending)
-			pendingJSON = string(b)
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO stock_opname_items
+		ictx.AgentID, number, ictx.StockType, ictx.SubLocationID, actorID)
+	if err != nil {
+		return err
+	}
+	opnameID, err := res.LastInsertId()
+	if err != nil {
+		return err
+	}
+	var stockTarget inventory.Target
+	if kind == "product" {
+		stockTarget.ProductID = &targetID
+	} else {
+		stockTarget.VariationID = &targetID
+	}
+	snapshot, err := inventory.SnapshotOpnameStock(ctx, tx, ictx.AgentID, ictx.StockType, ictx.SubLocationID, stockTarget)
+	if err != nil {
+		return err
+	}
+	pendingJSON := any(nil)
+	if pending != nil {
+		b, _ := json.Marshal(pending)
+		pendingJSON = string(b)
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO stock_opname_items
 			(stock_opname_id, product_id, product_variation_id, sub_location_id,
 			import_row_key, import_fingerprint, import_target_quantity, pending_catalog_change,
 			system_quantity, system_stock_id, system_stock_revision, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))`,
-			opnameID, productID, variationID, ictx.SubLocationID, rowKey, fingerprint, target, pendingJSON,
-			snapQty, snapStockID, revision)
-		return err
-	})
+		opnameID, stockTarget.ProductID, stockTarget.VariationID, ictx.SubLocationID, rowKey, fingerprint, target, pendingJSON,
+		snapshot.Quantity, snapshot.StockID, snapshot.Revision)
+	return err
 }
