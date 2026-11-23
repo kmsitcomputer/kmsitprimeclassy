@@ -479,3 +479,13 @@ Baseline `2e35dfc`, branch `main`. Kode `eeaca72` mempertahankan berat NULL seba
 - Digabung dengan bukti create/replay impor CSV, staging, scope, penolakan, dan rollback, tiga rute Katalog naik ke PASS. Area Catalog management dan Catalog products tetap memiliki cakupan terpisah.
 
 **Matriks** 15 FULL PASS, 29 PARTIAL, 1 BLOCKED dari 45, dengan 0 FAIL dan 0 NOT RUN. Verdict `IN PROGRESS`. Lanjutkan area tersisa pada stack testing. Consent masih memerlukan bukti inbox.
+
+
+### Regions dan buku alamat Konsumen (23 November 2026)
+
+- Pada stack Chromium 8103 / `primeclassy_testing`, dropdown address book memilih keempat tingkat wilayah; endpoint `provinces`, `regencies`, `districts`, `villages` positif 200 dan ID hirarkis cocok. Parent kosong/tidak dikenal 422.
+- UI Konsumen membuat alamat dengan geolocation browser sintetis, mengeditnya sambil memindahkan default, mengembalikan default lama, dan menghapus fixture. Invalid address 422. Admin GET 403; Konsumen lain melihat 0 row dan PATCH/DELETE foreign ID 404; anonim GET address 401, region province 200. Tidak ada page error.
+- Satu alamat baseline Konsumen (id 1) dan `is_default=1` dipulihkan; tidak ada fixture `IMP011 QA`. Database hanya dibaca untuk verifikasi. Source tidak berubah, maka tidak ada regression suite sumber. GPS perangkat, peta/Places, dan reverse-geocode live tetap di luar bukti area ini dan Checkout masih PARTIAL.
+- Status terbaru: 17 FULL PASS, 27 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN. Working tree sebelum perubahan dokumen: hanya `backend/smtp.text` untracked; jangan stage file tersebut.
+
+**LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL berikutnya pada stack test terisolasi, lakukan browser/API/DB verifikasi serta remediasi bila ditemukan defect. Pertahankan Consent sebagai BLOCKED sampai inbox OTP diverifikasi; jangan menyatakan IMP-011 selesai.

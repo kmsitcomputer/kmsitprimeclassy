@@ -35,7 +35,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. Functional st
 
 | API area | IMP-010 routes (GO) | IMP-011 functional audit |
 |---|---:|---|
-| addresses | 4 | PARTIAL — GPS/address workflow sampled; exact geocode mapping and map config remain open |
+| addresses | 4 | PASS — buku alamat create/edit/default/delete, validasi, isolasi pemilik, UI dan DB cleanup terverifikasi |
 | Admin operations | 59 | PARTIAL — return controls and role access sampled; full admin action matrix remains open |
 | agent | 33 | PARTIAL — profile/provider workflows verified; full role and negative matrix remains open |
 | Agent directory | 1 | PASS — public contract and browser workflow verified |
@@ -70,7 +70,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. Functional st
 | Profile | 11 | PARTIAL — Agent profile save/reload sampled; validation and cross-Agent access remain open |
 | Promotions | 8 | PARTIAL — voucher validation/create/delete sampled; redemption/discount and scope matrix remain open |
 | Referral | 1 | PARTIAL — reuse dan atribusi dua cabang terverifikasi; dampak order/komisi pada skenario negatif masih terbuka |
-| Regions | 4 | PARTIAL — provider destination and reverse-geocode requests run; exact fixture match and full CRUD/access matrix remain open |
+| Regions | 4 | PASS — dropdown bertingkat dan empat endpoint positif; parent wajib/unknown diuji; akses publik dan kontrak browser cocok |
 | Reporting | 17 | PARTIAL — five tabs and role denial tested; ledger reconciliation/export matrix remains open |
 | Returns — items | 2 | PARTIAL — return receipt/refund workflow sampled; repeat/invalid cases remain open |
 | Site configuration — website | 1 | PASS — public settings contract and storefront metadata verified |
@@ -173,7 +173,7 @@ The checked-in 45-area route snapshot remains the scope denominator. The earlier
 | Checkout | Real browser product → cart → saved address → shipping/payment → quote 200; quote is 0 km/Rp0 due fixture coordinates; order rejected on unavailable stock | PARTIAL / BLOCKED for valid quote and order |
 | Orders | Browser order API reached; rejected with stock validation before insert | BLOCKED for successful order state transitions |
 | Shipping & delivery | Live KMSIT route/test passed; checkout route fallback not proven; Raja/ORS unavailable | PARTIAL |
-| Regions / addresses | Saved test address loaded; GPS, reverse geocode in browser, address mutation, and map not verified | PARTIAL |
+| Regions / addresses | See 2026-11-23 continuation: all four region levels and address lifecycle, validation, owner scope, browser form, and DB cleanup verified | PASS (each 4-route area) |
 | commissions, products/catalog, inventory, payments, fulfillment, returns/refunds, CMS/storefront, dashboards/reporting, and all other matrix areas | No complete real browser happy/negative/RBAC/integrity audit in this continuation | NOT RUN (unless separately marked in the earlier evidence table) |
 
 ### Remaining blockers and verdict
@@ -772,4 +772,15 @@ Pembersihan menghapus hanya dua produk uji, SKU yang terkait, dan draft opname y
 
 Di Chromium pada image `primeclassy-imp011-catalog-weights:20261123`, XLSX baru hilang penolakan `weight_invalid`. Enam baris fixture masih ditolak karena mapping SKU kosong dan diperlakukan sebagai create. Untuk membedakan validasi dari defect, delapan mapping sintetis yang pemiliknya cocok satu per satu dengan produk/varian di fixture dipasang sementara. Workbook yang sama lalu menghasilkan **9 valid, 9 update, 0 invalid** pada pratinjau dan tampil di UI. Apply CSV, draft opname, rollback, replay, dan RBAC telah dibuktikan pada bagian sebelumnya. Mapping sementara dipulihkan ke baseline satu baris. Tidak ada katalog lama atau inventori yang dimutasi oleh pratinjau. Pembacaan akhir cocok dengan baseline, termasuk stok 8 baris/44 unit dan 20 movement. Hasil workbook penuh berlaku pada fixture dengan registry lengkap.
 
-**Matriks terkini:** 15 FULL PASS, 29 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN. Verdict tetap `IN PROGRESS`.
+**Matriks terkini:** 17 FULL PASS, 27 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN. Verdict tetap `IN PROGRESS`.
+
+
+### Regions dan buku alamat Konsumen (23 November 2026)
+
+**Regions, PARTIAL → PASS.** Pada browser Chromium di `http://localhost:8103`, Konsumen membuka formulir buku alamat dan memilih Provinsi → Kota/Kabupaten → Kecamatan → Kelurahan. Keempat endpoint GET mengembalikan HTTP 200 dan masing-masing berisi ID master yang cocok dengan hierarki fixture (`32 → 3273 → 327301 → 32730101`). Request cascade tanpa parent dan dengan parent tak dikenal mengembalikan 422 pada field parent yang benar. Rute provinsi publik 200, anonim; endpoint alamat anonim tetap 401.
+
+**Addresses, PARTIAL → PASS.** Konsumen membuat alamat lewat form browser dengan koordinat geolocation sintetis yang diberikan browser, mengubah alamat dan menandainya sebagai default, lalu mengembalikan default ke alamat awal. Create menghasilkan alamat tersimpan yang dimuat kembali; edit dan delete berhasil. Uji payload tak lengkap mengembalikan 422 pada `address_line`, `latitude`, `longitude`, `phone`, dan `village_id`. Admin mendapat 403 untuk daftar alamat. Konsumen lain mendapat daftar kosong, sedangkan PATCH/DELETE untuk ID pemilik lain mendapat 404 tanpa mengubahnya. Browser tidak mencatat page error.
+
+**Integritas dan batas.** Sebelum uji, Konsumen fixture memiliki satu alamat utama (`id=1`). Dua alamat QA yang tercipta selama iterasi browser dihapus melalui endpoint resmi (200); pembacaan SQL setelahnya menunjukkan tepat satu alamat dan satu default, serta nol label fixture `IMP011 QA`. Tidak ada edit langsung ke database. Perizinan geolocation menggunakan koordinat uji lokal; GPS perangkat sungguhan, peta Google/tile, Places autocomplete dan reverse-geocode live masih belum diverifikasi di area Checkout dan tetap PARTIAL. Tidak ada perubahan source aplikasi sehingga scoped regression source tidak diperlukan. Build SPA yang diuji adalah build terbaru pada stack lokal terisolasi `primeclassy_testing`.
+
+**Matriks terkini:** 17 FULL PASS, 27 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN dari 45 area. Verdict tetap `IN PROGRESS`; Consent masih memerlukan verifikasi inbox dan area lain tetap dikerjakan.
