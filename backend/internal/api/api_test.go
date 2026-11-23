@@ -652,6 +652,14 @@ func TestProductNotFound(t *testing.T) {
 
 func TestProductPaginationMeta(t *testing.T) {
 	h := newHarness(t)
+	var active int
+	if err := h.db.QueryRowContext(context.Background(),
+		"SELECT COUNT(*) FROM products WHERE status='active' AND deleted_at IS NULL").Scan(&active); err != nil {
+		t.Fatal(err)
+	}
+	if active < 2 {
+		t.Fatal("requires at least two active products to exercise the second page")
+	}
 	res := h.do(http.MethodGet, "/api/v1/products?per_page=1&page=2", nil)
 	if res.status != http.StatusOK {
 		t.Fatalf("status = %d", res.status)
@@ -674,12 +682,12 @@ func TestProductPaginationMeta(t *testing.T) {
 	if _, exists := env.Meta["per_page"]; exists {
 		t.Error("meta must not contain per_page (verified against the Laravel reference)")
 	}
-	// Fixture: 3 active products, per_page=1 → 3 pages.
-	if env.Meta["last_page"].(float64) != 3 {
-		t.Errorf("last_page = %v, want 3", env.Meta["last_page"])
+	// With per_page=1 there is one page per active product.
+	if env.Meta["last_page"] != float64(active) {
+		t.Errorf("last_page = %v, want %d", env.Meta["last_page"], active)
 	}
-	if env.Meta["total"].(float64) != 3 {
-		t.Errorf("total = %v, want 3", env.Meta["total"])
+	if env.Meta["total"] != float64(active) {
+		t.Errorf("total = %v, want %d", env.Meta["total"], active)
 	}
 }
 

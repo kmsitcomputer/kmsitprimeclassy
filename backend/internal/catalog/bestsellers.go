@@ -15,14 +15,15 @@ type Bestseller struct {
 	ProductID int64
 	Units     int64
 	Last      string
+	slug      string
 }
 
-// Bestsellers ranks item-receipt evidence for one validated Agent. It deliberately ignores
+// RankBestsellers ranks item-receipt evidence for one validated Agent. It deliberately ignores
 // shipment-delivery projections and unresolved multi-receipt returns, matching BestsellerService.
-func Bestsellers(ctx context.Context, d *db.DB, agentID int64, period string, limit int) ([]map[string]any, bool, error) {
+func RankBestsellers(ctx context.Context, d *db.DB, agentID int64, period string, limit int) ([]Bestseller, error) {
 	loc, err := time.LoadLocation("Asia/Jakarta")
 	if err != nil {
-		return nil, true, err
+		return nil, err
 	}
 	today := time.Now().In(loc).Format("2006-01-02")
 	from := ""
@@ -35,7 +36,7 @@ func Bestsellers(ctx context.Context, d *db.DB, agentID int64, period string, li
 		FROM order_item_receipts r JOIN orders o ON o.id=r.order_id JOIN order_items oi ON oi.id=r.order_item_id
 		WHERE r.agent_id=? AND o.agent_id=? AND o.payment_status='paid' AND o.remaining_amount<=0 AND o.status<>'dibatalkan'`, agentID, agentID)
 	if err != nil {
-		return nil, true, err
+		return nil, err
 	}
 	type receipt struct {
 		id, item, product int64
@@ -48,18 +49,18 @@ func Bestsellers(ctx context.Context, d *db.DB, agentID int64, period string, li
 		var e receipt
 		if err := rows.Scan(&e.id, &e.item, &e.product, &e.quantity, &e.date); err != nil {
 			rows.Close()
-			return nil, true, err
+			return nil, err
 		}
 		events = append(events, e)
 		items[e.item] = true
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
-		return nil, true, err
+		return nil, err
 	}
 	rows.Close()
 	if len(events) == 0 {
-		return []map[string]any{}, true, nil
+		return []Bestseller{}, nil
 	}
 	place := func(n int) string { return strings.TrimRight(strings.Repeat("?,", n), ",") }
 	itemArgs := make([]any, 0, len(items))
@@ -68,20 +69,20 @@ func Bestsellers(ctx context.Context, d *db.DB, agentID int64, period string, li
 	}
 	retRows, err := d.QueryContext(ctx, `SELECT order_item_id,COALESCE(SUM(quantity_received),0) FROM return_items WHERE status='approved' AND inspected_at IS NOT NULL AND order_item_id IN (`+place(len(itemArgs))+`) GROUP BY order_item_id`, itemArgs...)
 	if err != nil {
-		return nil, true, err
+		return nil, err
 	}
 	returns := map[int64]int64{}
 	for retRows.Next() {
 		var id, n int64
 		if err := retRows.Scan(&id, &n); err != nil {
 			retRows.Close()
-			return nil, true, err
+			return nil, err
 		}
 		returns[id] = n
 	}
 	if err := retRows.Err(); err != nil {
 		retRows.Close()
-		return nil, true, err
+		return nil, err
 	}
 	retRows.Close()
 	receiptIDs := make([]any, 0, len(events))
@@ -90,20 +91,20 @@ func Bestsellers(ctx context.Context, d *db.DB, agentID int64, period string, li
 	}
 	allocRows, err := d.QueryContext(ctx, `SELECT order_item_receipt_id,COALESCE(SUM(quantity),0) FROM return_item_receipt_allocations WHERE order_item_receipt_id IN (`+place(len(receiptIDs))+`) GROUP BY order_item_receipt_id`, receiptIDs...)
 	if err != nil {
-		return nil, true, err
+		return nil, err
 	}
 	alloc := map[int64]int64{}
 	for allocRows.Next() {
 		var id, n int64
 		if err := allocRows.Scan(&id, &n); err != nil {
 			allocRows.Close()
-			return nil, true, err
+			return nil, err
 		}
 		alloc[id] = n
 	}
 	if err := allocRows.Err(); err != nil {
 		allocRows.Close()
-		return nil, true, err
+		return nil, err
 	}
 	allocRows.Close()
 	byItem := map[int64][]receipt{}
@@ -143,7 +144,7 @@ func Bestsellers(ctx context.Context, d *db.DB, agentID int64, period string, li
 		}
 	}
 	if len(byProduct) == 0 {
-		return []map[string]any{}, true, nil
+		return []Bestseller{}, nil
 	}
 	productArgs := make([]any, 0, len(byProduct))
 	for id := range byProduct {
@@ -151,7 +152,7 @@ func Bestsellers(ctx context.Context, d *db.DB, agentID int64, period string, li
 	}
 	ps, err := d.QueryContext(ctx, `SELECT id,slug FROM products WHERE status='active' AND deleted_at IS NULL AND id IN (`+place(len(productArgs))+`)`, productArgs...)
 	if err != nil {
-		return nil, true, err
+		return nil, err
 	}
 	slugs := map[int64]string{}
 	for ps.Next() {
@@ -159,19 +160,19 @@ func Bestsellers(ctx context.Context, d *db.DB, agentID int64, period string, li
 		var slug string
 		if err := ps.Scan(&id, &slug); err != nil {
 			ps.Close()
-			return nil, true, err
+			return nil, err
 		}
 		slugs[id] = slug
 	}
 	if err := ps.Err(); err != nil {
 		ps.Close()
-		return nil, true, err
+		return nil, err
 	}
 	ps.Close()
 	ranked := []Bestseller{}
 	for id, x := range byProduct {
-		if _, ok := slugs[id]; ok {
-			ranked = append(ranked, Bestseller{ProductID: id, Units: x.units, Last: x.last})
+		if slug, ok := slugs[id]; ok {
+			ranked = append(ranked, Bestseller{ProductID: id, Units: x.units, Last: x.last, slug: slug})
 		}
 	}
 	sort.Slice(ranked, func(i, j int) bool {
@@ -187,9 +188,18 @@ func Bestsellers(ctx context.Context, d *db.DB, agentID int64, period string, li
 	if len(ranked) > limit {
 		ranked = ranked[:limit]
 	}
+	return ranked, nil
+}
+
+// Bestsellers renders ranked products using the standalone catalog contract.
+func Bestsellers(ctx context.Context, d *db.DB, agentID int64, period string, limit int) ([]map[string]any, bool, error) {
+	ranked, err := RankBestsellers(ctx, d, agentID, period, limit)
+	if err != nil {
+		return nil, true, err
+	}
 	out := make([]map[string]any, 0, len(ranked))
 	for _, item := range ranked {
-		product, err := ProductBySlug(ctx, d, slugs[item.ProductID])
+		product, err := ProductBySlug(ctx, d, item.slug)
 		if err != nil {
 			if err == ErrProductNotFound {
 				continue

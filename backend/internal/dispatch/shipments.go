@@ -1853,7 +1853,7 @@ func (s *Service) ItemReceipts(ctx context.Context, a Actor, orderItemID int64) 
 	if !s.itemReceiptAuthorized(ctx, a, orderItemID) {
 		return nil, &DomainError{Status: 403, Message: "This action is unauthorized."}
 	}
-	rows, err := s.database.DB.QueryContext(ctx, `SELECT id, order_item_id, quantity, received_on,
+	rows, err := s.database.DB.QueryContext(ctx, `SELECT id, order_item_id, quantity, CAST(received_on AS CHAR),
 		received_at, verified_by, verified_at FROM order_item_receipts WHERE order_item_id = ? ORDER BY id`, orderItemID)
 	if err != nil {
 		return nil, err
@@ -1941,7 +1941,7 @@ func (s *Service) RecordItemReceipt(ctx context.Context, a Actor, orderItemID in
 			}
 			var q int64
 			var on string
-			if err := tx.QueryRowContext(ctx, `SELECT quantity, received_on FROM order_item_receipts WHERE id = ?`,
+			if err := tx.QueryRowContext(ctx, `SELECT quantity, CAST(received_on AS CHAR) FROM order_item_receipts WHERE id = ?`,
 				existingID).Scan(&q, &on); err != nil {
 				return err
 			}

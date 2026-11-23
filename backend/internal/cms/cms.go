@@ -1,10 +1,4 @@
 // Package cms is the public content read model: homepage blocks, articles and pages.
-//
-// The homepage feed is the one endpoint whose shape the storefront renders block-by-block, so it is ported
-// including the per-block reference resolution (ProductController::resolveContent). The 'bestseller' block
-// needs the sales-ranking service, which belongs to the reporting domain: for an ANONYMOUS visitor Laravel
-// itself returns an empty product list for that block, which is exactly what this port does — an
-// authenticated ranking is not claimed.
 package cms
 
 import (
@@ -17,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kmsitcomputer/primeclassy-go/internal/asset"
+	"github.com/kmsitcomputer/primeclassy-go/internal/catalog"
 	"github.com/kmsitcomputer/primeclassy-go/internal/db"
 )
 
@@ -26,7 +21,7 @@ var ErrNotFound = errors.New("content not found")
 // ---- homepage --------------------------------------------------------------------------------------
 
 // Homepage returns the ordered, active homepage blocks with their references resolved.
-func Homepage(ctx context.Context, d *db.DB) ([]map[string]any, error) {
+func Homepage(ctx context.Context, d *db.DB, agentID *int64) ([]map[string]any, error) {
 	now := time.Now().UTC()
 	rows, err := d.QueryContext(ctx, `SELECT id, type, content, sort_order FROM cms_homepage_blocks
 		WHERE is_active = 1
@@ -59,7 +54,7 @@ func Homepage(ctx context.Context, d *db.DB) ([]map[string]any, error) {
 	out := make([]map[string]any, 0, len(blocks))
 	for _, b := range blocks {
 		content := decodeObject(b.content)
-		resolved, err := resolveContent(ctx, d, b.typ, content)
+		resolved, err := resolveContent(ctx, d, b.typ, content, agentID)
 		if err != nil {
 			return nil, err
 		}
@@ -88,7 +83,7 @@ const (
 	TypeArticle      = "article"
 )
 
-func resolveContent(ctx context.Context, d *db.DB, blockType string, content map[string]any) (map[string]any, error) {
+func resolveContent(ctx context.Context, d *db.DB, blockType string, content map[string]any, agentID *int64) (map[string]any, error) {
 	if path, ok := content["image_path"].(string); ok && path != "" {
 		content["image_url"] = asset.URL(ctx, path)
 		delete(content, "image_path")
@@ -103,14 +98,7 @@ func resolveContent(ctx context.Context, d *db.DB, blockType string, content map
 		}
 		content["categories"] = cats
 	case TypeBestseller:
-		// Anonymous visitors get an empty ranking from Laravel too (BestsellerAgentResolver → null agent).
-		content["products"] = []map[string]any{}
-		if _, ok := content["period"]; !ok {
-			content["period"] = "30"
-		}
-		if _, ok := content["limit"]; !ok {
-			content["limit"] = 8
-		}
+		return resolveBestsellerBlock(ctx, d, content, agentID)
 	case TypeProduct:
 		products, err := resolveProducts(ctx, d, content)
 		if err != nil {
@@ -199,6 +187,47 @@ func resolveCategories(ctx context.Context, d *db.DB, raw any) ([]map[string]any
 		}
 	}
 	return out, nil
+}
+
+func resolveBestsellerBlock(ctx context.Context, d *db.DB, content map[string]any, agentID *int64) (map[string]any, error) {
+	period := "30"
+	switch value, _ := content["period"].(string); value {
+	case "7", "30", "90", "all":
+		period = value
+	}
+	limit := int64(8)
+	if value, ok := toInt(content["limit"]); ok && (value == 4 || value == 8 || value == 12) {
+		limit = value
+	}
+	products := []map[string]any{}
+	if agentID != nil {
+		ranked, err := catalog.RankBestsellers(ctx, d, *agentID, period, int(limit))
+		if err != nil {
+			return nil, err
+		}
+		if len(ranked) > 0 {
+			ids := make([]any, 0, len(ranked))
+			for _, product := range ranked {
+				ids = append(ids, product.ProductID)
+			}
+			cards, err := resolveProducts(ctx, d, map[string]any{"product_ids": ids, "limit": limit})
+			if err != nil {
+				return nil, err
+			}
+			order := make(map[int64]map[string]any, len(cards))
+			for _, card := range cards {
+				if id, ok := card["id"].(int64); ok {
+					order[id] = card
+				}
+			}
+			for _, product := range ranked {
+				if card, ok := order[product.ProductID]; ok {
+					products = append(products, card)
+				}
+			}
+		}
+	}
+	return map[string]any{"heading": content["heading"], "period": period, "limit": limit, "products": products}, nil
 }
 
 func resolveProducts(ctx context.Context, d *db.DB, content map[string]any) ([]map[string]any, error) {

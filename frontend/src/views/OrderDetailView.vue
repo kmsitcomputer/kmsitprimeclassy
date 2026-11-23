@@ -1282,7 +1282,7 @@ async function submitReturn(item: OrderItem) {
               <summary class="cursor-pointer text-xs font-medium text-brand-600 dark:text-brand-400">Tanda terima barang</summary>
               <OrderItemReceiptsPanel
                 :order-item-id="item.id"
-                :remaining-quantity="Math.max(0, item.original_quantity - item.fulfilled_quantity)"
+                :fulfilled-quantity="item.fulfilled_quantity"
                 class="mt-2"
                 @recorded="load()"
               />

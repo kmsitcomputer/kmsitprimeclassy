@@ -11,10 +11,10 @@ import { createOrderItemReceipt, listOrderItemReceipts, type OrderItemReceipt } 
  * PENERIMAAN PER-ITEM (REM-07) — riwayat penerimaan fisik SATU baris pesanan dan form pencatatan
  * penerimaan baru (bisa bertahap/parsial). Semua angka ringkasan dihitung dari data server yang
  * baru dimuat, bukan dari tebakan lokal: total diterima = Σ quantity pada riwayat, dan sisa
- * dihitung terhadap `remainingQuantity` bila induknya memberikannya. Bukti foto diunggah dulu ke
+ * dihitung terhadap jumlah yang sudah dipenuhi. Bukti foto diunggah dulu ke
  * `/media` (collection `item_receipts`), lalu id-nya dikirim sebagai `evidence_media_id`.
  */
-const props = defineProps<{ orderItemId: number; remainingQuantity?: number }>()
+const props = defineProps<{ orderItemId: number; fulfilledQuantity: number }>()
 const emit = defineEmits<{ recorded: [] }>()
 
 const receipts = ref<OrderItemReceipt[]>([])
@@ -41,7 +41,7 @@ function todayIso(): string {
 }
 
 function resetForm(): void {
-  formQuantity.value = props.remainingQuantity !== undefined && props.remainingQuantity > 0 ? String(props.remainingQuantity) : ''
+  formQuantity.value = remaining.value > 0 ? String(remaining.value) : ''
   formReceivedOn.value = todayIso()
   formNote.value = ''
   formFile.value = null
@@ -50,9 +50,7 @@ function resetForm(): void {
 
 /* ---- summary ----------------------------------------------------------------------------- */
 const totalReceived = computed<number>(() => receipts.value.reduce((total, receipt) => total + receipt.quantity, 0))
-const remaining = computed<number | null>(() =>
-  props.remainingQuantity !== undefined ? Math.max(0, props.remainingQuantity - totalReceived.value) : null,
-)
+const remaining = computed(() => Math.max(0, props.fulfilledQuantity - totalReceived.value))
 
 /* ---- loading / lifecycle ----------------------------------------------------------------- */
 function errorText(e: unknown, fallback: string): string {
@@ -78,7 +76,12 @@ watch(
     formError.value = ''
     success.value = ''
     resetForm()
-    void fetchReceipts()
+    const initialQuantity = formQuantity.value
+    void fetchReceipts().then(() => {
+      if (formQuantity.value === initialQuantity) {
+        formQuantity.value = remaining.value > 0 ? String(remaining.value) : ''
+      }
+    })
   },
   { immediate: true },
 )
@@ -124,8 +127,8 @@ async function submit(): Promise<void> {
       ...(evidenceMediaId !== undefined ? { evidence_media_id: evidenceMediaId } : {}),
     })
     success.value = 'Penerimaan berhasil dicatat.'
-    resetForm()
     await fetchReceipts()
+    resetForm()
     emit('recorded')
   } catch (e) {
     formError.value = errorText(e, 'Pencatatan penerimaan gagal diproses.')
@@ -163,7 +166,7 @@ async function submit(): Promise<void> {
         <dt class="text-[11px] text-stone-500 dark:text-stone-400">Total diterima</dt>
         <dd class="font-semibold text-stone-800 dark:text-stone-100" data-testid="receipts-total">{{ totalReceived }}</dd>
       </div>
-      <div v-if="remaining !== null" class="rounded-xl bg-stone-50 p-2 dark:bg-stone-800/60">
+      <div class="rounded-xl bg-stone-50 p-2 dark:bg-stone-800/60">
         <dt class="text-[11px] text-stone-500 dark:text-stone-400">Sisa belum diterima</dt>
         <dd
           class="font-semibold"
@@ -213,7 +216,7 @@ async function submit(): Promise<void> {
       data-testid="receipt-form"
     >
       <p class="text-sm font-semibold text-stone-800 dark:text-stone-100">Catat Penerimaan</p>
-      <p v-if="remaining !== null && remaining > 0" class="text-stone-500 dark:text-stone-400">
+      <p v-if="remaining > 0" class="text-stone-500 dark:text-stone-400">
         Sisa belum diterima {{ remaining }} unit.
       </p>
 

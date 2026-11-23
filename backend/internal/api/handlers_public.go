@@ -58,13 +58,7 @@ func (s *Server) handleBestsellers(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, httpx.Validation(fields))
 		return
 	}
-	var userID int64
-	var role string
-	var agentID *int64
-	if user := UserFrom(ctx); user != nil {
-		userID, role, agentID = user.ID, user.Role, user.AgentID
-	}
-	scope, err := catalog.BestsellerAgent(ctx, s.database, userID, role, agentID, explicit, ref)
+	scope, err := s.bestsellerAgent(r, explicit, ref)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -79,6 +73,14 @@ func (s *Server) handleBestsellers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.OK(w, items, "OK", map[string]any{"hidden": hidden})
+}
+
+func (s *Server) bestsellerAgent(r *http.Request, explicit *int64, ref string) (*int64, error) {
+	ctx := r.Context()
+	if user := UserFrom(ctx); user != nil {
+		return catalog.BestsellerAgent(ctx, s.database, user.ID, user.Role, user.AgentID, explicit, ref)
+	}
+	return catalog.BestsellerAgent(ctx, s.database, 0, "", nil, explicit, ref)
 }
 
 // handleProducts mirrors Catalog\ProductController::index for anonymous and authenticated visitors,
@@ -226,14 +228,32 @@ func (s *Server) handleCategories(w http.ResponseWriter, r *http.Request) {
 
 // ---- content ---------------------------------------------------------------------------------------
 
-// handleHomepage mirrors Cms\HomepageController::index for an anonymous visitor.
+// handleHomepage uses the same Agent resolution as the standalone bestseller endpoint.
 func (s *Server) handleHomepage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if ref := httpx.QueryString(r, "ref"); len(ref) > 40 {
-		writeError(w, r, httpx.Validation(map[string][]string{"ref": {msg(ctx, "system.field_invalid")}}))
+	ref := httpx.QueryString(r, "ref")
+	fields := map[string][]string{}
+	if utf8.RuneCountInString(ref) > 40 {
+		fields["ref"] = []string{i18n.ValidationMessage(LocaleFrom(ctx), "max.string", "ref", "max", "40")}
+	}
+	var explicit *int64
+	if raw := httpx.QueryString(r, "agent_id"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			fields["agent_id"] = []string{i18n.ValidationMessage(LocaleFrom(ctx), "integer", "agent_id")}
+		} else {
+			explicit = &id
+		}
+	}
+	if len(fields) > 0 {
+		writeError(w, r, httpx.Validation(fields))
 		return
 	}
-	blocks, err := cms.Homepage(ctx, s.database)
+	agentID, err := s.bestsellerAgent(r, explicit, ref)
+	var blocks []map[string]any
+	if err == nil {
+		blocks, err = cms.Homepage(ctx, s.database, agentID)
+	}
 	if err != nil {
 		if db.IsMissingSchema(err) {
 			httpx.OK(w, []map[string]any{}, "OK", nil)
