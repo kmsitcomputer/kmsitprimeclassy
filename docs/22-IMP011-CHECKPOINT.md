@@ -530,3 +530,14 @@ Baseline `2e35dfc`, branch `main`. Kode `eeaca72` mempertahankan berat NULL seba
 - Order/komisi tetap 6/14; satu tombstone QA nonaktif. Tidak ada order/refund/ledger baru. Dashboard dan User management tetap PARTIAL; matrix 18 PASS / 26 PARTIAL / 1 BLOCKED.
 
 **LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL; role Courier/Coordinator/Sub dan rekonsiliasi Gudang masih perlu session test yang sah untuk Dashboard.
+
+
+### Ajuan stok Gudang positif dan checkout order (23 November 2026)
+
+- Stack browser `/private/tmp/imp011-pw` dijalankan di image Chromium lokal `mcr.microsoft.com/playwright:v1.64.1-noble` pada network test. API stack `imp011-api-bestseller` terverifikasi `APP_ENV=testing` dan `DB_DATABASE=primeclassy_testing`; koneksi DB primary hanya dipakai SELECT.
+- Browser flow Gudang membuat ajuan Transit +1 dan +10 (201); Admin UI menyetujui keduanya (200), replay approval 200. Read-only API/DB: requests #7/#8 approved, dua movement terhubung total +11, stok Transit 11, reserved 5, available 6, tanpa commitment deficit. Gudang test accounts dihapus secara resmi; Admin DELETE 403, owning Agent soft-delete 200.
+- Checkout Chromium Konsumen menjalankan produk → cart → alamat tersimpan → pickup → payment method transfer bank → quote 200 → order 201. Total Rp47.500: Rp45.000 subtotal, Rp0 pickup, Rp2.500 admin. Order #13 `diterima/unpaid`; tidak ada pembayaran nyata atau bukti transfer. Order #12 merupakan submit duplikat dari percobaan checkout terpisah dan dibatalkan lewat UI Konsumen, POST 200. Tak ada live provider shipping dipanggil. `email_messages=0`; testing consumer email belum verified, dan tidak ada outbound email.
+- End-state DB testing: request #7/#8 tetap approved; total two linked movement rows +11; order #12 dibatalkan, order #13 diterima/unpaid, satu line item order #13; 8 orders / 18 commissions. Primary local read-only; production tidak disentuh. Checkout, Orders, Inventory/Warehouse, Promotions masih PARTIAL. Matriks 18 PASS / 26 PARTIAL / 1 BLOCKED.
+- File bukti script sementara di `/private/tmp/imp011-pw`; tidak masuk repo. Tidak ada source change, jadi tidak menjalankan suite source. `git diff --check` wajib setelah edit dokumen.
+
+**LANGKAH BERIKUTNYA:** cek `git diff --check`, audit perubahan dokumen dan SQL read-only akhir (terutama reservations/movements), commit audit/checkpoint saja, lalu lanjut ke area PARTIAL. Prioritaskan redemption voucher pada order, payment simulasi yang tidak menyentuh provider nyata, dan workflow fulfillment. Jangan menutup IMP-011; Consent masih BLOCKED pada verifikasi inbox.
