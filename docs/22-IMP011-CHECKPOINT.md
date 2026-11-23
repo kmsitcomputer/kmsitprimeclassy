@@ -332,3 +332,13 @@ Trace and implement the smallest safe Go consent OTP email delivery path consist
 - Current matrix: 45 areas; FULL PASS 9, PARTIAL 34, FAIL 0, BLOCKED 2, NOT RUN 0. IMP-011 remains NOT PASS / NOT CLOSED.
 
 **EXACT NEXT ACTION:** continue with a bounded PARTIAL area; prioritize an area whose complete acceptance can be exercised without external side effects. For each new area capture browser/API/DB and negative/RBAC evidence, cleanup test writes, update both docs and commit the documentation. Preserve Consent OTP and Google Sheets as BLOCKED until their prerequisites are met. Keep `backend/smtp.text` untracked.
+
+
+### CMS admin route-set acceptance (2026-11-23)
+
+- Super Admin UI against the latest isolated SPA/API and `primeclassy_testing`: synthetic article draft create 201, edit/publish PATCH 200, public detail 200, unpublish PATCH 200/public detail 404, delete 200. Duplicate slug validation remained 422. Direct DB count after cleanup: synthetic slug 0.
+- CMS list RBAC across articles/pages/homepage blocks: Admin 403, Consumer 403, anonymous 401. Existing CMS page and homepage cycles cover their list/create/update/delete routes; homepage reorder and toggle also returned 200. The 14 active CMS Admin routes have functional lifecycle coverage.
+- Test DB homepage block baseline remains exactly one active product block at `sort_order=1`. Temporary CMS API/web containers stopped; no source change; production untouched.
+- Current matrix: 45 areas; FULL PASS 10, PARTIAL 33, FAIL 0, BLOCKED 2, NOT RUN 0. IMP-011 remains NOT PASS / NOT CLOSED.
+
+**EXACT NEXT ACTION:** continue a remaining PARTIAL workflow using only isolated testing data. Prefer a full module whose positive, negative, authorization, UI/API contract, and database integrity paths can be established without new external side effects. Update the audit and checkpoint after cleanup, and preserve Consent OTP and Google Sheets as BLOCKED. Keep `backend/smtp.text` untracked.
