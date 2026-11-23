@@ -312,3 +312,11 @@ Trace and implement the smallest safe Go consent OTP email delivery path consist
 - Cleaned the exact 25 synthetic rows; Admin and Agen baseline each returned to 5 unread rows, and `updated_at` reset to each baseline row's `created_at`. No synthetic dedupe keys remain.
 - Updated matrix: 45 areas; FULL PASS 7, PARTIAL 36, FAIL 0, BLOCKED 2, NOT RUN 0.
 - **EXACT NEXT ACTION:** `git diff --check`, validate current matrix counts and review the report/checkpoint update. Commit only the report/checkpoint; then continue a safe PARTIAL workflow. Keep user SMTP file untracked.
+
+
+### Consent-events read/access acceptance (2026-11-23)
+
+- Synthetic, explicitly non-customer consent event on order 2 verified order context/events and real browser panel against the latest test SPA/API. Admin context/events 200 (`can_capture=false`); owner Consumer 200; other Consumer 404; anonymous 401; Admin capture gate 403; unknown/nonnumeric order 404. No OTP route/email. Browser request/page errors: 0.
+- Exact synthetic DB event deleted; `consent_events` count returned to 0. No application source changes. Consent OTP capture and state-transition workflows remain separately BLOCKED.
+- Updated matrix: 45 areas; FULL PASS 8, PARTIAL 35, FAIL 0, BLOCKED 2, NOT RUN 0.
+- **EXACT NEXT ACTION:** `git diff --check`, validate the 45-row matrix and review the audit/checkpoint diff; commit only docs, then continue remaining PARTIAL workflows. Preserve both existing blocker statuses.

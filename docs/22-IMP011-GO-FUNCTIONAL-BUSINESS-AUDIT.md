@@ -47,7 +47,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. “Functional
 | Checkout | 4 | PARTIAL — quote 422s; end-to-end blocked |
 | CMS — admin | 14 | NOT RUN |
 | commissions | 2 | NOT RUN |
-| consent-events | 4 | NOT RUN |
+| consent-events | 4 | PASS — order context/event reads, role gate, owner scope and browser render verified |
 | Consent | 2 | NOT RUN |
 | CRM | 16 | NOT RUN |
 | dashboard | 2 | NOT RUN |
@@ -289,7 +289,7 @@ Area-level status is intentionally PARTIAL unless the area’s applicable UI/API
 | Checkout | Raja shipping order and ORS/KMSIT quotes | Partial | Courier options/quote/order 200/201 | Order/shipment fee readback | Validation matrix incomplete | PARTIAL — live provider E2E |
 | CMS admin | Super Admin article list, duplicate-slug validation, draft create/delete | Partial | List 200; duplicate slug 422; draft create 201; delete 200; anonymous list 401 | Draft row and synthetic Super Admin account both removed; direct counts 0 | Super Admin allowed; anonymous denied; non-Super-Admin denial and page/homepage/media/language mutations untested | PARTIAL — real Chromium + DB cleanup readback |
 | Commissions | Orders #4/#9 commission recipients/amounts | Partial | Workflow-created | Three approved rows verified for each sampled order | Settlement/negative cases absent | PARTIAL — DB readback |
-| Consent-events | Order consent context/event reads and capture role gate | Partial | Admin reads 200; anonymous reads 401; Admin OTP attempt 403 by capture-role gate | Read-only `consent_events` count 0; no mutation | Session required; Admin is intentionally not a capture role | PARTIAL — browser/API probe; no event exists to render |
+| Consent-events | Order context/event reads, role gate and owner scope | Admin + owner Consumer + other Consumer + anonymous | Admin real Chromium order view displayed the synthetic read-only event; no errors | Admin context/events 200; owner events 200; other-owner order 404; capture POST as Admin 403; unknown/nonnumeric order 404; anonymous context/events 401 | One exact test event removed; `consent_events` returned to 0 | Admin is not a capture role; no OTP endpoint called and no email sent | Response shape includes nullable evidence/hash/scope fields and correct event data | No source changes or source regression applicable | `/private/tmp/imp011-pw/consent-events-read.mjs` | PASS |
 | Consent | OTP-verified capture, state transition, withdrawal/dispute/reinstate | BLOCKED | No authorized capture-role OTP flow run | No consent row changed | Successful OTP delivery would send external email; user prohibited customer email without authorization | BLOCKED — safe testing requires a non-delivering test mail channel or explicit authorization |
 | CRM | Branch Admin customer list, stage/archive filters | Partial | List, FU, Deal, archived filters 200; anonymous list 401 | Branch 977 has 0 CRM customer rows; read-only aggregate matches empty UI | Admin is read-only (no create button); write, detail isolation, visit/OTP, and assisted-order scopes untested | PARTIAL — real Chromium/API/DB |
 | Dashboard | Role landing/dashboard smoke | Partial | Dashboard reads sampled | Full metric reconciliation absent | Role content/branch matrix absent | PARTIAL — seeded role smoke |
@@ -631,3 +631,12 @@ Integration regression `go test ./internal/notifications -count=1` passed agains
 After the workflow, all 25 exact synthetic rows were deleted. Baseline Admin (user 11) and Agen (user 10) notifications were restored to 5/5 unread each and their `updated_at` reset to `created_at`; DB counts confirm no synthetic dedupe keys remain. The temporary test API and web containers are stopped after cleanup.
 
 **Updated matrix:** 45 areas; FULL PASS 7 (CMS articles, CMS pages, Agent directory, Catalog categories, Languages, Website settings, Notifications), PARTIAL 36, FAIL 0, BLOCKED 2, NOT RUN 0. IMP-011 remains NOT PASS / NOT CLOSED.
+
+
+### Consent-events read/access acceptance (2026-11-23)
+
+Used order 2 and a single synthetic `consent_events` row in `primeclassy_testing` to exercise the read UI without creating a real consent or OTP challenge. Admin `GET /orders/2/consent-context` and `/orders/2/consent-events` returned 200; context reported `can_capture=false`, and the event list returned the projected synthetic event. The real Chromium order detail displayed the consent panel and synthetic note with no browser errors. The event response included event/root IDs, event type, purpose, subject/order IDs, nullable return/CRM/scope/evidence fields, actor, policy version, and timestamp.
+
+Owner Consumer read returned 200; a different Consumer attempting the same order returned 404. Anonymous context/events returned 401. Admin capture POST returned 403 at the capture-role gate; unknown and nonnumeric order IDs returned 404. No OTP route was invoked and no email was sent. The exact synthetic event was deleted; direct DB verification shows `consent_events` returned to zero rows. Consent capture, withdrawal/dispute/reinstate with verified OTP remains separately BLOCKED pending mailbox verification; this does not claim those workflows passed. No source change or regression suite was applicable.
+
+**Updated matrix:** 45 areas; FULL PASS 8 (CMS articles, CMS pages, Agent directory, Catalog categories, Languages, Website settings, Notifications, Consent-events), PARTIAL 35, FAIL 0, BLOCKED 2, NOT RUN 0. IMP-011 remains NOT PASS / NOT CLOSED.
