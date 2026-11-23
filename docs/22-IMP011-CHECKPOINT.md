@@ -8,7 +8,7 @@ Continue IMP-011 real functional/business verification against the local Go-only
 
 ## Koreksi kolom Transaksi per Item di Google Sheets
 
-Dataset `transactions` dan alias `transaction_items` kini mengisi kolom Sales dan Korsal yang telah tersedia di kontrak ekspor. Atribusi mengikuti laporan transaksi Go, termasuk pembelian sendiri oleh staf dan fallback nama Agen. Scope cabang, filter, urutan, dan nominal transaksi tetap mengikuti jalur ekspor yang ada. Uji runtime dan sinkronisasi menunggu UAT Owner.
+Dataset `transactions` dan alias `transaction_items` kini mengisi kolom Sales dan Korsal yang telah tersedia di kontrak ekspor. Atribusi mengikuti laporan transaksi Go, termasuk pembelian sendiri oleh staf dan fallback nama Agen. Scope cabang, filter, urutan, dan nominal transaksi tetap mengikuti jalur ekspor yang ada. Image Go API commit `95642d4` telah dibuat dan container DEV lokal berstatus `healthy`. Uji runtime dan sinkronisasi menunggu UAT Owner.
 
 ## Perbaikan dataset Stok Produk Google Sheets
 

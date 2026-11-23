@@ -16,7 +16,7 @@ Kueri Stok Produk diperbaiki untuk membaca produk dan varian per cabang dari sum
 
 - **OWN-002, CODEX-VERIFIED PASS untuk skenario retur dan kepemilikan.** Chromium membuat permintaan dua unit (201), Admin menyetujui satu (200), dan Gudang mengeksekusi (200). Replay memakai transfer yang sama. MariaDB mencatat satu line qty 1, dua movement, Sub 8→7 dan Transit 10→11. Handover otomatis `received`. SKS lain di cabang sama tidak melihat permintaan pada daftar, mendapat 404 pada detail dan 403 pada pembatalan. Pemilik mendapat 200. Retur melebihi stok 422. Konfirmasi SKS pada retur 422 sesuai alur. Fixture dihapus dan stok dipulihkan.
 - **OWN-004, catatan pembacaan kode.** `financial_summary` dengan scope Agen tampak merujuk alias tabel di luar subkueri. Kueri kini memakai satu himpunan order yang dibatasi ke cabang Agen untuk perhitungan order, retur, pembayaran tambahan, dan komisi. Kolom dan sumber nominal dipertahankan. Uji runtime dan sync dataset ini menunggu UAT Owner.
-- Pengujian dihentikan sesuai instruksi Owner. Matriks tetap 18 FULL PASS dan 27 PARTIAL. Owner mengambil alih UAT. DEV lokal menjalankan SPA dari `8d623c9` dan API dari `89b4764`, dengan migrasi `002` diterapkan ke `primeclassy_go_local` setelah backup tabel terdampak.
+- Pengujian dihentikan sesuai instruksi Owner. Matriks tetap 18 FULL PASS dan 27 PARTIAL. Owner mengambil alih UAT. DEV lokal menjalankan SPA dari `8d623c9` dan API dari `95642d4`, dengan migrasi `002` diterapkan ke `primeclassy_go_local` setelah backup tabel terdampak.
 
 ### Verifikasi lintas order dan lintas cabang
 
@@ -140,7 +140,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. The before co
 | dashboard | 2 | PARTIAL | PARTIAL — Super Admin/Agen dan Gudang UI/API diuji; sebagian ringkasan cocok dengan DB, role lain dan rekonsiliasi penuh terbuka |
 | delivery-refusals | 3 | PARTIAL | PARTIAL — terminal-state rejection and role denial verified; positive reverse-custody path remains open |
 | Dispatch | 9 | PARTIAL | PARTIAL — bukti ekspedisi Koordinator terverifikasi di Chromium, termasuk akses lintas cabang, validasi file dan replay resi. Skenario penugasan lain dan konkurensi penuh masih terbuka |
-| Integrations — Google Sheets | 7 | PARTIAL | PARTIAL — koneksi dan sync live telah dibuktikan. Koreksi Ringkasan Keuangan dan Stok Produk tersedia untuk UAT Owner. Cakupan seluruh dataset dan role masih terbuka |
+| Integrations — Google Sheets | 7 | PARTIAL | PARTIAL — koneksi dan sync live telah dibuktikan. Koreksi Ringkasan Keuangan, Stok Produk, dan kolom Sales/Korsal pada Transaksi per Item tersedia untuk UAT Owner. Cakupan seluruh dataset dan role masih terbuka |
 | CMS — homepage | 1 | FULL PASS | FULL PASS — admin CRUD, RBAC, validation, active/inactive public render and test DB restoration verified |
 | Installer | 8 | PARTIAL | PARTIAL — wizard siap pakai setelah provisioning; database kosong masih memerlukan bootstrap skema |
 | Invoices | 2 | PARTIAL | PARTIAL — config global/cabang and access validated; PDF content/payment-grouping variants remain unverified |
