@@ -283,3 +283,12 @@ Trace and implement the smallest safe Go consent OTP email delivery path consist
 - DB after cleanup: 2 active categories baseline, 4 active products in Kue tree, zero synthetic category rows. Two `category.create` activity logs retained as immutable test audit evidence.
 - Updated totals: FULL PASS 4 (CMS articles, CMS pages, Agent directory, Catalog categories), PARTIAL 39, FAIL 0, BLOCKED 2, NOT RUN 0.
 - **EXACT NEXT ACTION:** `git diff --check`, review and commit report/checkpoint only; continue remaining PARTIAL areas. Keep test fixture media outside Git and SMTP test data untracked.
+
+
+### Languages acceptance follow-up (2026-11-23)
+
+- Public locale preference was selected in real Chromium and persisted across reload from a neutral URL: English `lang=en/ltr`, Arabic `lang=ar/rtl`. Default Indonesian translation fallback for an English request was verified on a page with no English translation. Public active locale list returned 200.
+- Super Admin language UI/API flow: synthetic `zz` create 201; duplicate and malformed input 422; update 200; activate/set-default 200; attempts to deactivate current default and set inactive language as default 422. Public list included/excluded `zz` according to active state. Anonymous admin list 401; Admin/Consumer 403.
+- Exact test language row cleaned from `primeclassy_testing` only after verifying inactive, nondefault, and zero translation references. Final DB contains baseline `id` and `en`, with `id` still active/default. No source changes.
+- Updated matrix: 45 areas; FULL PASS 5 (CMS articles, CMS pages, Agent directory, Catalog categories, Languages), PARTIAL 38, FAIL 0, BLOCKED 2, NOT RUN 0.
+- **EXACT NEXT ACTION:** run `git diff --check`, validate matrix/status counts and inspect the doc diff, commit only the audit/checkpoint, then continue another PARTIAL area with isolated real browser/API/DB coverage. Keep `backend/smtp.text` untracked.
