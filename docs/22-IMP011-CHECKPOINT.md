@@ -265,3 +265,12 @@ Trace and implement the smallest safe Go consent OTP email delivery path consist
 - First probe used incorrect public URL `/pages/{slug}`; corrected to `/page/{slug}` and reran the full lifecycle successfully. No source changes. Temporary test page was deleted; no production/primary-local access or data changes.
 - Updated area totals: FULL PASS 2 (CMS articles, CMS pages), PARTIAL 41, FAIL 0, BLOCKED 2, NOT RUN 0. Two outstanding blockers remain OTP inbox verification and Google Sheets credentials/destination.
 - **EXACT NEXT ACTION:** `git diff --check`, review and commit only the report/checkpoint, leaving `backend/smtp.text` untracked; continue the remaining 41 PARTIAL areas, preferring reversible and self-contained UI/API/DB workflows.
+
+### Public Agent directory follow-up
+
+- Anonymous + authenticated Consumer `GET /agents`: 200, two rows; exact response key allowlist (no email/user_id/status). Test DB read-only count: two active Agent profiles.
+- Real Chromium desktop/tablet/mobile: two cards, two Google Maps links, referral button routes to registration with referral query; no overflow/request/page errors.
+- A missing test homepage image surfaced before navigating to directory. Added only a synthetic JPEG to the disposable test media mount, served as `image/jpeg` 200; no DB/source change. Canonical asset requests were routed back into the test proxy for final browser run.
+- Directory route is a public read without input parameters. The `/admin/agents` CRUD endpoints are tracked in User management, which remains PARTIAL.
+- Updated matrix: FULL PASS 3 (CMS articles, CMS pages, Agent directory), PARTIAL 40, FAIL 0, BLOCKED 2, NOT RUN 0.
+- **EXACT NEXT ACTION:** `git diff --check`, self-review and commit only the audit/checkpoint. Then continue a bounded remaining PARTIAL area; do not stage `backend/smtp.text` or synthetic media from `/private/tmp`.
