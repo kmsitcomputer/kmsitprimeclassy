@@ -41,7 +41,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. Functional st
 | Agent directory | 1 | PASS — public contract and browser workflow verified |
 | CMS — articles | 2 | PASS — public list/detail, validation, hidden draft and browser/DB verified |
 | Identity & session | 8 | PARTIAL — active role sessions and owner access sampled; OAuth/OTP and full session matrix remain open |
-| Catalog — bestsellers | 1 | PARTIAL — query validation and empty result verified; populated ranking not available |
+| Catalog — bestsellers | 1 | PASS — ranking per cabang, periode, alokasi retur, dan render beranda terverifikasi |
 | catalog | 3 | PARTIAL — storefront product/cart path sampled; full contract and role paths remain open |
 | Catalog — categories | 4 | PASS — public browse, role CRUD and validation verified |
 | Checkout | 4 | PARTIAL — live quote/order path works; validation, map and provider negative cases remain open |
@@ -62,7 +62,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. Functional st
 | Catalog — management | 2 | PARTIAL — product/variation CRUD and image upload sampled; import and role scope remain open |
 | Media | 3 | PASS — valid image upload/serve/UI list/delete, invalid input validation, and access matrix verified |
 | Notifications | 4 | PASS — list, filter, pagination, read lifecycle, RBAC, ownership and integration evidence verified |
-| Orders — item receipts | 2 | PARTIAL — fulfillment receipt path sampled; duplicate/overreceipt and role cases remain open |
+| Orders — item receipts | 2 | PASS — penerimaan bertahap, idempotensi, batas jumlah, konkurensi, dan akses cabang terverifikasi |
 | Orders | 25 | PARTIAL — successful order, payment and fulfillment flows verified after local definer repair; broader role/idempotency matrix remains open |
 | CMS — pages | 1 | PASS — admin lifecycle, public translations and access checks verified |
 | Payments — proofs | 1 | PARTIAL — synthetic transfer proof approved; reject/idempotency cases remain open |
@@ -739,3 +739,15 @@ Regresi integrasi `TestConsentOTPLifecycleWithTestingDatabase` (`ee6616a`) lulus
 - **Installer tetap PARTIAL.** MariaDB disposable di jaringan Docker internal mempunyai database `primeclassy_testing` tersendiri. Browser melihat wizard dan requirements 200. Database kosong memberi status belum terpasang, permintaan `run` 422 dengan instruksi migrasi, dan `lock` 422. Setelah empat tabel prasyarat dari DDL testing diprovisi dan role Super Admin sintetis ditambahkan, tes koneksi DB dengan sandi salah 422, koneksi valid serta penyimpanan DB dan konfigurasi aplikasi 200. Payload Admin kosong 422. UI membuat satu Super Admin (201), pengulangan sebelum lock 422, finalisasi dan lock 200, lalu requirements dan pengulangan instalasi 403. Pembacaan database membuktikan satu Super Admin dengan hash sandi dan satu marker lock. Container serta volume disposable dibersihkan. Provisioning skema aplikasi lengkap dari database kosong tetap terbuka.
 
 **Verdict: IN PROGRESS.** Matriks 45 area tetap 12 FULL PASS, 32 PARTIAL, 1 BLOCKED, 0 FAIL, dan 0 NOT RUN.
+
+### Produk terlaris dan penerimaan item (23 November 2026)
+
+**Catalog — bestsellers, PARTIAL → PASS.** Chromium membuktikan API standalone menampilkan hasil, tetapi Go CMS selalu mengosongkan blok beranda. Perubahan `2220586` memakai resolver Agen dan algoritma ranking yang sama untuk dua endpoint serta mempertahankan proyeksi kartu CMS dan urutan ranking. Dengan receipt nyata dari API pada data sintetis testing, ranking tujuh hari adalah produk [1,3], sedangkan ranking seluruh waktu [3,1]. Blok beranda referral merender [1,3] pada 390px tanpa overflow atau error JavaScript. Referral cabang kedua dan pengunjung tanpa scope tidak melihat blok berisi produk. Anonymous `agent_id` tidak membuka scope, Super Admin memerlukan pilihan cabang, dan Admin tetap melihat cabangnya sendiri ketika memilih cabang lain. Input `agent_id` tak valid pada beranda ditolak 422. Validasi parameter lain memakai bukti audit sebelumnya.
+
+Untuk menguji pengurangan retur, audit menyiapkan satu retur sintetis yang sudah diinspeksi untuk order fixture. Sebelum alokasi, receipt split yang belum terekonsiliasi dikeluarkan dari ranking. API menolak jumlah alokasi salah (422), menerima dua unit pada receipt yang benar (201), dan replay kembali 201. DB tetap berisi satu alokasi dua unit dan satu event audit. Setelah alokasi, ranking seluruh waktu menjadi [1,3] dan ranking tujuh hari tetap [1,3], sesuai pengurangan pada receipt sepuluh hari lalu.
+
+**Orders — item receipts, PARTIAL → PASS.** Sebelum perbaikan, create memberi tanggal `YYYY-MM-DD`, sementara GET dan replay memproyeksikan tanggal dengan komponen waktu. Go sekarang membaca DATE sebagai teks kalender pada kedua jalur. UI detail order menghitung sisa penerimaan dari kuantitas yang sudah dipenuhi dikurangi receipt, sesuai batas API. Setelah Super Admin mencatat satu dari tiga unit lewat UI, Chromium melihat total 1 dan sisa 2 saat membuka kembali panel. Admin cabang mencatat dua unit berikutnya melalui API (201). Panel menampilkan total 3 dan sisa 0. DB mengonfirmasi dua receipt dengan jumlah 3. Replay POST mengembalikan ID dan tanggal yang sama. Payload berbeda dengan kunci sama mendapat 409. Kelebihan jumlah, tanggal masa depan, state tidak layak, dan kunci kosong mendapat 422. Dua permintaan paralel pada sisa satu unit menghasilkan satu 201 dan satu 422. Admin cabang mendapat 200/201 pada baca/tulis milik cabang dan 403 pada baca/tulis lintas cabang. Anonim mendapat 401 pada GET.
+
+**Regresi dan integritas.** Delapan tes Go API terarah lulus dengan DSN testing, termasuk test baru untuk kesetaraan ranking beranda/standalone dan kontrak tanggal create/replay/GET. Probe awal tanpa DSN testing ditolak oleh pengaman konfigurasi. Pada rerun pertama, tes pagination lama gagal karena mengasumsikan tiga produk ketika DB testing memiliki delapan produk aktif. Tes sekarang merekonsiliasi metadata terhadap jumlah baris aktif di DB dan lulus. `go vet` pada API/catalog/CMS/dispatch, type-check Vue, tiga tes Vitest, lint berkas terkait, build Go, SPA/PWA, dan Chromium pada build terbaru lulus. Retur dan order sintetis disiapkan sebagai input pengujian, tanpa pembayaran, mutasi stok, atau pengiriman eksternal. Setelah pembersihan terjaga, testing kembali ke 6 order, 14 komisi, 0 receipt/alokasi, serta satu blok homepage awal `sort_order=1`. Area Katalog umum tetap PARTIAL.
+
+**Matriks terbaru:** 14 FULL PASS, 30 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN dari 45 area. Verdict tetap `IN PROGRESS`.

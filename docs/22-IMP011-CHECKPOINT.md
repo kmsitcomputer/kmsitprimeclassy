@@ -440,3 +440,22 @@ Baseline branch `main`, HEAD `05e558d`. Commit aplikasi `a217e18` menambah guard
 - Referral 3 registrasi 201, kode dipakai ulang dan cabang kedua cocok hingga audit/closure, kode invalid 422. Tiga fixture dibersihkan, 25 user/6 order/14 komisi. Installer pada instance disposable menunjukkan DB kosong ditolak 422 dan wizard pada skema prasyarat berhasil 201 → finalisasi 200 → lock 200, pengulangan ditolak. Kedua area tetap PARTIAL.
 
 **Langkah berikutnya** setelah konfirmasi inbox dari Owner, baca state akun dan audit OTP tanpa mengeluarkan kode. Lanjutkan alur Consent dengan Agen yang memiliki scope atas konsumen. Dasar SMTP testing tetap menggunakan pembatas penerima. Verdict `IN PROGRESS`.
+
+### Produk terlaris dan penerimaan item (23 November 2026)
+
+Baseline `b43ba85` pada `main`. Kode `2220586` diuji dengan API Go dan SPA baru di stack loopback 8103, dipastikan memakai `APP_ENV=testing` dan `primeclassy_testing`. File SMTP lokal tetap untracked.
+
+| Status | Sebelum | Sesudah |
+|---|---:|---:|
+| FULL PASS | 12 | 14 |
+| PARTIAL | 32 | 30 |
+| FAIL | 0 | 0 |
+| BLOCKED | 1 | 1 |
+| NOT RUN | 0 | 0 |
+| TOTAL | 45 | 45 |
+
+- Catalog bestsellers PASS. Sebelumnya blok CMS kosong walau ranking API terisi. Setelah perbaikan, endpoint berbagi scope Agen dan ranking. Chromium referral cabang pertama tampil [1,3] untuk 7 hari, sepanjang waktu [3,1] sebelum retur. Scope kosong/cabang tanpa receipt tersembunyi, pilihan cabang Admin tidak melebar, dan input invalid 422. Alokasi retur dua unit setelah inspeksi menghasilkan satu alokasi dan satu audit event setelah replay, ranking sepanjang waktu berubah ke [1,3].
+- Order item receipts PASS. UI menunjukkan 1 diterima/2 tersisa lalu 3 diterima/0 tersisa. Replay stabil dalam ID dan tanggal. Konflik kunci 409, invalid atau overreceipt 422, dua request paralel untuk satu unit menghasilkan satu sukses. Admin baca/tulis cabang sendiri sukses, cabang lain 403, anonim 401. Tidak ada mutasi stok.
+- Delapan tes Go terarah pada DB testing, tiga tes frontend, go vet, type-check, build Go/SPA/PWA, dan lint terarah lulus. Pagination test diperbaiki karena jumlah fixture aktual delapan, bukan tiga. DB setelah cleanup kembali 6 order, 14 komisi, nol receipt/alokasi, dan satu blok CMS awal pada sort 1.
+
+**Langkah berikutnya** lanjutkan area PARTIAL, termasuk katalog import/export dan pengujian cabang Google Sheets. Consent tetap BLOCKED untuk inbox. Verdict `IN PROGRESS`.
