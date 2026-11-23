@@ -42,7 +42,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. Functional st
 | CMS — articles | 2 | PASS — public list/detail, validation, hidden draft and browser/DB verified |
 | Identity & session | 8 | PARTIAL — active role sessions and owner access sampled; OAuth/OTP and full session matrix remain open |
 | Catalog — bestsellers | 1 | PASS — ranking per cabang, periode, alokasi retur, dan render beranda terverifikasi |
-| catalog | 3 | PARTIAL — ekspor dan impor valid teruji; ekspor lama masih memiliki baris tidak lolos validasi saat diimpor balik |
+| catalog | 3 | PASS — ekspor CSV/XLSX, pratinjau workbook, impor CSV, staging stok, dan scope terverifikasi |
 | Catalog — categories | 4 | PASS — public browse, role CRUD and validation verified |
 | Checkout | 4 | PARTIAL — live quote/order path works; validation, map and provider negative cases remain open |
 | CMS — admin | 14 | PASS — article, page, and homepage-block CRUD/update/delete/reorder routes plus Super Admin RBAC verified |
@@ -765,3 +765,11 @@ Pratinjau browser pada XLSX dari unduhan kini 200 dan memproses kesembilan baris
 Pembersihan menghapus hanya dua produk uji, SKU yang terkait, dan draft opname yang tidak mempunyai referensi ledger. Pembacaan akhir cocok dengan baseline pengujian: 8 produk, 1 SKU registry, 2 opname dan 2 item opname sebelumnya, 8 baris stok berjumlah 44 unit, dan 20 stock movements. Tidak ada saldo atau approval yang dijalankan.
 
 **Matriks:** 14 FULL PASS, 30 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN. Verdict `IN PROGRESS`.
+
+### Penyelesaian area Katalog setelah rekonsiliasi fixture (23 November 2026)
+
+**Katalog (3 rute export, preview, apply), PARTIAL → PASS.** Empat produk sintetis testing memang memiliki berat NULL. Ekspor sebelumnya menghasilkan angka 0, yang ditolak oleh validasi impor. Commit `eeaca72` mempertahankan sel kosong jika berat tidak tersimpan, sesuai kontrak lama. Tes Go `TestCatalogImportReadsExportWorkbook` dan `TestCatalogImportStockRollbackAndReplay` lulus pada target testing, termasuk regresi untuk sel berat kosong. `go vet` dan build Go terbaru lulus.
+
+Di Chromium pada image `primeclassy-imp011-catalog-weights:20261123`, XLSX baru hilang penolakan `weight_invalid`. Enam baris fixture masih ditolak karena mapping SKU kosong dan diperlakukan sebagai create. Untuk membedakan validasi dari defect, delapan mapping sintetis yang pemiliknya cocok satu per satu dengan produk/varian di fixture dipasang sementara. Workbook yang sama lalu menghasilkan **9 valid, 9 update, 0 invalid** pada pratinjau dan tampil di UI. Apply CSV, draft opname, rollback, replay, dan RBAC telah dibuktikan pada bagian sebelumnya. Mapping sementara dipulihkan ke baseline satu baris. Tidak ada katalog lama atau inventori yang dimutasi oleh pratinjau. Pembacaan akhir cocok dengan baseline, termasuk stok 8 baris/44 unit dan 20 movement. Hasil workbook penuh berlaku pada fixture dengan registry lengkap.
+
+**Matriks terkini:** 15 FULL PASS, 29 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN. Verdict tetap `IN PROGRESS`.

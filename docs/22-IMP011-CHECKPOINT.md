@@ -470,3 +470,12 @@ Baseline `9da3726` pada `main`. Commit kode `0c08bb6`, image `primeclassy-imp011
 - Katalog tetap PARTIAL sampai input workbook lama direkonsiliasi dan putar balik penuh diuji. Consent tetap BLOCKED untuk inbox.
 
 **Langkah berikutnya** telusuri asal record SKU hilang dan berat tak valid di fixture sebelum mengubah data, lalu lanjutkan area PARTIAL yang independen. Verdict `IN PROGRESS`.
+
+### Penutupan verifikasi Katalog (23 November 2026)
+
+Baseline `2e35dfc`, branch `main`. Kode `eeaca72` mempertahankan berat NULL sebagai sel kosong pada CSV/XLSX. Tes Go roundtrip dan integrasi staging/rollback/replay serta ekspor berat kosong lulus di DB testing. Vet dan build API lulus. Build SPA terbaru dan image `primeclassy-imp011-catalog-weights:20261123` terverifikasi pada stack loopback 8103.
+
+- Ekspor XLSX terbaru dan pratinjau Chromium lulus parser. Empat baris berat NULL tidak lagi mendapat `weight_invalid`. Enam baris fixture masih ditolak ketika registry lama tidak lengkap. Delapan mapping SKU sintetis ditambahkan sementara dari identitas produk/varian yang diketahui, lalu file yang sama menghasilkan 9 valid/9 update/0 invalid tanpa error browser. Mapping dikembalikan ke baseline satu baris. Jumlah produk/stok/movement tetap 8, 44 unit pada 8 baris, dan 20 movement.
+- Digabung dengan bukti create/replay impor CSV, staging, scope, penolakan, dan rollback, tiga rute Katalog naik ke PASS. Area Catalog management dan Catalog products tetap memiliki cakupan terpisah.
+
+**Matriks** 15 FULL PASS, 29 PARTIAL, 1 BLOCKED dari 45, dengan 0 FAIL dan 0 NOT RUN. Verdict `IN PROGRESS`. Lanjutkan area tersisa pada stack testing. Consent masih memerlukan bukti inbox.
