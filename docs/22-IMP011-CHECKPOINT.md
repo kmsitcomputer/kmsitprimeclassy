@@ -387,3 +387,11 @@ Trace and implement the smallest safe Go consent OTP email delivery path consist
 - Referral masih PARTIAL: skenario reuse/expired dan submit dengan atribusi lintas Agen belum diuji. Matrix tetap FULL PASS 12 / PARTIAL 31 / BLOCKED 2 / FAIL 0 / NOT RUN 0. Production dan database utama tidak disentuh.
 
 **LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL berikutnya pada `primeclassy_testing`, dengan alur browser yang aman, API dan DB readback. Prioritaskan bukti lengkap seluruh modul sebelum mengubah status. Pertahankan Consent OTP dan Google Sheets sebagai BLOCKED. Jangan stage `backend/smtp.text`.
+
+### Tindak lanjut Dashboard (2026-11-23)
+
+- Di Chromium, halaman dashboard berhasil dibuka untuk Super Admin, Agen, Admin, Korsal, Sales. `GET /dashboard/summary` 200 pada kelima role; `GET /dashboard/kpis` 200 untuk Agen/Korsal/Sales dan 403 untuk Super Admin/Admin. Tidak ada page/request error pada probe awal.
+- Percobaan role fixture lainnya tidak berhasil; login berulang menerima 429 (rate limit), lalu endpoint tanpa sesi 401. Login dihentikan; tidak melakukan reset throttle atau perubahan akun. Jumlah order DB testing tetap 6 dan komisi 14, sama dengan baseline sebelum uji ini. Tidak ada write bisnis.
+- Dashboard masih PARTIAL karena nilai numerik belum direkonsiliasi terhadap DB, role matrix lengkap tertahan oleh kredensial/rate limit, dan seluruh UI role belum diperiksa. Tidak ada source change/regression test.
+
+**LANGKAH BERIKUTNYA:** pilih area PARTIAL yang tidak membutuhkan login berulang atau stateful mutation. Untuk uji role berikut, gunakan session testing yang sudah tersedia atau kredensial valid tanpa mengakali rate limiter. Selalu perbarui laporan/checkpoint; pertahankan Consent OTP dan Google Sheets sebagai BLOCKED; jangan stage `backend/smtp.text`.
