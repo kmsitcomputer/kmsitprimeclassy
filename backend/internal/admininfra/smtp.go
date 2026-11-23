@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/mail"
 	"net/smtp"
+	"os"
 	"strings"
 	"time"
 
@@ -68,6 +69,9 @@ func (s *Service) sendDashboardMail(ctx context.Context, recipient, subject, bod
 	if _, err := mail.ParseAddress(recipient); err != nil || strings.ContainsAny(recipient, "\r\n") {
 		return false, "invalid_recipient", nil
 	}
+	if !smtpRecipientAllowed(recipient) {
+		return false, "recipient_not_allowed", nil
+	}
 	settings, err := s.settings(ctx, "integration.smtp")
 	if err != nil {
 		return false, "", err
@@ -120,6 +124,9 @@ func (s *Service) SendSMTPTest(ctx context.Context, recipient, subject, body str
 	if _, err := mail.ParseAddress(recipient); err != nil || strings.ContainsAny(recipient, "\r\n") {
 		return false, "config_incomplete", nil
 	}
+	if !smtpRecipientAllowed(recipient) {
+		return false, "recipient_not_allowed", nil
+	}
 	settings, err := s.settings(ctx, "integration.smtp")
 	if err != nil {
 		return false, "", err
@@ -153,6 +160,18 @@ func (s *Service) SendSMTPTest(ctx context.Context, recipient, subject, body str
 		return false, redactSMTPError(err.Error(), username, password), nil
 	}
 	return true, "", nil
+}
+
+// An explicitly configured test recipient limits both the envelope and the To
+// header. Only the bare mailbox is accepted, so the same string can be used for
+// both. An empty or malformed configured value disables sending.
+func smtpRecipientAllowed(recipient string) bool {
+	allowed, configured := os.LookupEnv("SMTP_TEST_RECIPIENT")
+	if !configured || !strings.EqualFold(strings.TrimSpace(os.Getenv("APP_ENV")), "testing") {
+		return true
+	}
+	mailbox, err := mail.ParseAddress(allowed)
+	return err == nil && mailbox.Address == allowed && recipient == allowed
 }
 
 func (s *Service) openSMTP(ctx context.Context, settings map[string]string) (*smtp.Client, string, string, string, string, string, error) {

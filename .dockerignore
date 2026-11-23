@@ -5,6 +5,8 @@
 **/.cache
 **/coverage
 **/.env
+**/smtp.test
+**/smtp.text
 storage/
 backend/storage/
 !frontend/nuxt-storefront/.output/server/node_modules/
