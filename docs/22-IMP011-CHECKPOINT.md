@@ -8,7 +8,7 @@ Continue IMP-011 real functional/business verification against the local Go-only
 
 ## Penguncian konfigurasi Google Sheets
 
-Sync, edit, dan hapus konfigurasi kini memakai kunci cache yang sama per konfigurasi. Sebelumnya sync memakai kunci sesi MariaDB lewat pool, terpisah dari kunci edit dan hapus. Scope dibaca kembali setelah kunci diperoleh agar operasi memakai konfigurasi dan hak akses terkini. DEV menggunakan cache database. Perilaku cache array pada pengujian mengikuti konfigurasi sebelumnya. Validasi konkurensi dan sync live menunggu UAT Owner, tanpa perubahan pada matriks 45 area.
+Sync, edit, dan hapus konfigurasi kini memakai kunci cache yang sama per konfigurasi. Sebelumnya sync memakai kunci sesi MariaDB lewat pool, terpisah dari kunci edit dan hapus. Scope dibaca kembali setelah kunci diperoleh agar operasi memakai konfigurasi dan hak akses terkini. DEV menggunakan cache database. Perilaku cache array pada pengujian mengikuti konfigurasi sebelumnya. Image Go API commit `dc200ff` telah dibangun dan container DEV berstatus `healthy`. Validasi konkurensi dan sync live menunggu UAT Owner. Matriks 45 area tetap 18 FULL PASS dan 27 PARTIAL.
 
 ## Koreksi kolom Transaksi per Item di Google Sheets
 
