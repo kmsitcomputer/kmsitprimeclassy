@@ -55,7 +55,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. Functional st
 | Dispatch | 9 | PARTIAL — fulfillment/assignment path sampled; complete denial and concurrency matrix remains open |
 | Integrations — Google Sheets | 7 | PARTIAL — akses dan dua sync live terekonsiliasi; cakupan dataset dan role belum lengkap |
 | CMS — homepage | 1 | PASS — admin CRUD, RBAC, validation, active/inactive public render and test DB restoration verified |
-| Installer | 8 | PARTIAL — installed-state guard verified; fresh isolated install not run |
+| Installer | 8 | PARTIAL — wizard siap pakai setelah provisioning; database kosong masih memerlukan bootstrap skema |
 | Invoices | 2 | PARTIAL — config global/cabang and access validated; PDF content/payment-grouping variants remain unverified |
 | Courier | 6 | PARTIAL — delivery/return pickup sampled; ownership and state-transition matrix incomplete |
 | Site configuration — languages | 1 | PASS — public locale and admin language lifecycle verified |
@@ -69,7 +69,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. Functional st
 | Catalog — products | 17 | PARTIAL — product draft/variation workflows sampled; full CRUD and role matrix remain open |
 | Profile | 11 | PARTIAL — Agent profile save/reload sampled; validation and cross-Agent access remain open |
 | Promotions | 8 | PARTIAL — voucher validation/create/delete sampled; redemption/discount and scope matrix remain open |
-| Referral | 1 | PARTIAL — registration/order attribution verified; abuse and cross-Agent cases remain open |
+| Referral | 1 | PARTIAL — reuse dan atribusi dua cabang terverifikasi; dampak order/komisi pada skenario negatif masih terbuka |
 | Regions | 4 | PARTIAL — provider destination and reverse-geocode requests run; exact fixture match and full CRUD/access matrix remain open |
 | Reporting | 17 | PARTIAL — five tabs and role denial tested; ledger reconciliation/export matrix remains open |
 | Returns — items | 2 | PARTIAL — return receipt/refund workflow sampled; repeat/invalid cases remain open |
@@ -714,3 +714,28 @@ Lingkungan uji memakai Chromium pada stack lokal yang sudah berjalan dengan `APP
 **Consent, BLOCKED → BLOCKED.** File `backend/smtp.text` cocok dengan tujuan uji yang diotorisasi. Uji koneksi ke relay melalui implicit TLS pada 465 menegosiasikan TLS 1.3 dan autentikasi SMTP mendapat 235. Probe ini berhenti setelah autentikasi. Bukti pengiriman pada checkpoint sebelumnya masih berlaku untuk verifikasi email akun. Pada pengujian Chromium ini, Agen dari cabang lain mendapat 403 pada request Consent OTP dan purpose tidak valid mendapat 422. DB memiliki nol challenge `assisted_return` untuk akun uji tersebut. Akun Konsumen testing yang ditunjuk ada, tetapi `email_verified_at` masih kosong. Inbox memerlukan verifikasi manual oleh Owner melalui browser. Setelah itu, lifecycle OTP Consent dan grant/revoke masih perlu diuji. OTP dan kredensial tidak dicantumkan dalam bukti.
 
 **Verdict: IN PROGRESS.** Dari 45 area, 12 FULL PASS, 32 PARTIAL, 1 BLOCKED, 0 FAIL, dan 0 NOT RUN. Belum siap untuk Owner Acceptance.
+
+### Audit VPS mail dan pengamanan SMTP testing (23 November 2026, 14.40 WIB)
+
+SSH berhasil dengan host key yang sudah dipercaya dan `StrictHostKeyChecking=yes`. VPS bernama `kmsitcomputer.com` dan menjalankan Debian 13. Pemeriksaan dilakukan secara baca saja.
+
+| Pemeriksaan | Bukti |
+|---|---|
+| Listener aktif | Postfix di 25/465/587 pada IPv4 dan IPv6. Dovecot di IMAPS 993 dan POP3S 995. Unit Exim berstatus `active,exited` tanpa listener SMTP yang teramati. |
+| TLS dan AUTH | 465 memakai implicit TLS. 587 mewajibkan STARTTLS. Keduanya menawarkan SMTP AUTH dan menolak relay melalui kebijakan submission tanpa autentikasi. Postfix menggunakan SASL Dovecot `private/auth`, dengan mekanisme `plain login`. |
+| Sertifikat | 465 dan 587 menegosiasikan TLS 1.3 dengan verifikasi hostname `mail.kmsitcomputer.com`. Sertifikat valid sampai 10 Januari 2027. |
+| DNS | A `103.119.237.51`, MX prioritas 10 menuju `mail.kmsitcomputer.com`. SPF berakhir `-all`, DMARC `p=quarantine`. Resolver lokal memberi AAAA DNS64, sedangkan lookup dari VPS tidak menemukan AAAA publik atau PTR untuk IP tersebut. Rspamd aktif dan konfigurasi yang diperiksa memuat selector `default`, tetapi record DKIM untuk selector itu tidak ditemukan. Tanda tangan DKIM pesan aktual dan dampaknya pada inbox masih perlu verifikasi. |
+| Log terbatas | Dari ekor 2.000 baris mail log, 1.618 baris Postfix mencakup 31 indikator TLS error, 0 kegagalan SASL, 2 relay denied, 5 deferred, 3 reject, dan 11 timeout. Ini hitungan umum dan tidak mengatribusikan kegagalan ke OTP. |
+
+Konfigurasi SMTP di `primeclassy_testing` cocok dengan host, port 465, mode SSL, mailbox pengirim dan sakelar transaksional yang diotorisasi. Pemeriksaan konfigurasi dan koneksi live dari API testing menghasilkan HTTP 200 dengan `ok=true`. Guard di commit `a217e18` membatasi jalur SMTP testing ke satu alamat persis dari `SMTP_TEST_RECIPIENT`. Guard dijalankan sebelum pembacaan pengaturan atau koneksi SMTP dan kedua jalur menggunakan alamat tunggal yang sama untuk envelope dan header To. Jalur tersebut tidak menambahkan CC atau BCC. Chromium menerima HTTP 200 dengan `ok=false` dan `recipient_not_allowed` saat Super Admin fixture menguji pengiriman ke alamatnya sendiri. Tes Go terarah, `go vet` cakupan SMTP/API/Consent, dan build image API lulus. File SMTP lokal dikecualikan dari Docker build context.
+
+Stack dengan guard aktif di `http://localhost:8098/profile`, hanya di loopback dan memakai `APP_ENV=testing` serta `DB_DATABASE=primeclassy_testing`. Login akun Konsumen uji dan tombol meminta kode berhasil direproduksi pada Chromium. Akun masih belum terverifikasi saat pembacaan database. Bukti inbox memerlukan Owner memasukkan kode langsung di halaman profil. Belum ada pengiriman baru dari stack ini pada saat pencatatan ini. Consent tetap **BLOCKED** untuk verifikasi inbox dan alur live.
+
+Regresi integrasi `TestConsentOTPLifecycleWithTestingDatabase` (`ee6616a`) lulus pada MariaDB testing. Layanan Go membuktikan OTP valid, kode salah dengan attempt tersimpan, replay ditolak, resend membatalkan challenge sebelumnya, expiry, permintaan keempat dibatasi 429, serta penolakan lintas Agen saat issue dan verify. Test memanggil layanan internal tanpa pengiriman SMTP. Pembacaan akhir menemukan nol user atau challenge fixture yang tersisa. Bukti ini melengkapi uji negatif, sementara verifikasi inbox dan rangkaian Consent live masih terbuka.
+
+### Referral dan Installer (23 November 2026)
+
+- **Referral tetap PARTIAL.** Chromium membuat tiga akun sintetis tanpa email. Dua akun memakai kode Agen yang sama dan akun ketiga memakai kode Agen berbeda. Ketiganya mendapat 201 dan memiliki `parent_id`, `agent_id`, closure, serta event `auth.registered` sesuai cabang. Kode tidak dikenal mendapat 422 di `referral_code`. Stok, order dan komisi tidak berubah oleh registrasi. Tiga akun dan sesi/audit uji dibersihkan tepat berdasarkan baris yang dibuat. Database testing kembali ke 25 user, 6 order dan 14 komisi. Pemeriksaan TTL tidak berlaku untuk kode referral yang tidak memiliki masa berlaku dalam kontrak aktif. Efek negatif order dan komisi lintas cabang masih terbuka.
+- **Installer tetap PARTIAL.** MariaDB disposable di jaringan Docker internal mempunyai database `primeclassy_testing` tersendiri. Browser melihat wizard dan requirements 200. Database kosong memberi status belum terpasang, permintaan `run` 422 dengan instruksi migrasi, dan `lock` 422. Setelah empat tabel prasyarat dari DDL testing diprovisi dan role Super Admin sintetis ditambahkan, tes koneksi DB dengan sandi salah 422, koneksi valid serta penyimpanan DB dan konfigurasi aplikasi 200. Payload Admin kosong 422. UI membuat satu Super Admin (201), pengulangan sebelum lock 422, finalisasi dan lock 200, lalu requirements dan pengulangan instalasi 403. Pembacaan database membuktikan satu Super Admin dengan hash sandi dan satu marker lock. Container serta volume disposable dibersihkan. Provisioning skema aplikasi lengkap dari database kosong tetap terbuka.
+
+**Verdict: IN PROGRESS.** Matriks 45 area tetap 12 FULL PASS, 32 PARTIAL, 1 BLOCKED, 0 FAIL, dan 0 NOT RUN.

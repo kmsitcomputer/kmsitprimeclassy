@@ -420,3 +420,23 @@ Branch `main`, HEAD awal `3673630`, file untracked yang terlihat `backend/smtp.t
 - Scoped regression dari `backend`: `go test ./internal/api -run '^(TestGoogleSheetsReplaceWritesConfiguredRows|TestGoogleSheetsReplaceKeepsProtectedCellsOutOfUpdate|TestGoogleSheetsMetadataUsesServiceAccountAndReturnsTitle|TestGoogleSheetsDisabledAndGoogleErrorsMapToLaravelCodes)$' -count=1` lulus. Dua file dokumentasi diperbarui. Perubahan runtime hanya pada fixture Google Sheets di lingkungan uji yang diotorisasi.
 
 **Langkah berikutnya** lanjutkan cakupan Google Sheets pada sinkronisasi cabang dan rekonsiliasi dataset lain, serta area PARTIAL yang independen. Gunakan profil konsumen testing pada browser untuk verifikasi akun dengan bantuan pemilik inbox. Verdict IMP-011 tetap `IN PROGRESS`.
+
+### Addendum audit mail VPS dan tindak lanjut area PARTIAL (23 November 2026, 14.40 WIB)
+
+Baseline branch `main`, HEAD `05e558d`. Commit aplikasi `a217e18` menambah guard penerima SMTP testing dan mengecualikan file SMTP lokal dari Docker build context. Stack loopback `http://localhost:8098` memakai image `primeclassy-imp011-smtp-guard:20261123`, `APP_ENV=testing`, dan `DB_DATABASE=primeclassy_testing`. File `backend/smtp.text` masih untracked.
+
+| Status | Sebelum | Sesudah |
+|---|---:|---:|
+| FULL PASS | 12 | 12 |
+| PARTIAL | 32 | 32 |
+| FAIL | 0 | 0 |
+| BLOCKED | 1 | 1 |
+| NOT RUN | 0 | 0 |
+| TOTAL | 45 | 45 |
+
+- VPS diperiksa melalui SSH baca saja. Postfix 465 implicit TLS dan 587 STARTTLS, AUTH lewat Dovecot, TLS 1.3 dan hostname valid. Parameter submission mewajibkan autentikasi. MX/SPF/DMARC terverifikasi, PTR dan DKIM selector yang teramati belum ditemukan. Laporan memuat hitungan log tersanitasi.
+- Stack testing memakai nilai SMTP yang sudah cocok. Chromium mendapat 200/`ok=true` untuk test-connection dan 200/`ok=false`/`recipient_not_allowed` pada pengiriman ke Super Admin fixture. Tes Go SMTP/API terarah, vet dan build API lulus. Consent masih BLOCKED untuk inbox. Profil Konsumen uji terverifikasi siap menampilkan tombol meminta kode, akun masih belum memverifikasi email.
+- Regresi MariaDB `TestConsentOTPLifecycleWithTestingDatabase` lulus dengan pengujian valid/mismatch/replay/resend/expiry/rate limit dan scope Agen. Nol fixture user dan challenge tersisa. Commit tes `ee6616a`. Probe ini tidak mengirim email.
+- Referral 3 registrasi 201, kode dipakai ulang dan cabang kedua cocok hingga audit/closure, kode invalid 422. Tiga fixture dibersihkan, 25 user/6 order/14 komisi. Installer pada instance disposable menunjukkan DB kosong ditolak 422 dan wizard pada skema prasyarat berhasil 201 → finalisasi 200 → lock 200, pengulangan ditolak. Kedua area tetap PARTIAL.
+
+**Langkah berikutnya** setelah konfirmasi inbox dari Owner, baca state akun dan audit OTP tanpa mengeluarkan kode. Lanjutkan alur Consent dengan Agen yang memiliki scope atas konsumen. Dasar SMTP testing tetap menggunakan pembatas penerima. Verdict `IN PROGRESS`.
