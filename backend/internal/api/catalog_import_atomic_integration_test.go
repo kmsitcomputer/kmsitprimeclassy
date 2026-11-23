@@ -148,4 +148,20 @@ func TestCatalogImportStockRollbackAndReplay(t *testing.T) {
 		Scan(&status, &systemQty, &targetQty, &count, &stockRows); err != nil || status != "draft" || systemQty != 0 || targetQty != 2 || count != 1 || stockRows != 0 {
 		t.Fatal("staging or replay changed stock or created a duplicate draft")
 	}
+	if _, err := database.ExecContext(ctx, "UPDATE products SET weight_grams=NULL WHERE sku=? AND slug=?", sku, slug); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := catalog.ExportRows(ctx, database, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if row[1] == sku {
+			if row[7] != nil {
+				t.Fatal("an absent weight must be exported as a blank cell")
+			}
+			return
+		}
+	}
+	t.Fatal("synthetic product missing from catalog export")
 }

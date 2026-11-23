@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 
@@ -18,14 +19,15 @@ type ExportStock struct {
 
 // ExportRows mirrors CatalogImportExportController::export row order and bucket semantics.
 func ExportRows(ctx context.Context, d *db.DB, stock *ExportStock) ([][]any, error) {
-	rows, err := d.QueryContext(ctx, `SELECT id,COALESCE(category_id,0),name,slug,has_variations,COALESCE(CAST(base_price AS CHAR),''),COALESCE(weight_grams,0),status,COALESCE(sku,'') FROM products WHERE deleted_at IS NULL ORDER BY id`)
+	rows, err := d.QueryContext(ctx, `SELECT id,COALESCE(category_id,0),name,slug,has_variations,COALESCE(CAST(base_price AS CHAR),''),weight_grams,status,COALESCE(sku,'') FROM products WHERE deleted_at IS NULL ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := [][]any{}
 	for rows.Next() {
-		var id, category, weight int64
+		var id, category int64
+		var weight sql.NullInt64
 		var name, slug, price, status, sku string
 		var variants bool
 		if err := rows.Scan(&id, &category, &name, &slug, &variants, &price, &weight, &status, &sku); err != nil {
@@ -36,7 +38,7 @@ func ExportRows(ctx context.Context, d *db.DB, stock *ExportStock) ([][]any, err
 			if err != nil {
 				return nil, err
 			}
-			out = append(out, []any{"simple", sku, slug, name, nullableCategory(category), status, price, weight, "", count})
+			out = append(out, []any{"simple", sku, slug, name, nullableCategory(category), status, price, exportWeight(weight), "", count})
 			continue
 		}
 		vs, err := d.QueryContext(ctx, `SELECT id,sku,CAST(price AS CHAR),weight_grams,is_active FROM product_variations WHERE product_id=? AND deleted_at IS NULL ORDER BY id`, id)
@@ -46,7 +48,7 @@ func ExportRows(ctx context.Context, d *db.DB, stock *ExportStock) ([][]any, err
 		type variation struct {
 			id         int64
 			sku, price string
-			weight     int64
+			weight     sql.NullInt64
 			active     bool
 		}
 		all := []variation{}
@@ -76,7 +78,7 @@ func ExportRows(ctx context.Context, d *db.DB, stock *ExportStock) ([][]any, err
 			if v.active {
 				state = "active"
 			}
-			out = append(out, []any{"variant", v.sku, slug, name, nullableCategory(category), state, v.price, v.weight, attrs, count})
+			out = append(out, []any{"variant", v.sku, slug, name, nullableCategory(category), state, v.price, exportWeight(v.weight), attrs, count})
 		}
 	}
 	return out, rows.Err()
@@ -88,6 +90,14 @@ func nullableCategory(id int64) any {
 	}
 	return id
 }
+
+func exportWeight(weight sql.NullInt64) any {
+	if weight.Valid {
+		return weight.Int64
+	}
+	return nil
+}
+
 func exportStockCount(ctx context.Context, d *db.DB, scope *ExportStock, productID int64, variationID *int64) (any, error) {
 	if scope == nil {
 		return "", nil
