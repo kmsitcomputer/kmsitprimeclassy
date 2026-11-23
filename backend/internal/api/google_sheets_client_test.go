@@ -227,3 +227,43 @@ func TestGoogleSheetsDisabledAndGoogleErrorsMapToLaravelCodes(t *testing.T) {
 		}
 	}
 }
+
+func TestGoogleSheetsCredentialPath(t *testing.T) {
+	root := t.TempDir()
+	privatePath := filepath.Join(root, "private", "google", "service-account.json")
+	if err := os.MkdirAll(filepath.Dir(privatePath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(privatePath, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := googleSheetsCredentialPath("/explicit/credential.json", root); got != "/explicit/credential.json" {
+		t.Fatalf("explicit path = %q", got)
+	}
+	if got := googleSheetsCredentialPath("", root); got != privatePath {
+		t.Fatalf("storage-root path = %q, want %q", got, privatePath)
+	}
+}
+
+// TestGoogleSheetsReadOnlyLive is opt-in and performs only a metadata GET. It never logs credential
+// contents, access tokens, spreadsheet titles, or response bodies.
+func TestGoogleSheetsReadOnlyLive(t *testing.T) {
+	if os.Getenv("IMP011_LIVE_GOOGLE_SHEETS") != "1" {
+		t.Skip("set IMP011_LIVE_GOOGLE_SHEETS=1 to run the authorized read-only provider check")
+	}
+	spreadsheetID := os.Getenv("IMP011_LIVE_GOOGLE_SPREADSHEET_ID")
+	if spreadsheetID == "" {
+		t.Fatal("missing authorized testing spreadsheet ID")
+	}
+	server := &Server{cfg: config.Config{StorageRoot: os.Getenv("STORAGE_ROOT"), GoogleSheets: config.GoogleSheetsConfig{
+		Enabled: true, CredentialsPath: os.Getenv("GOOGLE_SHEETS_CREDENTIALS_PATH"), Timeout: 30 * time.Second,
+	}}}
+	metadata, apiErr := server.googleSheetsMetadata(httptest.NewRequest("GET", "/", nil), spreadsheetID)
+	if apiErr != nil {
+		t.Fatalf("authorized Google Sheets metadata request failed: %s", apiErr.Code)
+	}
+	if metadata.Title == "" || len(metadata.Sheets) == 0 {
+		t.Fatalf("metadata response incomplete (sheet count=%d)", len(metadata.Sheets))
+	}
+	t.Logf("read-only Google Sheets metadata request succeeded (sheet_count=%d)", len(metadata.Sheets))
+}

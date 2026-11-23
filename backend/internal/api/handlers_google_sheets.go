@@ -12,7 +12,6 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -203,14 +202,7 @@ func numericValue(value any) any {
 }
 
 func googleSheetsCredentialInfo(configuredPath, storageRoot string) map[string]any {
-	path := configuredPath
-	if path == "" {
-		if storageRoot != "" {
-			path = filepath.Join(storageRoot, "private/google/service-account.json")
-		} else {
-			path = "/app/storage/app/private/google/service-account.json"
-		}
-	}
+	path := googleSheetsCredentialPath(configuredPath, storageRoot)
 	info := map[string]any{"resolved_path": path, "file_found": false, "readable": false, "json_valid": false, "type": nil, "project_id": nil, "client_email": nil, "private_key_present": false}
 	stat, err := os.Stat(path)
 	if err != nil || !stat.Mode().IsRegular() {

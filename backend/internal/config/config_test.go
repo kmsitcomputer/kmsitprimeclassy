@@ -34,7 +34,7 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Session.Lifetime != 120*time.Minute {
 		t.Errorf("default lifetime = %v", cfg.Session.Lifetime)
 	}
-	if !cfg.GoogleSheets.Enabled || cfg.GoogleSheets.CredentialsPath != "/app/storage/app/private/google/service-account.json" || cfg.GoogleSheets.Timeout != 30*time.Second || cfg.GoogleSheets.MaxRows != 10000 {
+	if !cfg.GoogleSheets.Enabled || cfg.GoogleSheets.CredentialsPath != "" || cfg.GoogleSheets.Timeout != 30*time.Second || cfg.GoogleSheets.MaxRows != 10000 {
 		t.Errorf("unexpected Google Sheets defaults: %+v", cfg.GoogleSheets)
 	}
 	if cfg.CacheStore != "database" || cfg.CachePrefix != "laravel_cache_" {

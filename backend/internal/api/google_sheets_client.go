@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -91,14 +92,7 @@ func (s *Server) googleSheetsMetadataWithToken(r *http.Request, spreadsheet, bas
 }
 
 func (s *Server) googleSheetsToken(ctx context.Context) (string, string, string) {
-	path := s.cfg.GoogleSheets.CredentialsPath
-	if path == "" {
-		if s.cfg.StorageRoot != "" {
-			path = s.cfg.StorageRoot + "/private/google/service-account.json"
-		} else {
-			path = "/app/storage/app/private/google/service-account.json"
-		}
-	}
+	path := googleSheetsCredentialPath(s.cfg.GoogleSheets.CredentialsPath, s.cfg.StorageRoot)
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return "", "CREDENTIAL_NOT_FOUND", "File credential Google tidak ditemukan atau tidak dapat dibaca."
@@ -176,6 +170,31 @@ func (s *Server) googleSheetsToken(ctx context.Context) (string, string, string)
 		return "", "AUTHENTICATION_ERROR", "Google menolak autentikasi Service Account."
 	}
 	return token.AccessToken, "", ""
+}
+
+func googleSheetsCredentialPath(configuredPath, storageRoot string) string {
+	if configuredPath != "" {
+		return configuredPath
+	}
+	candidates := []string{}
+	if storageRoot != "" {
+		candidates = append(candidates, filepath.Join(storageRoot, "private/google/service-account.json"))
+	}
+	// Go runtime containers mount private storage at /srv/storage/private, while
+	// some isolated test stacks mount StorageRoot and private storage separately.
+	candidates = append(candidates, "/srv/storage/private/google/service-account.json", "/app/storage/app/private/google/service-account.json")
+	for _, candidate := range candidates {
+		file, err := os.Open(candidate)
+		if err != nil {
+			continue
+		}
+		info, statErr := file.Stat()
+		_ = file.Close()
+		if statErr == nil && info.Mode().IsRegular() {
+			return candidate
+		}
+	}
+	return candidates[0]
 }
 
 func mapGoogleSheetsError(status int, body []byte) *googleSheetsAPIError {

@@ -231,7 +231,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	googleSheetsCfg := GoogleSheetsConfig{
 		Enabled:         defaultBool(getenv("GOOGLE_SHEETS_ENABLED"), true),
-		CredentialsPath: defaultStr(getenv("GOOGLE_SHEETS_CREDENTIALS_PATH"), "/app/storage/app/private/google/service-account.json"),
+		CredentialsPath: strings.TrimSpace(getenv("GOOGLE_SHEETS_CREDENTIALS_PATH")),
 		Timeout:         defaultDuration(getenv("GOOGLE_SHEETS_TIMEOUT"), 30*time.Second),
 		MaxRows:         defaultInt(getenv("GOOGLE_SHEETS_MAX_ROWS"), 10000),
 	}
