@@ -58,6 +58,10 @@ func canTransition(from, to string) bool {
 	return false
 }
 
+func paymentReadyForProcessing(paymentType, paymentStatus string) bool {
+	return paymentType == "cod" || paymentStatus == "paid" || paymentStatus == "partially_paid"
+}
+
 func transitionMessage(from, to string) string {
 	return "Transisi status :entity dari \"" + from + "\" ke \"" + to + "\" tidak diperbolehkan."
 }
@@ -113,11 +117,9 @@ func (s *Service) UpdateStatus(ctx context.Context, in UpdateStatusInput) (*Orde
 	}
 
 	// Payment eligibility is state-dependent: read it AFTER the row lock so a concurrent payment mutation
-	// cannot leave this decision stale.
-	isCOD := paymentType == "cod"
-	paymentReady := paymentStatus == "paid" ||
-		(paymentType == "" && paymentStatus == "partially_paid")
-	if in.NewStatus == "diproses" && !isCOD && !paymentReady {
+	// cannot leave this decision stale. `partially_paid` is the canonical projection of a verified DP and
+	// is independent of the selected non-COD payment method.
+	if in.NewStatus == "diproses" && !paymentReadyForProcessing(paymentType, paymentStatus) {
 		return nil, &Problem{Status: 422, Message: s.Messages("order.payment_not_verified")}
 	}
 
