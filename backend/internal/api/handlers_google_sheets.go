@@ -441,17 +441,7 @@ func (s *Server) handleGoogleSheetsConfigUpdate(w http.ResponseWriter, r *http.R
 		httpx.Failure(w, http.StatusNotFound, msg(r.Context(), "system.not_found"), nil)
 		return
 	}
-	current, err := s.googleSheetsConfigRow(r, id)
-	if err == sql.ErrNoRows {
-		httpx.Failure(w, http.StatusNotFound, msg(r.Context(), "system.not_found"), nil)
-		return
-	}
-	if err != nil {
-		writeError(w, r, err)
-		return
-	}
-	if !s.googleSheetsCanManage(actor, current.agentID, current.dataset) {
-		httpx.Failure(w, http.StatusForbidden, "This action is unauthorized.", nil)
+	if !s.requireGoogleSheetsConfigScope(w, r, actor, id) {
 		return
 	}
 	input, err := s.validateGoogleSheetsConfig(r, actor, id)
@@ -469,6 +459,9 @@ func (s *Server) handleGoogleSheetsConfigUpdate(w http.ResponseWriter, r *http.R
 		return
 	}
 	defer release()
+	if !s.requireGoogleSheetsConfigScope(w, r, actor, id) {
+		return
+	}
 	_, err = s.database.ExecContext(r.Context(), `UPDATE sheets_configs SET destination_id=?,name=?,tab=?,dataset=?,columns=?,filters=?,updated_at=UTC_TIMESTAMP(6) WHERE id=?`, input.destinationID, input.name, input.tab, input.dataset, string(input.columns), input.filtersJSON, id)
 	if err != nil {
 		writeError(w, r, err)
@@ -493,17 +486,7 @@ func (s *Server) handleGoogleSheetsConfigDestroy(w http.ResponseWriter, r *http.
 		httpx.Failure(w, http.StatusNotFound, msg(r.Context(), "system.not_found"), nil)
 		return
 	}
-	current, err := s.googleSheetsConfigRow(r, id)
-	if err == sql.ErrNoRows {
-		httpx.Failure(w, http.StatusNotFound, msg(r.Context(), "system.not_found"), nil)
-		return
-	}
-	if err != nil {
-		writeError(w, r, err)
-		return
-	}
-	if !s.googleSheetsCanManage(actor, current.agentID, current.dataset) {
-		httpx.Failure(w, http.StatusForbidden, "This action is unauthorized.", nil)
+	if !s.requireGoogleSheetsConfigScope(w, r, actor, id) {
 		return
 	}
 	release, locked, err := s.acquireGoogleSheetsLock(r, id)
@@ -516,11 +499,31 @@ func (s *Server) handleGoogleSheetsConfigDestroy(w http.ResponseWriter, r *http.
 		return
 	}
 	defer release()
+	if !s.requireGoogleSheetsConfigScope(w, r, actor, id) {
+		return
+	}
 	if _, err = s.database.ExecContext(r.Context(), `DELETE FROM sheets_configs WHERE id=?`, id); err != nil {
 		writeError(w, r, err)
 		return
 	}
 	httpx.OK(w, nil, "OK", nil)
+}
+
+func (s *Server) requireGoogleSheetsConfigScope(w http.ResponseWriter, r *http.Request, actor *auth.User, id int64) bool {
+	current, err := s.googleSheetsConfigRow(r, id)
+	if err == sql.ErrNoRows {
+		httpx.Failure(w, http.StatusNotFound, msg(r.Context(), "system.not_found"), nil)
+		return false
+	}
+	if err != nil {
+		writeError(w, r, err)
+		return false
+	}
+	if !s.googleSheetsCanManage(actor, current.agentID, current.dataset) {
+		httpx.Failure(w, http.StatusForbidden, "This action is unauthorized.", nil)
+		return false
+	}
+	return true
 }
 
 type googleSheetsConfigOwner struct {
@@ -919,31 +922,43 @@ func (s *Server) handleGoogleSheetsConfigSync(w http.ResponseWriter, r *http.Req
 	var filtersJSON sql.NullString
 	var destAgent sql.NullInt64
 	var spreadsheetID string
-	err := s.database.QueryRowContext(ctx, `SELECT c.id, c.destination_id, c.dataset, c.tab, CAST(c.columns AS CHAR),
+	loadConfig := func() bool {
+		err := s.database.QueryRowContext(ctx, `SELECT c.id, c.destination_id, c.dataset, c.tab, CAST(c.columns AS CHAR),
 		CAST(c.filters AS CHAR), d.agent_id, d.spreadsheet_id
 		FROM sheets_configs c JOIN sheets_destinations d ON d.id = c.destination_id WHERE c.id = ?`,
-		configID).Scan(&cfgID, &destID, &dataset, &tab, &columnsJSON, &filtersJSON, &destAgent, &spreadsheetID)
-	if errors.Is(err, sql.ErrNoRows) {
-		writeError(w, r, httpx.NewError(http.StatusNotFound, i18n.Translate("en", "system.endpoint_not_found")))
+			configID).Scan(&cfgID, &destID, &dataset, &tab, &columnsJSON, &filtersJSON, &destAgent, &spreadsheetID)
+		if errors.Is(err, sql.ErrNoRows) {
+			writeError(w, r, httpx.NewError(http.StatusNotFound, i18n.Translate("en", "system.endpoint_not_found")))
+			return false
+		}
+		if err != nil {
+			writeError(w, r, err)
+			return false
+		}
+		if !s.googleSheetsCanManage(actor, destAgent, dataset) {
+			writeError(w, r, forbiddenError(ctx))
+			return false
+		}
+		return true
+	}
+	if !loadConfig() {
 		return
 	}
+	// Updates, deletes, and syncs must share the same configuration lock.
+	release, locked, err := s.acquireGoogleSheetsLock(r, cfgID)
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
-	if !s.googleSheetsCanManage(actor, destAgent, dataset) {
-		writeError(w, r, forbiddenError(ctx))
-		return
-	}
-	// serialize per config (the reference uses a cache lock; GET_LOCK is the
-	// database-native equivalent for the Go runtime)
-	lockKey := fmt.Sprintf("sheets-sync-%d", cfgID)
-	var gotLock sql.NullInt64
-	if err := s.database.QueryRowContext(ctx, "SELECT GET_LOCK(?, 0)", lockKey).Scan(&gotLock); err != nil || gotLock.Int64 != 1 {
+	if !locked {
 		writeError(w, r, httpx.Validation(map[string][]string{"sync": {"Sinkronisasi sedang berjalan."}}))
 		return
 	}
-	defer s.database.ExecContext(context.Background(), "SELECT RELEASE_LOCK(?)", lockKey)
+	defer release()
+	// Another request may have moved or deleted the config before we held the lock.
+	if !loadConfig() {
+		return
+	}
 
 	var columns []struct {
 		Field string `json:"field"`

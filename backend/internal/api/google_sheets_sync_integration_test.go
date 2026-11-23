@@ -163,7 +163,7 @@ func TestGoogleSheetsSyncWritesAndCompletesLog(t *testing.T) {
 		_, _ = database.ExecContext(context.Background(), `DELETE FROM sheets_configs WHERE id=?`, configID)
 	}()
 
-	app := &Server{database: database, cfg: config.Config{GoogleSheets: config.GoogleSheetsConfig{Enabled: true, CredentialsPath: credentialPath, Timeout: 5 * time.Second, MaxRows: 10000}}, googleSheetsBase: provider.URL + "/v4"}
+	app := &Server{database: database, cfg: config.Config{CacheStore: "array", GoogleSheets: config.GoogleSheetsConfig{Enabled: true, CredentialsPath: credentialPath, Timeout: 5 * time.Second, MaxRows: 10000}}, googleSheetsBase: provider.URL + "/v4"}
 	actor := &auth.User{ID: 1, Role: auth.RoleSuperAdmin}
 	missingRequest := httptest.NewRequest(http.MethodPost, "/api/v1/google-sheets/configs/999999999/sync", nil)
 	missingRequest.SetPathValue("config", "999999999")

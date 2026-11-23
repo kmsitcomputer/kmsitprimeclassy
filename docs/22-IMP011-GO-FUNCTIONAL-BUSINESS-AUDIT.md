@@ -4,6 +4,10 @@
 
 ## Executive summary
 
+### Penguncian konfigurasi Google Sheets
+
+Sync, edit, dan hapus konfigurasi kini memakai kunci cache yang sama per konfigurasi. Sebelumnya sync memakai kunci sesi MariaDB lewat pool, terpisah dari kunci edit dan hapus. Scope dibaca kembali setelah kunci diperoleh agar operasi memakai konfigurasi dan hak akses terkini. DEV menggunakan cache database. Perilaku cache array pada pengujian mengikuti konfigurasi sebelumnya. Validasi konkurensi dan sync live menunggu UAT Owner, tanpa perubahan pada matriks 45 area.
+
 ### Koreksi kolom Transaksi per Item di Google Sheets
 
 Dataset `transactions` dan alias `transaction_items` kini mengisi kolom Sales dan Korsal yang telah tersedia di kontrak ekspor. Atribusi mengikuti laporan transaksi Go, termasuk pembelian sendiri oleh staf dan fallback nama Agen. Scope cabang, filter, urutan, dan nominal transaksi tetap mengikuti jalur ekspor yang ada. Uji runtime dan sinkronisasi menunggu UAT Owner.
