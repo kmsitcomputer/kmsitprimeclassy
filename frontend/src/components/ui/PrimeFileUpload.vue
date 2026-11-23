@@ -252,6 +252,15 @@ const showDropzone = computed(() => interactive.value && props.modelValue.length
           <span class="text-xs text-stone-500">{{ formatSize(file.size) }}</span>
         </div>
         <button
+          v-if="interactive && !multiple"
+          type="button"
+          class="rounded-lg px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-brand-300"
+          :aria-label="`Ganti ${file.name}`"
+          @click="inputRef?.click()"
+        >
+          Ganti file
+        </button>
+        <button
           v-if="interactive"
           type="button"
           class="rounded-lg px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-red-300"

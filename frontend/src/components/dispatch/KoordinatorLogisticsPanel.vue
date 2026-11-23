@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import AppButton from '@/components/ui/AppButton.vue'
+import PrimeFileUpload from '@/components/ui/PrimeFileUpload.vue'
 import { ApiError } from '@/api/client'
 import { formatApiError } from '@/utils/apiError'
 import { formatDate } from '@/utils/format'
@@ -126,10 +127,6 @@ async function dispose(r: RefusalRow, action: 'redelivery' | 'return_to_warehous
   } finally {
     busyId.value = null
   }
-}
-
-function onEvidence(id: number, ev: Event) {
-  evidence.value[id] = (ev.target as HTMLInputElement).files?.[0] ?? null
 }
 
 async function submitHandover(row: ExpeditionRow) {
@@ -287,7 +284,16 @@ watch(() => props.section, () => load(1))
         <p v-if="row.handover_recorded" class="text-emerald-700">Resi tercatat: <b>{{ row.tracking_number }}</b>. Pengiriman ekspedisi hanya dapat dikirim sekaligus.</p>
         <div v-else class="grid gap-2 sm:grid-cols-3">
           <input v-model="trackingNo[row.shipment_id]" type="text" maxlength="40" placeholder="Nomor resi (min. 6 karakter)" class="rounded-lg border border-stone-200 px-2 py-1 dark:border-stone-700 dark:bg-stone-950" />
-          <input type="file" accept="image/*" class="text-xs" @change="onEvidence(row.shipment_id, $event)" />
+          <PrimeFileUpload
+            :model-value="evidence[row.shipment_id] ? [evidence[row.shipment_id]!] : []"
+            accept="image/jpeg,image/png,image/webp"
+            :max-size-mb="5"
+            :disabled="busyId === row.shipment_id"
+            label="Bukti serah terima"
+            hint="JPG, PNG, atau WebP; maksimal 5 MB."
+            :test-id="`shipment-handover-proof-${row.shipment_id}`"
+            @update:model-value="evidence[row.shipment_id] = $event[0] ?? null"
+          />
           <AppButton size="sm" :disabled="busyId !== null || !row.ready.paid_in_full || !row.ready.goods_complete || !row.ready.single_shipment || !evidence[row.shipment_id] || (trackingNo[row.shipment_id] ?? '').trim().length < 6" @click="submitHandover(row)">
             {{ busyId === row.shipment_id ? 'Menyimpan…' : 'Catat Serah Terima & Resi' }}
           </AppButton>

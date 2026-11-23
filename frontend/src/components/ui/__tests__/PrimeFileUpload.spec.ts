@@ -58,8 +58,22 @@ describe('PrimeFileUpload', () => {
     const w = mount(PrimeFileUpload, { props: { modelValue: [f], error: 'Gagal' } })
     await w.find('[data-testid="pfu-retry"]').trigger('click')
     expect(w.emitted('retry')).toHaveLength(1)
-    await w.find('[data-testid="pfu-selected"] button').trigger('click')
+    await w.get('button[aria-label="Hapus a.jpg"]').trigger('click')
     expect(w.emitted('update:modelValue')![0]).toEqual([[]])
+  })
+
+  it('offers a direct replacement action for a single selected file', async () => {
+    const original = img('handover-old.jpg')
+    const replacement = img('handover-new.jpg')
+    const w = mount(PrimeFileUpload, { props: { modelValue: [original] } })
+    const picker = w.get('[data-testid="pfu-input"]')
+    const click = vi.spyOn(picker.element, 'click')
+    await w.get('button[aria-label="Ganti handover-old.jpg"]').trigger('click')
+    expect(click).toHaveBeenCalledOnce()
+    await pick(w, [replacement])
+    expect(w.emitted('update:modelValue')!.at(-1)).toEqual([[replacement]])
+    await w.setProps({ modelValue: [replacement] })
+    expect(w.find('[data-testid="pfu-selected"]').text()).toContain('handover-new.jpg')
   })
 
   it('shows verification status and rejection reason only for existing evidence that carries them', () => {

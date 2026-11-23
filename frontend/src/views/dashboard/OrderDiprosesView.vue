@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import DashboardLayout from '@/layouts/DashboardLayout.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
+import PrimeFileUpload from '@/components/ui/PrimeFileUpload.vue'
 import { listWarehouseDiprosesOrders, getWarehouseStockRequestByOrder, submitWarehouseHandover, type HandoverLine, type QueueOrder, type WarehouseStockRequest } from '@/api/warehouseFulfillment'
 import { ApiError } from '@/api/client'
 import { formatApiError } from '@/utils/apiError'
@@ -140,10 +141,6 @@ function effectiveQuantity(item: WarehouseStockRequest['items'][number]): number
 /** Item is short when what Gudang hands over (blank = 0) is below what is still outstanding. */
 function isShort(item: WarehouseStockRequest['items'][number]): boolean {
   return inScope(item) && effectiveQuantity(item) < item.remaining_qty
-}
-
-function onProof(ev: Event) {
-  proofFile.value = (ev.target as HTMLInputElement).files?.[0] ?? null
 }
 
 async function submitHandover() {
@@ -337,10 +334,18 @@ onMounted(() => load())
                 :placeholder="`Alasan kurang ${item.remaining_qty - effectiveQuantity(item)} unit (wajib)`"
                 class="min-w-[14rem] flex-1 basis-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm dark:border-amber-700 dark:bg-stone-950" />
             </div>
-            <label class="mt-1 block text-xs text-stone-600 dark:text-stone-300">
-              Bukti serah terima (foto) — wajib jika ada barang diserahkan
-              <input type="file" accept="image/*" :disabled="submitting" class="mt-1 block text-xs" @change="onProof" />
-            </label>
+            <div class="mt-1">
+              <PrimeFileUpload
+                :model-value="proofFile ? [proofFile] : []"
+                accept="image/jpeg,image/png,image/webp"
+                :max-size-mb="5"
+                :disabled="submitting"
+                label="Bukti serah terima (foto) — wajib jika ada barang diserahkan"
+                hint="JPG, PNG, atau WebP; maksimal 5 MB."
+                test-id="warehouse-handover-proof-upload"
+                @update:model-value="proofFile = $event[0] ?? null"
+              />
+            </div>
             <div class="flex gap-2 pt-1">
               <AppButton size="sm" type="button" :disabled="submitting" @click="submitHandover">
                 {{ submitting ? 'Menyimpan...' : 'Setujui & Serahkan ke Koordinator' }}

@@ -77,6 +77,22 @@ describe('KoordinatorLogisticsPanel — expeditions', () => {
     expect(w.text()).toContain('Permintaan pemenuhan dikirim ke Gudang')
   })
 
+  it('uses the shared payment-proof uploader and submits its selected evidence', async () => {
+    logistics.listExpeditions.mockResolvedValue({ rows: [row()], meta: meta() })
+    shipments.recordExpeditionHandover.mockResolvedValue({})
+    const w = await mountPanel('expeditions')
+    await w.get('input[placeholder^="Nomor resi"]').setValue('JNE123456')
+    const input = w.get('[data-testid="shipment-handover-proof-5"] input[type="file"]')
+    const file = new File(['x'], 'handover.jpg', { type: 'image/jpeg' })
+    Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
+    await input.trigger('change')
+    await flushPromises()
+    expect(w.text()).toContain('handover.jpg')
+    await w.findAll('button').find((b) => b.text().includes('Catat Serah Terima & Resi'))!.trigger('click')
+    await flushPromises()
+    expect(shipments.recordExpeditionHandover).toHaveBeenCalledWith(5, { carrier: 'jne', tracking_number: 'JNE123456', evidence: file })
+  })
+
   it('dispatches the WHOLE shipment through the shipment status endpoint and surfaces server refusals', async () => {
     logistics.listExpeditions.mockResolvedValue({ rows: [row({ handover_recorded: true, tracking_number: 'JNE123456' })], meta: meta() })
     shipments.updateShipmentStatus.mockRejectedValueOnce(new ApiError('Pengiriman ekspedisi tidak boleh parsial.'))
