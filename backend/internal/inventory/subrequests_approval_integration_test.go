@@ -3,6 +3,7 @@ package inventory_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -14,7 +15,8 @@ import (
 // and that Gudang moves only the final positive approved quantity.
 func TestSubRequestApprovesAndExecutesPerItemQuantity(t *testing.T) {
 	database := openTestDB(t)
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
 	const agentID, subID, adminID, warehouseID int64 = 10, 16, 11, 15
 	const productID int64 = 1
 	const variationID int64 = 2
@@ -22,22 +24,33 @@ func TestSubRequestApprovesAndExecutesPerItemQuantity(t *testing.T) {
 
 	var sourceStockID int64
 	var sourceBefore int
-	if err := database.QueryRowContext(ctx, `SELECT id, quantity FROM warehouse_stocks
+	var sourceUpdatedBefore sql.NullTime
+	if err := database.QueryRowContext(ctx, `SELECT id, quantity, updated_at FROM warehouse_stocks
 		WHERE agent_id=? AND stock_type='transit' AND sub_location_id IS NULL AND product_id=? AND product_variation_id IS NULL
-		ORDER BY id LIMIT 1`, agentID, productID).Scan(&sourceStockID, &sourceBefore); err != nil {
+		ORDER BY id LIMIT 1`, agentID, productID).Scan(&sourceStockID, &sourceBefore, &sourceUpdatedBefore); err != nil {
 		t.Fatalf("load seeded Transit stock: %v", err)
 	}
 	var destinationStockID sql.NullInt64
 	var destinationBefore sql.NullInt64
-	if err := database.QueryRowContext(ctx, `SELECT id, quantity FROM warehouse_stocks
+	var destinationUpdatedBefore sql.NullTime
+	if err := database.QueryRowContext(ctx, `SELECT id, quantity, updated_at FROM warehouse_stocks
 		WHERE agent_id=? AND stock_type='sub' AND sub_location_id=? AND product_id=? AND product_variation_id IS NULL
-		ORDER BY id LIMIT 1`, agentID, locationID, productID).Scan(&destinationStockID, &destinationBefore); err != nil && err != sql.ErrNoRows {
+		ORDER BY id LIMIT 1`, agentID, locationID, productID).Scan(&destinationStockID, &destinationBefore, &destinationUpdatedBefore); err != nil && err != sql.ErrNoRows {
 		t.Fatalf("load Sub stock: %v", err)
 	}
 
 	var requestID, transferID int64
 	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
 		if requestID != 0 {
+			if transferID == 0 {
+				var found sql.NullInt64
+				if err := database.QueryRowContext(ctx, `SELECT stock_transfer_id FROM sub_stock_requests WHERE id=?`, requestID).Scan(&found); err != nil {
+					t.Errorf("find transfer for cleanup: %v", err)
+				}
+				transferID = found.Int64
+			}
 			_, _ = database.ExecContext(ctx, `DELETE FROM activity_logs WHERE subject_id=? AND event LIKE 'sub_stock_request.%'`, requestID)
 			_, _ = database.ExecContext(ctx, `DELETE FROM sub_stock_request_items WHERE sub_stock_request_id=?`, requestID)
 			_, _ = database.ExecContext(ctx, `DELETE FROM sub_stock_requests WHERE id=?`, requestID)
@@ -48,14 +61,28 @@ func TestSubRequestApprovesAndExecutesPerItemQuantity(t *testing.T) {
 			_, _ = database.ExecContext(ctx, `DELETE FROM stock_transfer_items WHERE stock_transfer_id=?`, transferID)
 			_, _ = database.ExecContext(ctx, `DELETE FROM stock_transfers WHERE id=?`, transferID)
 		}
-		_, _ = database.ExecContext(ctx, `UPDATE warehouse_stocks SET quantity=?, updated_at=UTC_TIMESTAMP() WHERE id=?`, sourceBefore, sourceStockID)
+		_, _ = database.ExecContext(ctx, `UPDATE warehouse_stocks SET quantity=?, updated_at=? WHERE id=?`, sourceBefore, sourceUpdatedBefore, sourceStockID)
 		if destinationStockID.Valid {
-			_, _ = database.ExecContext(ctx, `UPDATE warehouse_stocks SET quantity=?, updated_at=UTC_TIMESTAMP() WHERE id=?`, destinationBefore.Int64, destinationStockID.Int64)
+			_, _ = database.ExecContext(ctx, `UPDATE warehouse_stocks SET quantity=?, updated_at=? WHERE id=?`, destinationBefore.Int64, destinationUpdatedBefore, destinationStockID.Int64)
 		} else {
 			_, _ = database.ExecContext(ctx, `DELETE FROM warehouse_stocks WHERE agent_id=? AND stock_type='sub'
 				AND sub_location_id=? AND product_id=? AND product_variation_id IS NULL`, agentID, locationID, productID)
 		}
 	})
+
+	// Other synthetic orders in the audit DB can reserve this seeded product.
+	// Give the test three free Transit units without touching their reservations.
+	var reserved int
+	if err := database.QueryRowContext(ctx, `SELECT COALESCE(MAX(quantity_reserved),0)
+		FROM product_stocks WHERE agent_id=? AND product_id=?`, agentID, productID).Scan(&reserved); err != nil {
+		t.Fatal(err)
+	}
+	sourceAtExecution := max(sourceBefore, reserved+3)
+	if sourceAtExecution != sourceBefore {
+		if _, err := database.ExecContext(ctx, `UPDATE warehouse_stocks SET quantity=? WHERE id=?`, sourceAtExecution, sourceStockID); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	agentScope := agentID
 	request, err := inventory.CreateSubRequest(ctx, database, inventory.SubRequestInput{
@@ -86,24 +113,80 @@ func TestSubRequestApprovesAndExecutesPerItemQuantity(t *testing.T) {
 		t.Fatalf("unexpected first approval projection: status=%s items=%+v", request.Status, request.Items)
 	}
 
-	request, err = inventory.ApproveSubRequest(ctx, database, adminID, agentID, requestID, []inventory.SubRequestItemApproval{
+	adjusted := []inventory.SubRequestItemApproval{
 		{ItemID: firstItemID, Quantity: 3}, {ItemID: secondItemID, Quantity: 0},
-	})
-	if err != nil {
-		t.Fatalf("adjust approved quantity before execution: %v", err)
 	}
-	if request.Items[0].ApprovedQuantity == nil || *request.Items[0].ApprovedQuantity != 3 {
-		t.Fatalf("adjusted quantity not returned: %+v", request.Items[0])
+	if _, err := inventory.ApproveSubRequest(ctx, database, adminID, agentID+1, requestID, adjusted); !errors.Is(err, inventory.ErrStockRequestNotFound) {
+		t.Fatalf("approval outside Agent branch = %v, want not found", err)
+	}
+	if _, err := inventory.ExecuteSubRequest(ctx, database, warehouseID, agentID+1, requestID); !errors.Is(err, inventory.ErrStockRequestNotFound) {
+		t.Fatalf("execution outside Agent branch = %v, want not found", err)
+	}
+	parallel := func(operation func() (*inventory.SubRequest, error)) []*inventory.SubRequest {
+		t.Helper()
+		type result struct {
+			request *inventory.SubRequest
+			err     error
+		}
+		start := make(chan struct{})
+		results := make(chan result, 2)
+		for range 2 {
+			go func() {
+				<-start
+				request, err := operation()
+				results <- result{request, err}
+			}()
+		}
+		close(start)
+		first, second := <-results, <-results
+		if first.err != nil || second.err != nil {
+			t.Fatalf("concurrent calls returned errors: %v, %v", first.err, second.err)
+		}
+		return []*inventory.SubRequest{first.request, second.request}
 	}
 
-	request, err = inventory.ExecuteSubRequest(ctx, database, warehouseID, agentID, requestID)
-	if err != nil {
-		t.Fatalf("execute approved quantities: %v", err)
+	for _, result := range parallel(func() (*inventory.SubRequest, error) {
+		return inventory.ApproveSubRequest(ctx, database, adminID, agentID, requestID, adjusted)
+	}) {
+		if result.Status != "approved" || result.Items[0].ApprovedQuantity == nil || *result.Items[0].ApprovedQuantity != 3 {
+			t.Fatalf("unexpected adjustment result: %+v", result)
+		}
 	}
-	if request.Status != "executed" || request.StockTransferID == nil {
-		t.Fatalf("execution state missing transfer: %+v", request)
+
+	for _, result := range parallel(func() (*inventory.SubRequest, error) {
+		return inventory.ExecuteSubRequest(ctx, database, warehouseID, agentID, requestID)
+	}) {
+		if result.Status != "executed" || result.StockTransferID == nil {
+			t.Fatalf("execution state missing transfer: %+v", result)
+		}
+		if transferID != 0 && *result.StockTransferID != transferID {
+			t.Fatalf("execution retry returned another transfer: %d, want %d", *result.StockTransferID, transferID)
+		}
+		transferID = *result.StockTransferID
 	}
-	transferID = *request.StockTransferID
+	if _, err := inventory.ApproveSubRequest(ctx, database, adminID, agentID, requestID, adjusted); err == nil {
+		t.Fatal("approval unexpectedly allowed after execution")
+	}
+
+	if _, err := inventory.ReceiveSubRequest(ctx, database, subID+1, agentID, requestID); err == nil {
+		t.Fatal("receipt allowed for a user other than the requester")
+	}
+	for _, result := range parallel(func() (*inventory.SubRequest, error) {
+		return inventory.ReceiveSubRequest(ctx, database, subID, agentID, requestID)
+	}) {
+		if result.Status != "received" || result.StockTransferID == nil || *result.StockTransferID != transferID {
+			t.Fatalf("unexpected receipt result: %+v", result)
+		}
+	}
+	for _, event := range []string{"approved", "approval_adjusted", "executed", "received"} {
+		var count int
+		if err := database.QueryRowContext(ctx, `SELECT COUNT(*) FROM activity_logs WHERE subject_id=? AND event=?`, requestID, "sub_stock_request."+event).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != 1 {
+			t.Errorf("activity %s recorded %d times, want exactly once", event, count)
+		}
+	}
 	var transferLines, movedProductQuantity, movedVariationLines int
 	if err := database.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(quantity),0),
 		SUM(product_variation_id IS NOT NULL) FROM stock_transfer_items WHERE stock_transfer_id=?`, transferID).
@@ -112,6 +195,19 @@ func TestSubRequestApprovesAndExecutesPerItemQuantity(t *testing.T) {
 	}
 	if transferLines != 1 || movedProductQuantity != 3 || movedVariationLines != 0 {
 		t.Fatalf("transfer moved lines=%d product_qty=%d variation_lines=%d, want 1/3/0", transferLines, movedProductQuantity, movedVariationLines)
+	}
+	var sourceAfter, destinationAfter int
+	if err := database.QueryRowContext(ctx, `SELECT quantity FROM warehouse_stocks WHERE id=?`, sourceStockID).Scan(&sourceAfter); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.QueryRowContext(ctx, `SELECT quantity FROM warehouse_stocks
+		WHERE agent_id=? AND stock_type='sub' AND sub_location_id=? AND product_id=? AND product_variation_id IS NULL`,
+		agentID, locationID, productID).Scan(&destinationAfter); err != nil {
+		t.Fatal(err)
+	}
+	if sourceAfter != sourceAtExecution-3 || destinationAfter != int(destinationBefore.Int64)+3 {
+		t.Errorf("stock after transfer: Transit %d → %d, Sub %d → %d; want exactly three units transferred",
+			sourceAtExecution, sourceAfter, destinationBefore.Int64, destinationAfter)
 	}
 	var movementCount, movementQuantity int
 	if err := database.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(ABS(quantity)),0) FROM stock_movements WHERE transfer_id=?`, transferID).

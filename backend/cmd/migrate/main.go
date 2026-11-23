@@ -5,10 +5,10 @@
 // business-schema rewrites.
 //
 // Safety rules:
-//   - every file is idempotent (CREATE TABLE IF NOT EXISTS), so a re-run is a no-op;
+//   - every file is idempotent, so a re-run is a no-op;
 //   - applied files are recorded in `go_migrations` so the history is auditable;
 //   - APP_ENV=production is refused unless --allow-production is passed explicitly (Owner-authorised step);
-//   - it never drops or alters an existing table.
+//   - it never drops tables or removes existing data. Existing schemas change only through additive extensions.
 package main
 
 import (
