@@ -395,3 +395,9 @@ Trace and implement the smallest safe Go consent OTP email delivery path consist
 - Dashboard masih PARTIAL karena nilai numerik belum direkonsiliasi terhadap DB, role matrix lengkap tertahan oleh kredensial/rate limit, dan seluruh UI role belum diperiksa. Tidak ada source change/regression test.
 
 **LANGKAH BERIKUTNYA:** pilih area PARTIAL yang tidak membutuhkan login berulang atau stateful mutation. Untuk uji role berikut, gunakan session testing yang sudah tersedia atau kredensial valid tanpa mengakali rate limiter. Selalu perbarui laporan/checkpoint; pertahankan Consent OTP dan Google Sheets sebagai BLOCKED; jangan stage `backend/smtp.text`.
+
+### Rekonsiliasi Dashboard Super Admin (2026-11-23)
+
+Setelah cooldown rate-limit, satu login Super Admin berhasil. Chromium menampilkan 8 kartu, tanpa error. `/dashboard/summary` 200: 6 order, revenue paid Rp157.820, 3 konsumen unik, 1 Korsal, 2 Sales gabungan, 4 Kurir. `/dashboard/kpis` 403. Query SQL read-only dengan rumus sepadan mencocokkan 6 / Rp157.820 / 3 dan hitungan Korsal/Sales/kurir 1 / 2 / 4. Tidak ada perubahan bisnis. Dashboard masih PARTIAL untuk cakupan role/KPI yang belum lengkap.
+
+**LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL lain dengan test terisolasi dan metode yang tidak memicu kredensial berulang. Lakukan browser/API/DB readback, hindari state berbiaya/eksternal, catat hasil dan commit dokumen. Pertahankan dua BLOCKED dan file `backend/smtp.text` tetap untracked.
