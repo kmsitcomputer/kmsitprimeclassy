@@ -352,3 +352,13 @@ Trace and implement the smallest safe Go consent OTP email delivery path consist
 - Matrix: 45 area; FULL PASS 11, PARTIAL 32, FAIL 0, BLOCKED 2, NOT RUN 0. IMP-011 belum PASS/CLOSED.
 
 **LANGKAH BERIKUTNYA:** lanjutkan satu area PARTIAL yang dapat diuji tanpa efek eksternal. Simpan bukti browser/API/DB, bersihkan fixtures, perbarui matriks dan checkpoint. Pertahankan Consent OTP dan Google Sheets sebagai BLOCKED sampai prasyarat tersedia. Jangan stage `backend/smtp.text`.
+
+
+### Verifikasi area Komisi (2026-11-23)
+
+- Super Admin membuka `/dashboard/commissions` di Chromium: 14 baris, 0 error browser. API daftar/ringkasan 200; pagination 3 dari 14 (5 halaman); Sales filter 5 baris; pending filter 2 baris. DB global: 14 baris/Rp68.000, cocok dengan ringkasan API Rp40.000 Agen + Rp20.000 Sales + Rp8.000 Kurir dan rincian role/status.
+- Scope: Agen 11 baris; Admin/Keuangan masing-masing 7; role tanpa komisi terkait 0. Dari 11 role, 9 role yang diizinkan 200, Konsumen/Gudang 403, anonim 401 pada kedua endpoint.
+- Akun fixture Gudang dan Sales-Kurir-Sub sementara diberi hash uji untuk autentikasi lalu hash tersimpan awal dipulihkan otomatis. Tidak ada komisi berubah. API/web verifikasi dihentikan; database testing saja; production tidak disentuh.
+- Matrix: 45 area; FULL PASS 12, PARTIAL 31, FAIL 0, BLOCKED 2, NOT RUN 0. IMP-011 tetap belum PASS/CLOSED.
+
+**LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL berikutnya dengan bukti UI/API/DB yang cukup untuk kriteria seluruh area; hindari transaksi atau efek eksternal baru. Perbarui laporan/checkpoint dan pertahankan dua blocker yang tersisa. Jangan stage `backend/smtp.text`.
