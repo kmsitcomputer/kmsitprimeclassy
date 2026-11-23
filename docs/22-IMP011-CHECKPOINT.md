@@ -320,3 +320,15 @@ Trace and implement the smallest safe Go consent OTP email delivery path consist
 - Exact synthetic DB event deleted; `consent_events` count returned to 0. No application source changes. Consent OTP capture and state-transition workflows remain separately BLOCKED.
 - Updated matrix: 45 areas; FULL PASS 8, PARTIAL 35, FAIL 0, BLOCKED 2, NOT RUN 0.
 - **EXACT NEXT ACTION:** `git diff --check`, validate the 45-row matrix and review the audit/checkpoint diff; commit only docs, then continue remaining PARTIAL workflows. Preserve both existing blocker statuses.
+
+
+### CMS homepage acceptance follow-up (2026-11-23)
+
+- Built a temporary browser stack from the current frontend `dist` and isolated API image `primeclassy-imp011-website-api:20261123`, connected only to `primeclassy_testing`. No source changes.
+- Real Chromium + Super Admin UI/API: list 200, create text block 201, toggle inactive and public response omitted it, toggle active, edit 200 and public response showed updated content, delete 200. Invalid block type returned 422 (`type` field). Anonymous list 401; authenticated Admin and Consumer 403.
+- Anonymous public homepage rendered the synthetic block at 390px: no overflow, request failures, or page errors. (The SPA homepage path is `/`; `/homepage` is not the SPA route.)
+- Direct DB readback after cleanup: exactly one original active product block at sort order 1; no synthetic homepage block remains. No other database was used; production untouched. No source changed, so no regression suite applicable.
+- Temporary homepage API and web containers stopped. Existing local test API/web containers were not restarted.
+- Current matrix: 45 areas; FULL PASS 9, PARTIAL 34, FAIL 0, BLOCKED 2, NOT RUN 0. IMP-011 remains NOT PASS / NOT CLOSED.
+
+**EXACT NEXT ACTION:** continue with a bounded PARTIAL area; prioritize an area whose complete acceptance can be exercised without external side effects. For each new area capture browser/API/DB and negative/RBAC evidence, cleanup test writes, update both docs and commit the documentation. Preserve Consent OTP and Google Sheets as BLOCKED until their prerequisites are met. Keep `backend/smtp.text` untracked.

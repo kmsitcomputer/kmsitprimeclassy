@@ -54,7 +54,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. “Functional
 | delivery-refusals | 3 | NOT RUN |
 | Dispatch | 9 | NOT RUN |
 | Integrations — Google Sheets | 7 | NOT RUN |
-| CMS — homepage | 1 | NOT RUN |
+| CMS — homepage | 1 | PASS — admin CRUD, RBAC, validation, active/inactive public render and test DB restoration verified |
 | Installer | 8 | NOT RUN |
 | Invoices | 2 | NOT RUN |
 | Courier | 6 | NOT RUN |
@@ -296,7 +296,7 @@ Area-level status is intentionally PARTIAL unless the area’s applicable UI/API
 | Delivery refusals | Reject post-delivery refusal and Coordinator-only list scope | Partial | Courier refusal on delivered item 422; Courier refusal-list access 403 | Refusal count stayed 0; shipment stayed delivered; item stayed terkirim | Terminal-state write rejected; Koordinator route denied to Courier; positive refusal/reverse-custody lifecycle absent | PARTIAL — real browser session/API/DB |
 | Dispatch | Koordinator fulfillment/assignment | Partial | Request/receive/assign 200 | Shipment state read | Full denial/concurrency matrix absent | PARTIAL — orders #4/#9 workflow |
 | Google Sheets | Credential/destination availability; sync/export | BLOCKED | No browser/provider request; test API credential file unavailable and no destination | `sheets_destinations`, `sheets_configs`, `sheets_sync_logs` each contain 0 rows in test DB | No Owner authorization to read/use any Google service credential from primary-local sources; no external call made | BLOCKED — no test credential/destination and no authorized source |
-| CMS homepage | Public product block rendering | Partial | `/homepage` 200; synthetic image loaded at desktop/tablet/mobile | Active block links product 1; test-only file supplied in isolated API storage | Empty/error content and admin edits/permission untested | PARTIAL — browser and responsive probe |
+| CMS homepage | Super Admin homepage-block lifecycle plus public storefront render | Complete | Real Chromium created, toggled inactive/active, edited, and deleted a synthetic text block; mobile homepage rendered it without overflow or browser errors | Admin list/create/update/toggle/delete 200/201; invalid block type 422; anonymous 401; Admin and Consumer 403; public homepage 200 and hid inactive block | `primeclassy_testing` returned to exact baseline: one active product block, original order; no synthetic block remained | Empty state/error fallback not separately forced; upload-type-specific image behavior remains covered by CMS media evidence | PASS — real browser, Go API, RBAC, validation and direct DB readback |
 | Installer | Existing install state and sealed setup guard | Partial | Real Chromium `/setup` redirected to `/`; install status 200; requirements endpoint 403 when locked | Read-only status confirmed schema and Super Admin present; no writes | Installed guard verified; fresh-database provisioning path untested | PARTIAL — installed environment only |
 | Invoices | Existing issued order PDF download and owner/branch access | Partial | Same-branch Admin invoice HTTP 200 `application/pdf`; other branch 403; anonymous 401 | Order 9 stayed issued with one invoice snapshot before/after | Role/branch denial sampled; payment grouping, invoice config and PDF/layout matrix untested | PARTIAL — real Chromium + DB readback |
 | Courier | Pickup/delivery and return pickup | Partial | Item pickup/delivery proof 200 | Shipment/item/audit verified | Courier ownership matrix incomplete | PARTIAL — orders #4/#9 workflow |
@@ -640,3 +640,12 @@ Used order 2 and a single synthetic `consent_events` row in `primeclassy_testing
 Owner Consumer read returned 200; a different Consumer attempting the same order returned 404. Anonymous context/events returned 401. Admin capture POST returned 403 at the capture-role gate; unknown and nonnumeric order IDs returned 404. No OTP route was invoked and no email was sent. The exact synthetic event was deleted; direct DB verification shows `consent_events` returned to zero rows. Consent capture, withdrawal/dispute/reinstate with verified OTP remains separately BLOCKED pending mailbox verification; this does not claim those workflows passed. No source change or regression suite was applicable.
 
 **Updated matrix:** 45 areas; FULL PASS 8 (CMS articles, CMS pages, Agent directory, Catalog categories, Languages, Website settings, Notifications, Consent-events), PARTIAL 35, FAIL 0, BLOCKED 2, NOT RUN 0. IMP-011 remains NOT PASS / NOT CLOSED.
+
+
+### CMS homepage acceptance (2026-11-23)
+
+Using the latest isolated Go API image and SPA build against `primeclassy_testing`, real Chromium and the Super Admin UI created a synthetic text block (201), rendered it in the public storefront, toggled it off and confirmed the public API omitted it, toggled it back on, edited it (200), and confirmed the public API returned the updated content. The public browser showed the block at 390px with no horizontal overflow, request failures, or page errors. Delete returned 200. Invalid block type returned 422 with the `type` field; anonymous list access returned 401; authenticated Admin and Consumer list access returned 403.
+
+Direct database readback before/after confirms the CMS block table returned to the exact baseline of one active product block at sort order 1; no synthetic block remains. Browser test artifacts and temporary containers stayed outside Git. No source behavior changed, so no regression suite was applicable. Temporary homepage verification API/web containers have been stopped; the preexisting test API/web containers and primary local app were not restarted. Production was untouched.
+
+**Current matrix:** 45 areas; FULL PASS 9 (CMS articles, CMS pages, Agent directory, Catalog categories, Languages, Website settings, Notifications, Consent-events, CMS homepage), PARTIAL 34, FAIL 0, BLOCKED 2, NOT RUN 0. Consent OTP and Google Sheets remain blocked by their separately documented prerequisites. IMP-011 remains NOT PASS / NOT CLOSED.
