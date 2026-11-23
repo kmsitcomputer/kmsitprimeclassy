@@ -401,3 +401,22 @@ Trace and implement the smallest safe Go consent OTP email delivery path consist
 Setelah cooldown rate-limit, satu login Super Admin berhasil. Chromium menampilkan 8 kartu, tanpa error. `/dashboard/summary` 200: 6 order, revenue paid Rp157.820, 3 konsumen unik, 1 Korsal, 2 Sales gabungan, 4 Kurir. `/dashboard/kpis` 403. Query SQL read-only dengan rumus sepadan mencocokkan 6 / Rp157.820 / 3 dan hitungan Korsal/Sales/kurir 1 / 2 / 4. Tidak ada perubahan bisnis. Dashboard masih PARTIAL untuk cakupan role/KPI yang belum lengkap.
 
 **LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL lain dengan test terisolasi dan metode yang tidak memicu kredensial berulang. Lakukan browser/API/DB readback, hindari state berbiaya/eksternal, catat hasil dan commit dokumen. Pertahankan dua BLOCKED dan file `backend/smtp.text` tetap untracked.
+
+### Integrasi live sesuai mandat Owner (23 November 2026, 14.29 WIB)
+
+Branch `main`, HEAD awal `3673630`, file untracked yang terlihat `backend/smtp.text`. Stack `primeclassy-imp011-test-api` dan SPA lokal 8094 memakai `APP_ENV=testing` serta `DB_DATABASE=primeclassy_testing`.
+
+| Status | Sebelum | Sesudah |
+|---|---:|---:|
+| FULL PASS | 12 | 12 |
+| PARTIAL | 31 | 32 |
+| FAIL | 0 | 0 |
+| BLOCKED | 2 | 1 |
+| NOT RUN | 0 | 0 |
+| TOTAL | 45 | 45 |
+
+- Google Sheets menjadi PARTIAL. OAuth dan metadata live 200, ID fiktif 404. Chromium membuktikan tujuan 201, duplikat 422, koneksi 200, config 201, dan dua sync 200. Mapping invalid 422, update dan delete fixture konfigurasi 200. Agen 403 untuk tujuan global, anonim 401 untuk daftar. Spreadsheet memiliki satu baris agregat yang cocok dengan SQL pada tab khusus QA, dan tab awal tetap kosong. Database testing menyimpan satu tujuan, satu konfigurasi dengan lima kolom, dan dua log berhasil. Salinan sementara Service Account di container sudah dihapus.
+- Consent tetap BLOCKED. Implicit TLS 1.3 dan autentikasi SMTP 235. Agen lintas cabang ditolak 403, purpose invalid 422, dan challenge Consent untuk akun testing tetap nol. Inbox dan verifikasi email akun harus diselesaikan secara manual oleh pemilik inbox sebelum happy path Consent. Setelah itu uji expiry, resend, percobaan invalid, penggunaan ulang, dan grant/revoke.
+- Scoped regression dari `backend`: `go test ./internal/api -run '^(TestGoogleSheetsReplaceWritesConfiguredRows|TestGoogleSheetsReplaceKeepsProtectedCellsOutOfUpdate|TestGoogleSheetsMetadataUsesServiceAccountAndReturnsTitle|TestGoogleSheetsDisabledAndGoogleErrorsMapToLaravelCodes)$' -count=1` lulus. Dua file dokumentasi diperbarui. Perubahan runtime hanya pada fixture Google Sheets di lingkungan uji yang diotorisasi.
+
+**Langkah berikutnya** lanjutkan cakupan Google Sheets pada role Admin dan sinkronisasi cabang, serta area PARTIAL yang independen. Gunakan profil konsumen testing pada browser untuk verifikasi akun dengan bantuan pemilik inbox. Verdict IMP-011 tetap `IN PROGRESS`.

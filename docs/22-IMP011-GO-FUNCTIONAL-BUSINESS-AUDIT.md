@@ -48,12 +48,12 @@ The route counts below are the checked-in IMP-010 parity snapshot. Functional st
 | CMS — admin | 14 | PASS — article, page, and homepage-block CRUD/update/delete/reorder routes plus Super Admin RBAC verified |
 | commissions | 2 | PASS — list/summary, filters, role scope, dashboard contract, and ledger reconciliation verified |
 | consent-events | 4 | PASS — order context/event reads, role gate, owner scope and browser render verified |
-| Consent | 2 | BLOCKED — successful OTP requires a verified non-delivering email sink or explicit send authorization |
+| Consent | 2 | BLOCKED — SMTP terautentikasi; verifikasi inbox penerima testing dan OTP Consent masih tertunda |
 | CRM | 16 | PARTIAL — branch list/filter and empty state verified; write, OTP and IDOR paths remain open |
 | dashboard | 2 | PARTIAL — role dashboard reads sampled; metric reconciliation and full role matrix remain open |
 | delivery-refusals | 3 | PARTIAL — terminal-state rejection and role denial verified; positive reverse-custody path remains open |
 | Dispatch | 9 | PARTIAL — fulfillment/assignment path sampled; complete denial and concurrency matrix remains open |
-| Integrations — Google Sheets | 7 | BLOCKED — no authorized testing credential/destination available |
+| Integrations — Google Sheets | 7 | PARTIAL — akses dan dua sync live terekonsiliasi; cakupan dataset dan role belum lengkap |
 | CMS — homepage | 1 | PASS — admin CRUD, RBAC, validation, active/inactive public render and test DB restoration verified |
 | Installer | 8 | PARTIAL — installed-state guard verified; fresh isolated install not run |
 | Invoices | 2 | PARTIAL — config global/cabang and access validated; PDF content/payment-grouping variants remain unverified |
@@ -699,3 +699,18 @@ Browser Chromium pada SPA/API lokal saat ini membuka dashboard untuk Super Admin
 ### Rekonsiliasi numerik Dashboard Super Admin (2026-11-23)
 
 Setelah rate-limit mereda, satu login Super Admin berhasil tanpa percobaan berulang. Chromium menampilkan dashboard dengan 8 kartu dan 0 error. `GET /dashboard/summary` 200 dengan: 6 order, pendapatan paid Rp157.820, 3 konsumen unik, 1 Korsal, 2 Sales/Sales-Kurir-Sub, dan 4 Kurir. `GET /dashboard/kpis` memberi 403 untuk Super Admin. Query SQL read-only terhadap `primeclassy_testing` dengan rumus yang sama mencocokkan order/revenue/konsumen (`6 / 157820 / 3`) dan jumlah role (`1 / 2 / 4`). Tidak ada write bisnis. Ringkasan Super Admin kini terekonsiliasi, tetapi area Dashboard tetap PARTIAL karena matriks role/UI penuh dan KPI role masih belum seluruhnya terverifikasi.
+
+### Google Sheets live dan prasyarat Consent (23 November 2026, 14.29 WIB)
+
+Lingkungan uji memakai Chromium pada stack lokal yang sudah berjalan dengan `APP_ENV=testing` dan `DB_DATABASE=primeclassy_testing`. Branch `main` dimulai dari `3673630` dengan `backend/smtp.text` sebagai satu-satunya file untracked yang terlihat. Kode aplikasi tidak berubah.
+
+**Google Sheets, BLOCKED → PARTIAL.** File Service Account lokal ditemukan di direktori private dan diabaikan Git. Autentikasi OAuth dan pembacaan spreadsheet yang diotorisasi masing-masing 200, ID cocok, dan pembacaan awal menunjukkan satu tab tanpa nilai. ID fiktif mendapat 404 dari Google. Kredensial dibaca sementara oleh API testing dan salinannya di container dihapus setelah pengujian.
+
+- Super Admin di Chromium mendaftarkan tujuan (201), duplikat ditolak (422), dan tombol periksa koneksi menghasilkan `connected` (200). Pemilihan lima kolom `transaction_report` dan penyimpanan konfigurasi lewat UI berhasil (201). Dua klik `Sync now` masing-masing menghasilkan 200 dengan satu baris berhasil. Browser tidak mencatat kesalahan JavaScript pada siklus sinkronisasi.
+- Pembacaan ulang dari Google menunjukkan header tepat dan satu baris agregat sintetis setelah sync kedua. Nilainya cocok dengan SQL pada database testing, yaitu 6 order, 3 lunas, 3 tertunda, nol batal, dan bruto Rp321.980. Tab awal tetap kosong. Tab baru `IMP011 QA 20261123` dipertahankan sebagai bukti. Dua log testing berstatus `success`, masing-masing 1 diproses, 1 berhasil, 0 gagal, dengan timestamp selesai.
+- Dalam sesi browser Super Admin, konfigurasi tambahan dengan mapping tidak dikenal ditolak (422). Fixture konfigurasi lokal dibuat (201), diperbarui (200), terbaca kembali, lalu dihapus (200). Satu konfigurasi live dan dua log tetap ada. Agen mendapat 200 untuk daftar tanpa tujuan global, 403 pada pemeriksaan tujuan global, dan 422 untuk permintaan tanpa ID tujuan. Anonim mendapat 401 untuk daftar.
+- Empat test Go terarah lulus untuk penulisan baris, perlindungan sel, autentikasi metadata, dan pemetaan kegagalan provider (termasuk 403 dan 429). Ketahanan pada kondisi provider gagal secara live, pemisahan scope cabang untuk sinkronisasi, matriks role lainnya, dan rekonsiliasi dataset selain agregat transaksi masih terbuka.
+
+**Consent, BLOCKED → BLOCKED.** File `backend/smtp.text` cocok dengan tujuan uji yang diotorisasi. Uji koneksi ke relay melalui implicit TLS pada 465 menegosiasikan TLS 1.3 dan autentikasi SMTP mendapat 235. Probe ini berhenti setelah autentikasi. Bukti pengiriman pada checkpoint sebelumnya masih berlaku untuk verifikasi email akun. Pada pengujian Chromium ini, Agen dari cabang lain mendapat 403 pada request Consent OTP dan purpose tidak valid mendapat 422. DB memiliki nol challenge `assisted_return` untuk akun uji tersebut. Akun Konsumen testing yang ditunjuk ada, tetapi `email_verified_at` masih kosong. Inbox memerlukan verifikasi manual oleh Owner melalui browser. Setelah itu, lifecycle OTP Consent dan grant/revoke masih perlu diuji. OTP dan kredensial tidak dicantumkan dalam bukti.
+
+**Verdict: IN PROGRESS.** Dari 45 area, 12 FULL PASS, 32 PARTIAL, 1 BLOCKED, 0 FAIL, dan 0 NOT RUN. Belum siap untuk Owner Acceptance.
