@@ -541,3 +541,13 @@ Baseline `2e35dfc`, branch `main`. Kode `eeaca72` mempertahankan berat NULL seba
 - File bukti script sementara di `/private/tmp/imp011-pw`; tidak masuk repo. Tidak ada source change, jadi tidak menjalankan suite source. `git diff --check` wajib setelah edit dokumen.
 
 **LANGKAH BERIKUTNYA:** cek `git diff --check`, audit perubahan dokumen dan SQL read-only akhir (terutama reservations/movements), commit audit/checkpoint saja, lalu lanjut ke area PARTIAL. Prioritaskan redemption voucher pada order, payment simulasi yang tidak menyentuh provider nyata, dan workflow fulfillment. Jangan menutup IMP-011; Consent masih BLOCKED pada verifikasi inbox.
+
+
+### Redemption voucher pada checkout order (23 November 2026)
+
+- Chromium Admin membuat voucher test `IMP011ORDER1`, produk 1, fixed Rp5.000, `max_uses=1`. Browser Konsumen menjalankan produk → cart → alamat → pickup → transfer bank → quote 200 (subtotal Rp45.000, diskon Rp5.000, admin Rp2.500, total Rp42.500) → order 201. Order #14 `diterima/unpaid`; tidak ada pembayaran nyata atau provider shipping.
+- Read-only DB: voucher #6 active, used_count 1/max 1/target 1; order #14 voucher id 6, discount 5000, total 42500, satu item dan satu reserve movement. Quote replay setelah habis 422 (`voucher_code`). Voucher dibiarkan aktif tapi exhausted karena order historis merujuk row; tidak dihapus. `email_messages=0`; tidak ada outbound email.
+- End-state testing: 9 orders / 20 commissions, stok Agent10/product1 Transit 11, reserved 7, available 4, no commitment deficit. Primary lokal tetap SELECT-only dan production tidak disentuh. Promotions masih PARTIAL; seluruh area terkait belum lulus menyeluruh.
+- `git diff --check` setelah report/checkpoint edit; tidak ada source change sehingga tidak menjalankan suite source.
+
+**LANGKAH BERIKUTNYA:** review diff, commit audit/checkpoint tanpa `backend/smtp.text`, lalu lanjutkan partials dengan real browser/API evidence. Uji payment proof verification di test-only dengan artefak eksplisit sintetis dan tanpa gateway; lanjut fulfillment tanpa carrier booking. Provider decryption/OTP inbox tetap blocker Owner bila key/inbox tidak tersedia.

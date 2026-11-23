@@ -68,7 +68,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. Functional st
 | Payments — proofs | 1 | PARTIAL — synthetic transfer proof approved; reject/idempotency cases remain open |
 | Catalog — products | 17 | PARTIAL — product draft/variation workflows sampled; full CRUD and role matrix remain open |
 | Profile | 11 | PARTIAL — Agent profile save/reload sampled; validation and cross-Agent access remain open |
-| Promotions | 8 | PARTIAL — CRUD/toggle voucher dan diskon, validasi, scope, serta checkout quote terverifikasi; redemption order belum teruji |
+| Promotions | 8 | PARTIAL — CRUD/toggle, quote, satu redemption real order, increment used_count dan penolakan saat kuota habis terverifikasi; role/limit/rollback matrix terbuka |
 | Referral | 1 | PARTIAL — reuse dan atribusi dua cabang terverifikasi; dampak order/komisi pada skenario negatif masih terbuka |
 | Regions | 4 | PASS — dropdown bertingkat dan empat endpoint positif; parent wajib/unknown diuji; akses publik dan kontrak browser cocok |
 | Reporting | 17 | PARTIAL — five tabs and role denial tested; ledger reconciliation/export matrix remains open |
@@ -844,3 +844,12 @@ cat >> docs/22-IMP011-CHECKPOINT.md <<'EOF'
 Sebelum sesi, stock summary menunjukkan Transit 0, reserved 5, available 0; setelah alur resmi stok menjadi 11/reserved 5/available 6. Sesudah checkout/cancel, order #13 tetap `diterima/unpaid`, order #12 `dibatalkan/unpaid`; movement #92/#93 reserve masing-masing satu unit dan #94 melepas reserve order #12. Ringkasan akhir Transit 11/reserved 6/available 5, tanpa deficit. Satu item order #13; request stock #7/#8 tetap approved dan movement ledger addition total 11. DB testing saat baca akhir menunjukkan 8 orders dan 18 commissions; satu akun Gudang test lama di luar fixture sesi ini masih aktif dan tidak diubah. Order/commission count berubah karena order testing; data utama lokal hanya dibaca dan production tidak disentuh. Tidak ada direct stock edit, direct ledger edit, pembayaran gateway, atau panggilan live provider.
 
 Checkout, Orders, Promotions, Inventory dan Warehouse tetap PARTIAL karena status area mencakup rute/role/invalid input/ownership/concurrency, voucher redemption order, payment proof + settlement simulasi yang terkontrol, fulfillment dan provider-specific shipping. Consent tetap BLOCKED karena inbox OTP belum diverifikasi. Matriks tetap **18 PASS, 26 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN dari 45**; IMP-011 tetap `IN PROGRESS`, bukan CLOSED.
+
+
+### Redemption voucher melalui order browser (23 November 2026)
+
+**Promotions redemption berhasil end-to-end pada database testing.** Admin membuat voucher aktif `IMP011ORDER1` untuk produk 1, nominal tetap Rp5.000, batas total 1 pemakaian. Chromium menjalankan ulang UI katalog → cart → checkout, memilih alamat tersimpan, pickup, dan transfer bank. Quote 200 menunjukkan subtotal Rp45.000, voucher −Rp5.000, ongkir Rp0, admin Rp2.500, total Rp42.500. Submit order 201 menghasilkan order #14 `diterima/unpaid`; UI konfirmasi menampilkan nomor order. Query database read-only mencocokkan `orders.voucher_id=6`, diskon 5000, total 42500, item 1, satu reserve movement, dan voucher `used_count=1/max_uses=1`. Quote kedua dengan voucher yang sudah habis mengembalikan 422 field `voucher_code`. Tidak ada pembayaran atau pengiriman provider.
+
+Voucher tetap aktif tetapi kuotanya habis; tidak dihapus karena order historis merujuk ke row tersebut. Tidak ada email outbound (`email_messages=0`). DB testing pada akhir probe berisi 9 orders / 20 commissions; order #12 canceled, #13 dan #14 unpaid/diterima. Stok final Agent 10 produk 1 Transit 11, reserved 7, available 4; tidak ada commitment deficit. Primary lokal hanya dibaca. Promotions masih PARTIAL karena role/cross-agent, transaksi paralel batas satu, invalid date/target, dan rollback/error matrix lain masih belum diuji.
+
+Matriks tetap **18 PASS, 26 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN**. Checkout, Orders, Payments, Inventory/Warehouse dan provider shipping tetap PARTIAL; Consent tetap BLOCKED untuk bukti inbox OTP. IMP-011 tetap `IN PROGRESS`.
