@@ -42,7 +42,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. Functional st
 | CMS — articles | 2 | PASS — public list/detail, validation, hidden draft and browser/DB verified |
 | Identity & session | 8 | PARTIAL — active role sessions and owner access sampled; OAuth/OTP and full session matrix remain open |
 | Catalog — bestsellers | 1 | PASS — ranking per cabang, periode, alokasi retur, dan render beranda terverifikasi |
-| catalog | 3 | PARTIAL — storefront product/cart path sampled; full contract and role paths remain open |
+| catalog | 3 | PARTIAL — ekspor dan impor valid teruji; ekspor lama masih memiliki baris tidak lolos validasi saat diimpor balik |
 | Catalog — categories | 4 | PASS — public browse, role CRUD and validation verified |
 | Checkout | 4 | PARTIAL — live quote/order path works; validation, map and provider negative cases remain open |
 | CMS — admin | 14 | PASS — article, page, and homepage-block CRUD/update/delete/reorder routes plus Super Admin RBAC verified |
@@ -751,3 +751,17 @@ Untuk menguji pengurangan retur, audit menyiapkan satu retur sintetis yang sudah
 **Regresi dan integritas.** Delapan tes Go API terarah lulus dengan DSN testing, termasuk test baru untuk kesetaraan ranking beranda/standalone dan kontrak tanggal create/replay/GET. Probe awal tanpa DSN testing ditolak oleh pengaman konfigurasi. Pada rerun pertama, tes pagination lama gagal karena mengasumsikan tiga produk ketika DB testing memiliki delapan produk aktif. Tes sekarang merekonsiliasi metadata terhadap jumlah baris aktif di DB dan lulus. `go vet` pada API/catalog/CMS/dispatch, type-check Vue, tiga tes Vitest, lint berkas terkait, build Go, SPA/PWA, dan Chromium pada build terbaru lulus. Retur dan order sintetis disiapkan sebagai input pengujian, tanpa pembayaran, mutasi stok, atau pengiriman eksternal. Setelah pembersihan terjaga, testing kembali ke 6 order, 14 komisi, 0 receipt/alokasi, serta satu blok homepage awal `sort_order=1`. Area Katalog umum tetap PARTIAL.
 
 **Matriks terbaru:** 14 FULL PASS, 30 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN dari 45 area. Verdict tetap `IN PROGRESS`.
+
+### Katalog import/export dan staging stok (23 November 2026)
+
+**Katalog tetap PARTIAL.** Pada Chromium Super Admin, unduhan CSV dan XLSX valid dengan header 10 kolom dan sembilan baris dalam urutan SKU yang sama. Pratinjau CSV satu produk baru menunjukkan 1 valid dan 1 create, apply membuat draft, dan apply ulang memperbarui baris yang sama. Format ekspor invalid, ekspor stok tanpa Agen bagi Super Admin, file dengan header tidak dikenal, dan apply tanpa kunci ditolak 422. Duplikasi SKU dalam satu file menolak kedua baris. Agen bisa ekspor dan preview cabang, Admin bisa ekspor Transit cabang sendiri, ekspor lintas cabang 403, dan preview stok lintas cabang menandai baris `stock_context_invalid`. Sales mendapat 403 untuk ekspor/preview/apply dan anonim 401 untuk ekspor.
+
+Dua defect diperbaiki di `0c08bb6`. Pertama, staging semula mencari stok di tabel singular yang tidak ada, mencari revision dengan kolom yang tidak ada, lalu mencoba menyimpan nilai NULL pada `system_quantity`. Produk dan SKU telah tersimpan di luar transaksi staging sehingga penolakan meninggalkan draft. Perbaikan menggunakan snapshot opname yang sudah ada untuk baseline quantity, ID stok, revision, dan urutan lock Sub → stok → revision. Pembuatan draft, SKU, dan opname menjadi satu transaksi. Kedua, pola nama worksheet tidak cocok dengan path XLSX yang sah. Parser menerima kembali path export dan menolak indeks kolom di luar batas tanpa mengendurkan penolakan formula.
+
+Chromium Admin cabang 10 berhasil menyiapkan target Transit dua unit. DB menunjukkan satu draft produk, satu draft opname, snapshot quantity 0/revision 0, target 2 dan status publikasi aktif yang masih ditahan. Replay menghasilkan `stock_pending_replay` tanpa baris ganda. Payload berbeda untuk kunci yang sama menghasilkan penolakan baris `idempotency_conflict`. Tes Go terarah mengonfirmasi rollback setelah kegagalan staging, replay, dan pembacaan workbook yang dibuat Excelize, termasuk penolakan formula. `go vet ./internal/api ./internal/inventory` dan build image lulus. Build terbaru diuji pada stack testing loopback 8103.
+
+Pratinjau browser pada XLSX dari unduhan kini 200 dan memproses kesembilan baris. Tiga baris valid dan enam ditolak `slug_taken`. Pemeriksaan DB menemukan SKU produk/varian pada fixture lama yang belum tercatat di registry. Empat baris juga mendapat `weight_invalid` dan `weight_required`. Data lama tersebut dipertahankan agar aturan impor dan asal-usul SKU dapat diverifikasi sebelum koreksi. Putar balik workbook penuh masih terbuka.
+
+Pembersihan menghapus hanya dua produk uji, SKU yang terkait, dan draft opname yang tidak mempunyai referensi ledger. Pembacaan akhir cocok dengan baseline pengujian: 8 produk, 1 SKU registry, 2 opname dan 2 item opname sebelumnya, 8 baris stok berjumlah 44 unit, dan 20 stock movements. Tidak ada saldo atau approval yang dijalankan.
+
+**Matriks:** 14 FULL PASS, 30 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN. Verdict `IN PROGRESS`.

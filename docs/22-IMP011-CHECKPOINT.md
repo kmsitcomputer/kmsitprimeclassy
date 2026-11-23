@@ -459,3 +459,14 @@ Baseline `b43ba85` pada `main`. Kode `2220586` diuji dengan API Go dan SPA baru 
 - Delapan tes Go terarah pada DB testing, tiga tes frontend, go vet, type-check, build Go/SPA/PWA, dan lint terarah lulus. Pagination test diperbaiki karena jumlah fixture aktual delapan, bukan tiga. DB setelah cleanup kembali 6 order, 14 komisi, nol receipt/alokasi, dan satu blok CMS awal pada sort 1.
 
 **Langkah berikutnya** lanjutkan area PARTIAL, termasuk katalog import/export dan pengujian cabang Google Sheets. Consent tetap BLOCKED untuk inbox. Verdict `IN PROGRESS`.
+
+### Import/export katalog (23 November 2026)
+
+Baseline `9da3726` pada `main`. Commit kode `0c08bb6`, image `primeclassy-imp011-catalog-roundtrip:20261123` dan SPA terbaru aktif pada stack testing 8103 dengan `primeclassy_testing`. Matriks tetap 14 FULL PASS, 30 PARTIAL, 1 BLOCKED dari 45.
+
+- Chromium mengunduh CSV/XLSX, menguji preview dan apply CSV, kasus duplikat, RBAC, dan scope stok. Staging Transit semula gagal dan meninggalkan produk. Patch menggunakan snapshot opname resmi serta transaksi tunggal. Regresi MariaDB rollback/replay lulus, dan browser menghasilkan satu draft opname dengan snapshot 0, target 2, replay stabil, dan konflik payload yang ditolak.
+- XLSX ekspor semula ditolak parser karena pola worksheet. Unit roundtrip Excelize dan penolakan formula lulus. Pratinjau Chromium kini 200 dengan 9 baris terbaca, 3 valid dan 6 invalid. FK/registry SKU fixture dan berat tidak valid menyebabkan penolakan baris lama. Tidak ada koreksi pada SKU lama.
+- Cleanup tepat dua fixture produk dan satu draft opname. Baseline dipulihkan: 8 produk, 1 SKU registry, 2 opname, 2 item opname, 8 baris stok/44 unit, 20 stock movements dan nol SKU audit. `go vet`, tes Go terarah, Docker build, Chromium, dan `git diff --check` lulus.
+- Katalog tetap PARTIAL sampai input workbook lama direkonsiliasi dan putar balik penuh diuji. Consent tetap BLOCKED untuk inbox.
+
+**Langkah berikutnya** telusuri asal record SKU hilang dan berat tak valid di fixture sebelum mengubah data, lalu lanjutkan area PARTIAL yang independen. Verdict `IN PROGRESS`.
