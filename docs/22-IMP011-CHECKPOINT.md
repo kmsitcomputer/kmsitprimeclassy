@@ -6,6 +6,11 @@ Date: 2026-11-23 (Asia/Jakarta)
 
 Continue IMP-011 real functional/business verification against the local Go-only repository. Current phase: expand real provider/browser evidence and then continue the incomplete 45-area functional matrix. Do not close IMP-011 until every active workflow is evidenced PASS.
 
+## Perbaikan dataset Stok Produk Google Sheets
+
+- Kueri Stok Produk sebelumnya merujuk alias SKU yang tidak tersedia, membaca nama kolom stok yang keliru, dan menambahkan klausa WHERE kedua untuk cabang Agen. Kueri baru mengikuti kontrak proyeksi stok yang terverifikasi dari arsip spesifikasi. Baris mencakup produk dan varian per cabang, termasuk target yang hanya ada di gudang. Stok tersedia berasal dari Transit ditambah Factory Plan yang aktif, dikurangi reservasi. Kuantitas legacy digunakan jika target tidak memiliki baris gudang sama sekali. Lima kolom ekspor dan scope global dipertahankan.
+- Pengujian fungsional dan sinkronisasi dataset menunggu UAT Owner. Matriks 45 area tetap 18 FULL PASS dan 27 PARTIAL. OWN-005–OWN-014 tetap OWNER-VERIFIED PASS.
+
 ## Perbaikan ringkasan finansial Google Sheets
 
 - Dataset `financial_summary` kini memakai satu himpunan order untuk seluruh total, termasuk retur, pembayaran tambahan, serta komisi. Scope Agen diterapkan pada himpunan order itu melalui parameter SQL. Scope global tetap mencakup seluruh cabang. Sumber nominal, nama kolom dan pembatasan role mengikuti kontrak aktif.

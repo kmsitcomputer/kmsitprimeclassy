@@ -1200,7 +1200,7 @@ func (s *Server) sheetsDatasetQuery(ctx context.Context, dataset string, agentID
 			args = append(args, agentID.Int64, agentID.Int64)
 		}
 	case "stock":
-		q = `SELECT id, sku, product_name, quantity, reserved_quantity FROM (` + s.sellableProjectionSQL(agentID) + `) st`
+		q, args = sheetsStockProjection(agentID)
 	case "sales":
 		q = `SELECT u.id, u.name, u.korsal_id, u.status FROM users u JOIN roles r ON r.id = u.role_id
 			WHERE r.slug IN ('sales','sales-kurir-sub','sales-kurir') AND u.deleted_at IS NULL`
@@ -1353,17 +1353,50 @@ func (s *Server) sheetsDatasetQuery(ctx context.Context, dataset string, agentID
 	return out, rows.Err()
 }
 
-// sellableProjectionSQL mirrors the SellableStock projection used by the stock dataset.
-func (s *Server) sellableProjectionSQL(agentID sql.NullInt64) string {
-	agent := ""
+// sheetsStockProjection is the batch form of the inventory sellable read.
+// The target list includes warehouse-only stock and preserves one row per
+// branch and stock target, including variants.
+func sheetsStockProjection(agentID sql.NullInt64) (string, []any) {
+	scope := ""
+	var args []any
 	if agentID.Valid {
-		agent = fmt.Sprintf(" WHERE ps.agent_id = %d OR vs.agent_id = %d", agentID.Int64, agentID.Int64)
+		scope = " WHERE agent_id = ?"
+		args = []any{agentID.Int64, agentID.Int64, agentID.Int64}
 	}
-	return `SELECT p.id, COALESCE(NULLIF(i.sku_snapshot,''), p.sku) AS sku, p.name AS product_name,
-		COALESCE(ps.quantity, 0) AS quantity, COALESCE(ps.reserved_quantity, 0) AS reserved_quantity
-		FROM products p
-		LEFT JOIN product_stocks ps ON ps.product_id = p.id
-		LEFT JOIN product_variations pv ON pv.product_id = p.id
-		LEFT JOIN product_variation_stocks vs ON vs.product_variation_id = pv.id
-		WHERE p.deleted_at IS NULL` + agent
+	const available = `GREATEST(0, CAST(CASE WHEN w.row_id IS NULL
+		THEN COALESCE(l.quantity_on_hand, 0)
+		ELSE w.transit + CASE WHEN COALESCE(s.factory_plan_enabled, 0) = 1 THEN w.plan ELSE 0 END
+		END AS SIGNED) - CAST(COALESCE(l.quantity_reserved, 0) AS SIGNED))`
+	query := `WITH product_legacy AS (SELECT * FROM product_stocks` + scope + `),
+	variation_legacy AS (SELECT * FROM product_variation_stocks` + scope + `),
+	warehouse AS (
+		SELECT agent_id, product_id, product_variation_id, MIN(id) AS row_id,
+			SUM(CASE WHEN stock_type = 'transit' THEN quantity ELSE 0 END) AS transit,
+			SUM(CASE WHEN stock_type = 'factory_plan' THEN quantity ELSE 0 END) AS plan
+		FROM warehouse_stocks` + scope + `
+		GROUP BY agent_id, product_id, product_variation_id
+	), product_targets AS (
+		SELECT agent_id, product_id FROM product_legacy
+		UNION SELECT agent_id, product_id FROM warehouse WHERE product_id IS NOT NULL
+	), variation_targets AS (
+		SELECT agent_id, product_variation_id FROM variation_legacy
+		UNION SELECT agent_id, product_variation_id FROM warehouse WHERE product_variation_id IS NOT NULL
+	)
+	SELECT COALESCE(l.id, w.row_id) AS id, p.sku, p.name AS product_name,
+		` + available + ` AS quantity, COALESCE(l.quantity_reserved, 0) AS reserved_quantity
+	FROM product_targets t
+	JOIN products p ON p.id = t.product_id AND p.deleted_at IS NULL
+	LEFT JOIN product_legacy l ON l.agent_id = t.agent_id AND l.product_id = t.product_id
+	LEFT JOIN warehouse w ON w.agent_id = t.agent_id AND w.product_id = t.product_id AND w.product_variation_id IS NULL
+	LEFT JOIN warehouse_settings s ON s.agent_id = t.agent_id
+	UNION ALL
+	SELECT COALESCE(l.id, w.row_id), v.sku, p.name,
+		` + available + `, COALESCE(l.quantity_reserved, 0)
+	FROM variation_targets t
+	JOIN product_variations v ON v.id = t.product_variation_id AND v.deleted_at IS NULL
+	JOIN products p ON p.id = v.product_id AND p.deleted_at IS NULL
+	LEFT JOIN variation_legacy l ON l.agent_id = t.agent_id AND l.product_variation_id = t.product_variation_id
+	LEFT JOIN warehouse w ON w.agent_id = t.agent_id AND w.product_variation_id = t.product_variation_id AND w.product_id IS NULL
+	LEFT JOIN warehouse_settings s ON s.agent_id = t.agent_id`
+	return query, args
 }
