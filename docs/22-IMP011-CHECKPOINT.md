@@ -4,7 +4,14 @@ Date: 2026-11-23 (Asia/Jakarta)
 
 ## Objective and phase
 
-Continue IMP-011 real functional/business verification against the local Go-only repository. Current phase: expand real provider/browser evidence and then continue the incomplete 45-area functional matrix. Do not close IMP-011 until every active workflow is evidenced PASS.
+Remediasi OWN-001 sampai OWN-004 dan rekonsiliasi 45 area IMP-011. Fase aktif adalah serah terima UAT kepada Owner. Instruksi terakhir Owner menghentikan pengujian oleh Codex. Status 18 FULL PASS dan 27 PARTIAL. OWN-005–OWN-014 tetap OWNER-VERIFIED PASS.
+
+## Baseline UAT DEV lokal
+
+- Go API dari `dc200ff` tercatat `healthy` di Docker. SPA dari `8d623c9` berjalan. Migrasi 002 telah diterapkan saat rollout DEV setelah backup tabel terkait. Kode dan bukti sebelumnya tercatat di audit dan Git.
+- OWN-001 sampai OWN-003 memiliki bukti Chromium, API dan DB testing seperti dirangkum pada tabel Owner findings. Cakupan kompatibilitas bukti ekspedisi legacy memakai fixture file. Akses file historis aktual tetap menunggu sampel yang sah.
+- OWN-004 memiliki bukti koneksi dan sync manual pada build testing sebelumnya. UAT image terbaru masih diperlukan untuk verifikasi sinkronisasi Ringkasan Keuangan, Stok Produk, Transaksi per Item dan hasil ketika sync bersamaan dengan edit atau hapus. Penanganan file hilang/rusak pada DEV juga belum diuji melalui runtime. Jalur aktif Sheets adalah endpoint sync manual. Tidak ditemukan job Sheets pada worker Go yang terdaftar.
+- **Kelanjutan audit** Gunakan hasil UAT yang diberikan Owner sebagai bukti tambahan, sambil mempertahankan status skenario yang sudah diverifikasi. Status area hanya naik jika cakupan acceptance area terpenuhi.
 
 ## Penguncian konfigurasi Google Sheets
 
