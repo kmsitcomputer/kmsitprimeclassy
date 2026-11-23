@@ -9,7 +9,7 @@ Continue IMP-011 real functional/business verification against the local Go-only
 ## Perbaikan ringkasan finansial Google Sheets
 
 - Dataset `financial_summary` kini memakai satu himpunan order untuk seluruh total, termasuk retur, pembayaran tambahan, serta komisi. Scope Agen diterapkan pada himpunan order itu melalui parameter SQL. Scope global tetap mencakup seluruh cabang. Sumber nominal, nama kolom dan pembatasan role mengikuti kontrak aktif.
-- Koreksi ini diperiksa pada diff. Uji runtime dan sync finansial tetap menunggu UAT Owner sesuai instruksi yang menghentikan pengujian. Matriks 45 area tetap 18 FULL PASS dan 27 PARTIAL. OWN-005–OWN-014 tetap OWNER-VERIFIED PASS.
+- Image Go API DEV lokal dibangun dari commit `504ea5e` dan container API telah dibuat ulang dengan status Docker `healthy`. Koreksi ini diperiksa pada diff. Uji runtime dan sync finansial tetap menunggu UAT Owner sesuai instruksi yang menghentikan pengujian. Matriks 45 area tetap 18 FULL PASS dan 27 PARTIAL. OWN-005–OWN-014 tetap OWNER-VERIFIED PASS.
 
 ## Serah terima pengujian kepada Owner
 
