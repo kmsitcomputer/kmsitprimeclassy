@@ -1235,28 +1235,29 @@ func (s *Server) sheetsDatasetQuery(ctx context.Context, dataset string, agentID
 			args = append(args, agentID.Int64)
 		}
 	case "financial_summary":
-		ag := ""
-		var agArgs []any
+		// All totals, including refunds and commissions, use the same set of
+		// orders. In global scope this set includes orders from every branch.
+		q = `WITH scoped_orders AS (SELECT id, total_amount, paid_amount FROM orders`
 		if agentID.Valid {
-			ag = " AND ro.agent_id = ? AND ao.agent_id = ? AND afo.agent_id = ? AND sfo.agent_id = ? AND cfo.agent_id = ? AND o.agent_id = ?"
-			agArgs = []any{agentID.Int64, agentID.Int64, agentID.Int64, agentID.Int64, agentID.Int64, agentID.Int64}
+			q += ` WHERE agent_id = ?`
+			args = append(args, agentID.Int64)
 		}
-		q = `SELECT COUNT(*) AS transaction_count,
+		q += `)
+		SELECT COUNT(*) AS transaction_count,
 			COALESCE(SUM(o.total_amount),0) AS gross_revenue,
 			COALESCE(SUM(o.paid_amount),0) AS paid_amount,
 			COALESCE(SUM(o.total_amount - o.paid_amount),0) AS outstanding_amount,
 			(SELECT COALESCE(SUM(r.refund_amount),0) FROM return_items r JOIN order_items i ON i.id = r.order_item_id
-				JOIN orders ro ON ro.id = i.order_id WHERE 1=1` + ag + `) AS refund_amount,
-			(SELECT COALESCE(SUM(a.amount),0) FROM order_additional_payments a JOIN orders ao ON ao.id = a.order_id WHERE 1=1` + ag + `) AS additional_payment_amount,
-			(SELECT COALESCE(SUM(ac.amount),0) FROM commissions ac JOIN orders afo ON afo.id = ac.order_id WHERE ac.beneficiary_role = 'agent'` + ag + `) AS agent_fee,
-			(SELECT COALESCE(SUM(sc.amount),0) FROM commissions sc JOIN orders sfo ON sfo.id = sc.order_id WHERE sc.beneficiary_role = 'sales'` + ag + `) AS sales_fee,
-			(SELECT COALESCE(SUM(cc.amount),0) FROM commissions cc JOIN orders cfo ON cfo.id = cc.order_id WHERE cc.beneficiary_role = 'courier'` + ag + `) AS courier_fee
-			FROM orders o WHERE 1=1`
-		if agentID.Valid {
-			q += ` AND o.agent_id = ?`
-			args = append(args, agArgs...)
-			args = append(args, agentID.Int64)
-		}
+				JOIN scoped_orders ro ON ro.id = i.order_id) AS refund_amount,
+			(SELECT COALESCE(SUM(a.amount),0) FROM order_additional_payments a
+				JOIN scoped_orders ao ON ao.id = a.order_id) AS additional_payment_amount,
+			(SELECT COALESCE(SUM(ac.amount),0) FROM commissions ac
+				JOIN scoped_orders afo ON afo.id = ac.order_id WHERE ac.beneficiary_role = 'agent') AS agent_fee,
+			(SELECT COALESCE(SUM(sc.amount),0) FROM commissions sc
+				JOIN scoped_orders sfo ON sfo.id = sc.order_id WHERE sc.beneficiary_role = 'sales') AS sales_fee,
+			(SELECT COALESCE(SUM(cc.amount),0) FROM commissions cc
+				JOIN scoped_orders cfo ON cfo.id = cc.order_id WHERE cc.beneficiary_role = 'courier') AS courier_fee
+			FROM scoped_orders o`
 	case "payment_status":
 		q = `SELECT o.id, o.order_no, o.payment_status, o.paid_amount,
 			(o.total_amount - o.paid_amount) AS remaining_amount FROM orders o`

@@ -6,10 +6,15 @@ Date: 2026-11-23 (Asia/Jakarta)
 
 Continue IMP-011 real functional/business verification against the local Go-only repository. Current phase: expand real provider/browser evidence and then continue the incomplete 45-area functional matrix. Do not close IMP-011 until every active workflow is evidenced PASS.
 
+## Perbaikan ringkasan finansial Google Sheets
+
+- Dataset `financial_summary` kini memakai satu himpunan order untuk seluruh total, termasuk retur, pembayaran tambahan, serta komisi. Scope Agen diterapkan pada himpunan order itu melalui parameter SQL. Scope global tetap mencakup seluruh cabang. Sumber nominal, nama kolom dan pembatasan role mengikuti kontrak aktif.
+- Koreksi ini diperiksa pada diff. Uji runtime dan sync finansial tetap menunggu UAT Owner sesuai instruksi yang menghentikan pengujian. Matriks 45 area tetap 18 FULL PASS dan 27 PARTIAL. OWN-005–OWN-014 tetap OWNER-VERIFIED PASS.
+
 ## Serah terima pengujian kepada Owner
 
 - Sebelum instruksi penghentian, Chromium merekam retur sintetis SKS #13. Permintaan dua unit disetujui satu, Gudang mengeksekusi dan replay mengembalikan transfer #25 yang sama. MariaDB membuktikan satu baris transfer, dua movement, Sub 8→7, Transit 10→11, dan handover `received`. Jumlah dan timestamp kemudian dipulihkan serta fixture dihapus. Akun SKS kedua di cabang sama tidak melihat permintaan di daftar, detail 404, pembatalan 403. Pemilik membaca 200. Permintaan melebihi stok 422 dan konfirmasi SKS setelah retur 422. Akun sementara dihapus secara lunak.
-- Owner menghentikan pengujian dan mengambil alih UAT. Temuan pembacaan kode yang belum dijalankan: cabang `financial_summary` pada Sheets memakai potongan filter dengan alias yang tidak tersedia di setiap subkueri. Defect ini belum diperbaiki dan belum diverifikasi runtime dalam sesi ini.
+- Owner menghentikan pengujian dan mengambil alih UAT. Temuan pembacaan kode yang belum dijalankan: cabang `financial_summary` pada Sheets memakai potongan filter dengan alias yang tidak tersedia di setiap subkueri. Defect ini saat itu tercatat belum diperbaiki. Pembaruan kode berikutnya tercatat di atas.
 - Matriks tetap 18 FULL PASS dan 27 PARTIAL. OWN-005–OWN-014 tetap OWNER-VERIFIED PASS. Ruang lingkup penyerahan perubahan adalah commit dan build Docker pada DEV lokal sesuai instruksi Owner.
 - DEV lokal diperbarui dari commit `8d623c9` yang mencakup perbaikan fulfillment `3f6b18d`. Build Go API dan SPA selesai. Migrasi `002_sub_stock_item_approval_quantity.sql` diterapkan pada `primeclassy_go_local` setelah backup tabel terkait disimpan di luar repo. Container API dan SPA dibuat ulang dari image `af06d55f32d6` dan `3e8d0e1046973`. Cakupan update Docker adalah API dan SPA. Pengujian fungsional beralih ke Owner.
 
