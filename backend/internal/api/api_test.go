@@ -201,6 +201,29 @@ func (h *harness) postFromOrigin(path string, body any, csrf, origin string) res
 	return response{status: res.StatusCode, body: buf.Bytes(), header: res.Header}
 }
 
+func (h *harness) put(path string, body any, csrf string) response {
+	h.t.Helper()
+	buf, err := json.Marshal(body)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPut, h.server.URL+path, bytes.NewReader(buf))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("X-XSRF-TOKEN", csrf)
+	res, err := h.client.Do(req)
+	if err != nil {
+		h.t.Fatalf("PUT %s: %v", path, err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	var responseBody bytes.Buffer
+	_, _ = responseBody.ReadFrom(res.Body)
+	return response{status: res.StatusCode, body: responseBody.Bytes(), header: res.Header}
+}
+
 // ---- routing contract ------------------------------------------------------------------------------
 
 func TestUnknownPathReturns404Envelope(t *testing.T) {
@@ -478,6 +501,55 @@ func TestSettingsShape(t *testing.T) {
 	// JSON-typed keys decode to objects/arrays, never to a raw string.
 	if _, isString := settings["site_header"].(string); isString {
 		t.Error("site_header must be decoded JSON, not a string")
+	}
+}
+
+func TestWebsiteSettingsRejectsInvalidContactEmailWithoutMutation(t *testing.T) {
+	h := newHarness(t)
+	var originalPasswordHash string
+	if err := h.db.QueryRowContext(context.Background(), `SELECT password FROM users WHERE email='super@imp010.test'`).Scan(&originalPasswordHash); err != nil {
+		t.Fatalf("read isolated Super Admin fixture: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = h.db.ExecContext(context.Background(), `UPDATE users SET password=? WHERE email='super@imp010.test'`, originalPasswordHash)
+	})
+	// Keep the test independent of an operator's temporary browser credential while restoring the exact fixture hash.
+	if _, err := h.db.ExecContext(context.Background(), `UPDATE users SET password=? WHERE email='super@imp010.test'`, "$2y$10$NC8qJYD6.cH2h4T0hcVLcembfGXh1fSplxbkU7sRk9eBLZgl3rVDq"); err != nil {
+		t.Fatalf("prepare isolated Super Admin fixture: %v", err)
+	}
+	var beforeCount int
+	var beforeValue string
+	if err := h.db.QueryRowContext(context.Background(), "SELECT COUNT(*), COALESCE(MAX(value), '') FROM settings WHERE `group`='site' AND `key`='site_contact_email'").Scan(&beforeCount, &beforeValue); err != nil {
+		t.Fatal(err)
+	}
+	token := h.csrf()
+	login := h.post("/api/v1/auth/login", map[string]any{"identifier": "super@imp010.test", "password": "Secret123!"}, token)
+	if login.status != http.StatusOK {
+		t.Fatalf("Super Admin login status = %d body=%s", login.status, string(login.body))
+	}
+	for _, tc := range []struct {
+		name  string
+		value any
+	}{{"malformed string", "not-an-email"}, {"non-string", 123}} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := h.put("/api/v1/admin/settings", map[string]any{"site_contact_email": tc.value}, token)
+			if res.status != http.StatusUnprocessableEntity {
+				t.Fatalf("invalid email status = %d, want 422 body=%s", res.status, string(res.body))
+			}
+			_, _, _, rawErrors := h.decode(res)
+			fields, ok := rawErrors.(map[string]any)
+			if !ok || fields["site_contact_email"] == nil {
+				t.Fatalf("validation errors missing site_contact_email: %#v", rawErrors)
+			}
+			var afterCount int
+			var afterValue string
+			if err := h.db.QueryRowContext(context.Background(), "SELECT COUNT(*), COALESCE(MAX(value), '') FROM settings WHERE `group`='site' AND `key`='site_contact_email'").Scan(&afterCount, &afterValue); err != nil {
+				t.Fatal(err)
+			}
+			if beforeCount != afterCount || beforeValue != afterValue {
+				t.Fatalf("invalid email mutated settings: before=(%d,%q) after=(%d,%q)", beforeCount, beforeValue, afterCount, afterValue)
+			}
+		})
 	}
 }
 

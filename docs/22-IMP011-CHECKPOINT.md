@@ -292,3 +292,13 @@ Trace and implement the smallest safe Go consent OTP email delivery path consist
 - Exact test language row cleaned from `primeclassy_testing` only after verifying inactive, nondefault, and zero translation references. Final DB contains baseline `id` and `en`, with `id` still active/default. No source changes.
 - Updated matrix: 45 areas; FULL PASS 5 (CMS articles, CMS pages, Agent directory, Catalog categories, Languages), PARTIAL 38, FAIL 0, BLOCKED 2, NOT RUN 0.
 - **EXACT NEXT ACTION:** run `git diff --check`, validate matrix/status counts and inspect the doc diff, commit only the audit/checkpoint, then continue another PARTIAL area with isolated real browser/API/DB coverage. Keep `backend/smtp.text` untracked.
+
+
+### Website settings acceptance and remediation (2026-11-23)
+
+- Reproduced invalid `site_contact_email` accepted/persisted with 200 and unused SEO settings on the SSR homepage. Fixed email validation in `backend/internal/api/handlers_admin.go`; connected `site_seo_title`/`site_seo_description` from public settings to the Nuxt homepage while keeping untranslated description out of English pages. Added Go integration test and frontend helper regression tests.
+- PASS evidence: Go scoped integration test against `primeclassy_testing`; Go API image build; real Chromium invalid email 422 with no DB change; real Super Admin settings save/restore; public API 200 and invalid JSON 422; anonymous 401 / Admin and Consumer 403; real rebuilt Nuxt SSR showed configured Indonesian title/description/OG tags and English title without untranslated description. Unknown key ignored as contract specifies.
+- Frontend checks passed from an isolated Linux package install/copy: focused Vitest (3), `npm run type-check`, `npm run build-only`, `npm run nuxt:typecheck`, `npm run nuxt:build`, scoped oxlint and ESLint. No repository `node_modules` changes.
+- Test settings were restored and exact newly created default rows removed. Final test DB `site` settings are the four preexisting rows: header, slogan, social, title. Temporary verification API/Nuxt containers stopped. Existing testing API and primary local runtime were not restarted; production untouched.
+- Updated matrix: 45 areas; FULL PASS 6 (CMS articles, CMS pages, Agent directory, Catalog categories, Languages, Website settings), PARTIAL 37, FAIL 0, BLOCKED 2, NOT RUN 0.
+- **EXACT NEXT ACTION:** review complete source/doc diff, run `git diff --check`, commit only source/tests/docs (never `backend/smtp.text`), then continue a remaining PARTIAL area with isolated real UI/API/DB evidence.

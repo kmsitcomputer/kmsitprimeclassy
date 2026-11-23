@@ -18,6 +18,8 @@ function applyFavicon(url: string | null) {
 export const useSiteStore = defineStore('site', {
   state: () => ({
     siteTitle: 'Prime Classy',
+    seoTitle: '',
+    seoDescription: '',
     logoUrl: null as string | null,
     faviconUrl: null as string | null,
     loaded: false,
@@ -27,6 +29,8 @@ export const useSiteStore = defineStore('site', {
       try {
         const settings = await getPublicSettings()
         this.siteTitle = settings.site_title || 'Prime Classy'
+        this.seoTitle = settings.site_seo_title || ''
+        this.seoDescription = settings.site_seo_description || ''
         this.logoUrl = settings.logo_url
         this.faviconUrl = settings.favicon_url
         applyFavicon(this.faviconUrl)

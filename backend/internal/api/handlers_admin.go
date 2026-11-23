@@ -3,10 +3,12 @@ package api
 import (
 	"errors"
 	"net/http"
+	"net/mail"
 	"strings"
 
 	"github.com/kmsitcomputer/primeclassy-go/internal/admin"
 	"github.com/kmsitcomputer/primeclassy-go/internal/httpx"
+	"github.com/kmsitcomputer/primeclassy-go/internal/i18n"
 )
 
 // writeAdminError maps an admin domain error onto the envelope, translating message KEYS.
@@ -201,6 +203,18 @@ func (s *Server) handleAdminSettingsUpdate(w http.ResponseWriter, r *http.Reques
 		}
 		if value == nil {
 			continue
+		}
+		if key == "site_contact_email" {
+			text, ok := value.(string)
+			if !ok {
+				fields[key] = []string{i18n.ValidationMessage(LocaleFrom(ctx), "email", key)}
+				continue
+			}
+			parsed, err := mail.ParseAddress(text)
+			if err != nil || parsed.Address != text || !strings.Contains(text, "@") {
+				fields[key] = []string{i18n.ValidationMessage(LocaleFrom(ctx), "email", key)}
+				continue
+			}
 		}
 		if _, ok := value.(string); !ok {
 			// JSON media ids arrive as numbers; the reference accepts them as strings/ints, so accept any
