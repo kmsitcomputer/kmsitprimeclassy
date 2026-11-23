@@ -4,17 +4,42 @@
 
 ## Executive summary
 
-- Baseline: `main` at `ed8c2959a8d49607642125e06aa9b7d78064ffb2`, matching the supplied IMP-010 finalization baseline. The worktree was clean before this audit.
-- IMP-010 inventory remains 375 in-scope Go routes across 45 areas; REM-11’s 19 Historical POS/report-registry routes were not included.
-- Local Go API, SPA, Nuxt, Caddy, and MariaDB containers were reported running. The host could not connect to the local domain or Caddy’s loopback port during this session, so browser reproduction was unavailable.
-- Redacted 24-hour Go API log metadata confirms repeated 422s for login, provider config/couriers/test, store-profile and checkout quote. For example: couriers `9d65db9c7b6dc7ce7279c672f3cca1d7`; config `1f7e317b4214c3dcd0ae996cbc94e41f`; provider test `20b3c6f5a01f0bf7d2bed9102f6b2bc8`; store-profile `73f8a5f5f8e3b2f92177fabd36dad935`; quote `40dc5765f332d7614918d0f798bb0835`. Log output was filtered to path/status/request ID only; user IDs and bodies were omitted.
-- Source maps the couriers GET’s 422 to failure to decrypt the saved provider config. The exact config bytes and key were not read or printed. The local `backend/.env` has `APP_KEY` and no `APP_PREVIOUS_KEYS` entry.
-- Source contained unconditional 422 responses for RajaOngkir destination search and shipping-provider connection checks. These were replaced with read-only provider requests using stored credentials, config and existing guarded routing clients.
-- Agent store-profile GET returns decimal coordinates as JSON strings per the existing response contract, while the Vue form expects numbers. The frontend API adapter now converts finite decimal strings to numbers before form use, preserving the backend response format.
-- GPS reverse-geocode mapping used the same Nominatim `suburb` label for both district and village, preventing exact master-region matches. The mapping now separates those levels and recognizes Nominatim key variants.
-- Local logs show checkout order requests returned HTTP 500 with MySQL error 1449. Read-only metadata queries identify `shipments_self_sub_no_courier_insert` and `shipments_self_sub_no_courier_update` as the affected triggers; both are defined as `prime_app@%`, but that account is absent. They enforce the locked invariant that `self_sub` shipments cannot carry a courier. This database-schema/runtime issue remains open; no local database schema was changed.
-- Go `vet` and the full serialized Go test runner passed. An earlier concurrent attempt reported `primeclassy_testing` was already owned by another runner and was stopped; the serialized rerun completed successfully. Frontend unit/build/SSR checks passed. Browser E2E was not run because Playwright/Chromium is unavailable.
+### OWNER FINDINGS — 2026-11-23
 
+Status rekonsiliasi terbaru memakai HEAD awal `da4a84339cdd81268a89f6b9bac34c70b5160cc2` pada branch `main`; perubahan di sesi ini belum dikomit. Tabel 45 area di bawah tetap menjadi cakupan kanonis dan mempertahankan 18 area FULL PASS historis. Dengan bukti Owner terbaru, Consent berubah dari BLOCKED historis menjadi PARTIAL: penerimaan/verifikasi email OTP pada skenario Owner sudah `OWNER-VERIFIED PASS`, sedangkan lifecycle Consent tersendiri masih perlu bukti. Total terbaru: 45 area — FULL PASS 18, PARTIAL 27, FAIL 0, BLOCKED 0, NOT RUN 0. IMP-011 tetap OPEN / NOT ACCEPTED.
+
+| ID | Temuan dan akar sebab | Perubahan / bukti terbaru | Status skenario |
+|---|---|---|---|
+| OWN-001 | Pemeriksaan transisi `diproses` hanya menerima `partially_paid` bila metode pembayaran kosong; order DP metode transfer ditolak meskipun projection pembayaran sudah `partially_paid`. | Pemeriksaan kini menerima status kanonis `paid` atau `partially_paid` untuk semua metode non-COD, tetap menolak `unpaid`, `pending_verification`, dan `failed`; COD tetap mengikuti aturan lama. Tes terarah mencakup DP dua jenis transfer, transfer lunas, COD dan tiga status yang harus ditolak. Outstanding amount/ledger tetap ditulis oleh PaymentService dan tidak diubah. Belum ada uji DB/API terhadap fixture DP terverifikasi dan refresh/reload dalam sesi ini. | Fix kode + unit regression `CODEX-VERIFIED PASS`; acceptance DB/browser penuh `NOT RUN`, temuan PARTIAL. |
+| OWN-002 | Implementasi lama menyetujui header dan memindahkan semua kuantitas item tanpa jumlah keputusan tersendiri. | Owner mengesahkan keputusan 23 Nov: Admin menetapkan kuantitas setiap item, 0 berarti item tidak disetujui, jumlah positif tidak boleh melampaui yang diminta, dan Admin boleh mengubahnya sebelum Gudang mengeksekusi. Kolom additive `admin_approved_quantity` ditambahkan; nilai historical approved/executed/received di-backfill ke kuantitas diminta, rejected ke 0. Browser nyata: SKS request 201, Admin menyimpan [3,0] untuk permintaan [4,5] (200), API readback 200; Gudang melihat nilai yang sama dan mengeksekusi di UI (POST 200). DB testing membuktikan satu line transfer qty 3, nol line variasi, dua movement berpasangan total absolut 6. Fixture test dibersihkan dan stok kembali ke baseline. | Owner rule + migration + Admin UI + Gudang UI/API/DB execution `CODEX-VERIFIED PASS`; area Inventory — Sub Stock tetap PARTIAL karena matriks negatif/RBAC/konkurensi lain masih terbuka. |
+| OWN-003 | Kedua form serah-terima sebelumnya memakai native file input tanpa preview, validasi selection, atau status file yang dipilih. | Gudang dan Koordinator/Kurir kini memakai ulang `PrimeFileUpload`, dengan accept JPEG/PNG/WebP dan batas 5 MB yang sama dengan policy server `fulfillment_handover_proof` / `shipment_proof`. Alur submit, validasi server, private media, ownership dan state machine tidak berubah. Tes UI terarah Gudang + Koordinator/Kurir lulus 20/20; tes komponen uploader lulus 9/9 (total 29/29). Chromium nyata pada SPA/API rebuilt: login Gudang dan Koordinator 200; form Gudang pada order test #14 memilih lalu mengganti file; panel Ekspedisi Koordinator pada fixture shipment #10 juga memilih lalu mengganti file; GET queue/dispatch 200, nol page error, tidak mengirim upload dan tidak membuat perubahan fulfillment. Shipment #10 dipulihkan persis ke `pickup`; fixture role memakai hash seed sintetis agar sesi dapat dibuat. Type-check dan build lulus. Endpoint upload, file open/denial, file invalid dan tampilan desktop/mobile menyeluruh belum diuji. | Form UI, preview/pemilihan/penggantian file kedua role `CODEX-VERIFIED PASS`; upload/API security matrix masih PARTIAL. |
+| OWN-004 | Default path diisi sebagai `/app/storage/app/private/...`; runtime Go memakai `STORAGE_ROOT=/srv/storage`, dan file lokal ada dalam storage private `storage/private/google/service-account.json` (bukan nama `servicegoogle.json` yang tertulis di laporan Owner). Path absolut lama menutupi resolver berbasis storage root. | Default path kini kosong dan resolver menghormati override eksplisit, lalu mencari file regular yang dapat dibuka pada private storage di bawah `STORAGE_ROOT`, mount `/srv/storage/private`, dan jalur legacy. Halaman credential info dan token client memakai resolver yang sama. Tes unit path/default lulus. Live test Go read-only mengambil metadata spreadsheet testing yang diotorisasi, menerima dua tab; output hanya jumlah tab. API image test dibangun ulang dari build context tersanitasi, lalu Chromium pada test SPA/API memanggil halaman integrasi: config GET 200, koneksi 200 (`connected`), sync 200 (`success`, 1 baris diproses/berhasil, 0 gagal), readback 200, tanpa page error. Service-account temporary mount dibersihkan sesudah uji; sumber private repo tidak diubah. Tidak ada kredensial di output/log. | Skenario resolver + metadata + koneksi/sync browser-after-fix `CODEX-VERIFIED PASS`; area Google Sheets tetap PARTIAL karena matriks role/dataset yang lebih luas belum lengkap. |
+
+**Bukti Owner yang dipertahankan — tidak diulang atau diturunkan:**
+
+| ID | Skenario Owner | Status |
+|---|---|---|
+| OWN-005 | Email OTP diterima dan diverifikasi di DEV untuk akun pengujian yang ditunjuk Owner. | OWNER-VERIFIED PASS |
+| OWN-006 | Pengaturan RajaOngkir berhasil. Ini membuktikan konfigurasi, bukan seluruh quote/fallback. | OWNER-VERIFIED PASS |
+| OWN-007 | Pengaturan OpenRouteService berhasil. Ini membuktikan konfigurasi, bukan seluruh routing checkout. | OWNER-VERIFIED PASS |
+| OWN-008 | Pengaturan KMSIT Routing berhasil. | OWNER-VERIFIED PASS |
+| OWN-009 | Transaksi SKS memakai stok miliknya sendiri pada skenario Owner. | OWNER-VERIFIED PASS |
+| OWN-010 | Pengajuan stok SKS per produk tersimpan pada skenario Owner; approval Admin/Gudang terpisah dan tercatat OWN-002. | OWNER-VERIFIED PASS |
+| OWN-011 | Registrasi Konsumen dengan referral Sales. | OWNER-VERIFIED PASS |
+| OWN-012 | Registrasi Konsumen dengan referral SKS. | OWNER-VERIFIED PASS |
+| OWN-013 | Registrasi Konsumen dengan referral Korsal. | OWNER-VERIFIED PASS |
+| OWN-014 | Order transfer lunas diverifikasi, diproses Admin, dan mencapai tahap pengiriman dengan Kurir Toko; tidak menyatakan terkirim/serah-terima final. | OWNER-VERIFIED PASS |
+
+Area matrix Consent sekarang PARTIAL (bukan BLOCKED) karena email OTP account verification telah dibuktikan Owner; lifecycle Consent/expiry/replay/cooldown/audit masih outstanding. Empat temuan di atas tidak mengubah 18 FULL PASS historis. Seluruh pernyataan lama dalam bagian bertanggal di bawah tetap merupakan evidence pada waktunya; status sekarang mengikuti rekonsiliasi ini.
+
+**Verifikasi scoped pada continuation ini:** `go test ./internal/orders -run '^TestPaymentReadyForProcessing$' -count=1` PASS; `go test ./internal/config -run '^(TestLoadDefaults|TestLoadRequiresDatabaseIdentity|TestTestingDatabasePolicy)$' -count=1` PASS; `go test ./internal/api -run '^(TestGoogleSheetsCredentialPath|TestGoogleSheetsReadOnlyLive)$' -count=1` PASS; gated `TestGoogleSheetsReadOnlyLive` dengan kredensial lokal yang diotorisasi melakukan metadata GET nyata dan PASS; `go vet ./internal/orders ./internal/api ./internal/config` PASS. Frontend: tiga scoped spec 29/29 PASS, `npm run type-check` PASS, `npm run build-only` PASS (Vite memberi advisory chunk-size yang sudah ada). Chromium Google Sheets connection + sync after rebuild PASS; OWN-003 file selection/replacement pada form Gudang dan Koordinator PASS tanpa submit. Endpoint upload, denial/invalid file, dan responsive matrix belum dijalankan. Backend rerun: payment predicate test, API compile, scoped `go vet`, and per-item real DB integration from the testing API container PASS. Frontend rerun was unavailable because host `npm` and workspace node_modules are absent; previously recorded scoped UI tests, type-check, and build PASS remain the evidence. `git diff --check` PASS for source commits; final docs check pending. Full suite tidak dijalankan.
+
+- **Current source baseline:** branch `main`, HEAD awal sesi `da4a84339cdd81268a89f6b9bac34c70b5160cc2`; source fixes are committed as `a85a6a5`, `fe7ae4f`, `0bd45a5`, and `86d1505`; this report/checkpoint reconciliation remains pending. Route inventory remains 375 Go routes / 45 areas; REM-11 excluded.
+- **Current area verdict:** 18 FULL PASS, 27 PARTIAL, 0 FAIL, 0 BLOCKED, 0 NOT RUN. The 18 historical FULL PASS areas are unchanged. Consent was reconciled from stale BLOCKED to PARTIAL after Owner-verified email OTP; its distinct lifecycle checks remain outstanding.
+- **Resolved historical blockers:** the local MySQL 1449 trigger definer was repaired in a controlled local schema continuation; later isolated browser/API order creation confirms order creation works. Historical RajaOngkir/ORS config/decryption and shipping-path statements below are superseded by the dated provider tests and Owner configuration evidence; provider fallback/negative matrices remain partial.
+- **Current Owner findings:** OWN-001 has a bounded code fix and focused predicate regression, but no DP-specific DB/API refresh test. OWN-002 is implemented and verified across real Chromium Admin/Gudang pages, the live test API, and isolated DB movements under the Owner-approved per-item rule. OWN-003 selection/replacement is browser-verified in both Gudang and Koordinator panels and covered by 29 scoped upload/form tests; actual file submission/security matrix remains partial. OWN-004 resolver, metadata, connection, and manual sync were verified after rebuilding the isolated test API; the broader Google Sheets route/role matrix remains partial.
+- **Preserved Owner evidence:** OWN-005 through OWN-014 remain `OWNER-VERIFIED PASS` for their exact scenarios. No Owner transaction was replayed in this continuation.
+- **Safety/runtime:** no production/VPS or `primeclassy_go_local` write occurred. Real-browser evidence for OWN-002/003 and Google Sheets used the rebuilt isolated test API/SPA; the test API was rebuilt after the final reject-path source change; `/up` returned HTTP 200 after restart. Historical browser/provider evidence is retained in the dated sections below; no full test suite was run in this continuation.
 ## Baseline and runtime inventory
 
 | Component | Evidence | Result |
@@ -31,55 +56,55 @@
 
 ## 45-area route and workflow matrix
 
-The route counts below are the checked-in IMP-010 parity snapshot. Functional statuses reflect the latest detailed workflow evidence below: PASS means the applicable acceptance coverage is complete; PARTIAL means evidence exists but acceptance gaps remain; BLOCKED marks an unmet external prerequisite. REM-11 remains excluded.
+The route counts below are the checked-in IMP-010 parity snapshot. The before column is the 45-area checkpoint immediately before Owner findings (18 FULL PASS / 26 PARTIAL / 1 BLOCKED). The latest column reconciles that evidence with the Owner findings below. FULL PASS means the applicable acceptance coverage is complete; PARTIAL means evidence exists but acceptance gaps remain; BLOCKED marks an unmet prerequisite. REM-11 remains excluded.
 
-| API area | IMP-010 routes (GO) | IMP-011 functional audit |
-|---|---:|---|
-| addresses | 4 | PASS — buku alamat create/edit/default/delete, validasi, isolasi pemilik, UI dan DB cleanup terverifikasi |
-| Admin operations | 59 | PARTIAL — return controls and role access sampled; full admin action matrix remains open |
-| agent | 33 | PARTIAL — profile/provider workflows verified; full role and negative matrix remains open |
-| Agent directory | 1 | PASS — public contract and browser workflow verified |
-| CMS — articles | 2 | PASS — public list/detail, validation, hidden draft and browser/DB verified |
-| Identity & session | 8 | PARTIAL — active role sessions and owner access sampled; OAuth/OTP and full session matrix remain open |
-| Catalog — bestsellers | 1 | PASS — ranking per cabang, periode, alokasi retur, dan render beranda terverifikasi |
-| catalog | 3 | PASS — ekspor CSV/XLSX, pratinjau workbook, impor CSV, staging stok, dan scope terverifikasi |
-| Catalog — categories | 4 | PASS — public browse, role CRUD and validation verified |
-| Checkout | 4 | PARTIAL — browser cart → saved address → pickup quote/order 201 verified; shipping-provider, GPS/map, validation and failure paths remain open |
-| CMS — admin | 14 | PASS — article, page, and homepage-block CRUD/update/delete/reorder routes plus Super Admin RBAC verified |
-| commissions | 2 | PASS — list/summary, filters, role scope, dashboard contract, and ledger reconciliation verified |
-| consent-events | 4 | PASS — order context/event reads, role gate, owner scope and browser render verified |
-| Consent | 2 | BLOCKED — SMTP terautentikasi; verifikasi inbox penerima testing dan OTP Consent masih tertunda |
-| CRM | 16 | PARTIAL — branch list/filter and empty state verified; write, OTP and IDOR paths remain open |
-| dashboard | 2 | PARTIAL — Super Admin/Agen dan Gudang UI/API diuji; sebagian ringkasan cocok dengan DB, role lain dan rekonsiliasi penuh terbuka |
-| delivery-refusals | 3 | PARTIAL — terminal-state rejection and role denial verified; positive reverse-custody path remains open |
-| Dispatch | 9 | PARTIAL — fulfillment/assignment path sampled; complete denial and concurrency matrix remains open |
-| Integrations — Google Sheets | 7 | PARTIAL — akses dan dua sync live terekonsiliasi; cakupan dataset dan role belum lengkap |
-| CMS — homepage | 1 | PASS — admin CRUD, RBAC, validation, active/inactive public render and test DB restoration verified |
-| Installer | 8 | PARTIAL — wizard siap pakai setelah provisioning; database kosong masih memerlukan bootstrap skema |
-| Invoices | 2 | PARTIAL — config global/cabang and access validated; PDF content/payment-grouping variants remain unverified |
-| Courier | 6 | PARTIAL — delivery/return pickup sampled; ownership and state-transition matrix incomplete |
-| Site configuration — languages | 1 | PASS — public locale and admin language lifecycle verified |
-| Catalog — management | 2 | PASS — dua rute daftar/detail produk tampil di UI Agen/Admin; validasi filter dan RBAC terverifikasi |
-| Media | 3 | PASS — valid image upload/serve/UI list/delete, invalid input validation, and access matrix verified |
-| Notifications | 4 | PASS — list, filter, pagination, read lifecycle, RBAC, ownership and integration evidence verified |
-| Orders — item receipts | 2 | PASS — penerimaan bertahap, idempotensi, batas jumlah, konkurensi, dan akses cabang terverifikasi |
-| Orders | 25 | PARTIAL — browser order creation 201 and duplicate cancellation verified in testing DB; payment/fulfillment and broader role/idempotency matrix remain open |
-| CMS — pages | 1 | PASS — admin lifecycle, public translations and access checks verified |
-| Payments — proofs | 1 | PARTIAL — marked-simulation proof approved/rejected; role denial and replay rejection verified; invalid media/owner matrix remains open |
-| Catalog — products | 17 | PARTIAL — product draft/variation workflows sampled; full CRUD and role matrix remain open |
-| Profile | 11 | PARTIAL — Agent profile save/reload sampled; validation and cross-Agent access remain open |
-| Promotions | 8 | PARTIAL — CRUD/toggle, quote, satu redemption real order, increment used_count dan penolakan saat kuota habis terverifikasi; role/limit/rollback matrix terbuka |
-| Referral | 1 | PARTIAL — reuse dan atribusi dua cabang terverifikasi; dampak order/komisi pada skenario negatif masih terbuka |
-| Regions | 4 | PASS — dropdown bertingkat dan empat endpoint positif; parent wajib/unknown diuji; akses publik dan kontrak browser cocok |
-| Reporting | 17 | PARTIAL — five tabs and role denial tested; ledger reconciliation/export matrix remains open |
-| Returns — items | 2 | PARTIAL — return receipt/refund workflow sampled; repeat/invalid cases remain open |
-| Site configuration — website | 1 | PASS — public settings contract and storefront metadata verified |
-| Shipping & delivery | 9 | PARTIAL — live RajaOngkir, ORS and KMSIT quote paths verified; provider negative/fallback matrix remains open |
-| Inventory — agent | 3 | PARTIAL — order fulfillment/stock movement sampled; concurrency and over-request remain open |
-| Inventory — sub stock | 10 | PARTIAL — own stock/request reads verified; writes and cross-Sub isolation remain open |
-| User management | 8 | PARTIAL — create/read/update/status/delete akun Gudang cabang dan RBAC teruji; konversi/reassignment dan cross-Agent matrix terbuka |
-| Inventory — warehouse stock | 1 | PARTIAL — positive Gudang request → Admin approval/replay adds immutable Transit movement; remaining validation, denial, and concurrency cases open |
-| Inventory — warehouse | 49 | PARTIAL — receive/reject/fulfillment paths sampled; full state/concurrency matrix remains open |
+| API area | IMP-010 routes (GO) | Status sebelum Owner findings | Status terbaru — evidence & remaining |
+|---|---:|---|---|
+| addresses | 4 | FULL PASS | FULL PASS — buku alamat create/edit/default/delete, validasi, isolasi pemilik, UI dan DB cleanup terverifikasi |
+| Admin operations | 59 | PARTIAL | PARTIAL — return controls and role access sampled; full admin action matrix remains open |
+| agent | 33 | PARTIAL | PARTIAL — profile/provider workflows verified; full role and negative matrix remains open |
+| Agent directory | 1 | FULL PASS | FULL PASS — public contract and browser workflow verified |
+| CMS — articles | 2 | FULL PASS | FULL PASS — public list/detail, validation, hidden draft and browser/DB verified |
+| Identity & session | 8 | PARTIAL | PARTIAL — active role sessions and owner access sampled; OAuth/OTP and full session matrix remain open |
+| Catalog — bestsellers | 1 | FULL PASS | FULL PASS — ranking per cabang, periode, alokasi retur, dan render beranda terverifikasi |
+| catalog | 3 | FULL PASS | FULL PASS — ekspor CSV/XLSX, pratinjau workbook, impor CSV, staging stok, dan scope terverifikasi |
+| Catalog — categories | 4 | FULL PASS | FULL PASS — public browse, role CRUD and validation verified |
+| Checkout | 4 | PARTIAL | PARTIAL — browser cart → saved address → pickup quote/order 201 verified; shipping-provider, GPS/map, validation and failure paths remain open |
+| CMS — admin | 14 | FULL PASS | FULL PASS — article, page, and homepage-block CRUD/update/delete/reorder routes plus Super Admin RBAC verified |
+| commissions | 2 | FULL PASS | FULL PASS — list/summary, filters, role scope, dashboard contract, and ledger reconciliation verified |
+| consent-events | 4 | FULL PASS | FULL PASS — order context/event reads, role gate, owner scope and browser render verified |
+| Consent | 2 | BLOCKED | PARTIAL — penerimaan/verifikasi email OTP untuk akun uji `OWNER-VERIFIED PASS`; lifecycle Consent, expiry/replay/cooldown dan audit masih terbuka |
+| CRM | 16 | PARTIAL | PARTIAL — branch list/filter and empty state verified; write, OTP and IDOR paths remain open |
+| dashboard | 2 | PARTIAL | PARTIAL — Super Admin/Agen dan Gudang UI/API diuji; sebagian ringkasan cocok dengan DB, role lain dan rekonsiliasi penuh terbuka |
+| delivery-refusals | 3 | PARTIAL | PARTIAL — terminal-state rejection and role denial verified; positive reverse-custody path remains open |
+| Dispatch | 9 | PARTIAL | PARTIAL — fulfillment/assignment path sampled; complete denial and concurrency matrix remains open |
+| Integrations — Google Sheets | 7 | PARTIAL | PARTIAL — koneksi dan sync live pasca-build berhasil; cakupan seluruh dataset dan role belum lengkap |
+| CMS — homepage | 1 | FULL PASS | FULL PASS — admin CRUD, RBAC, validation, active/inactive public render and test DB restoration verified |
+| Installer | 8 | PARTIAL | PARTIAL — wizard siap pakai setelah provisioning; database kosong masih memerlukan bootstrap skema |
+| Invoices | 2 | PARTIAL | PARTIAL — config global/cabang and access validated; PDF content/payment-grouping variants remain unverified |
+| Courier | 6 | PARTIAL | PARTIAL — delivery/return pickup sampled; ownership and state-transition matrix incomplete |
+| Site configuration — languages | 1 | FULL PASS | FULL PASS — public locale and admin language lifecycle verified |
+| Catalog — management | 2 | FULL PASS | FULL PASS — dua rute daftar/detail produk tampil di UI Agen/Admin; validasi filter dan RBAC terverifikasi |
+| Media | 3 | FULL PASS | FULL PASS — valid image upload/serve/UI list/delete, invalid input validation, and access matrix verified |
+| Notifications | 4 | FULL PASS | FULL PASS — list, filter, pagination, read lifecycle, RBAC, ownership and integration evidence verified |
+| Orders — item receipts | 2 | FULL PASS | FULL PASS — penerimaan bertahap, idempotensi, batas jumlah, konkurensi, dan akses cabang terverifikasi |
+| Orders | 25 | PARTIAL | PARTIAL — browser order creation 201 and duplicate cancellation verified in testing DB; payment/fulfillment and broader role/idempotency matrix remain open |
+| CMS — pages | 1 | FULL PASS | FULL PASS — admin lifecycle, public translations and access checks verified |
+| Payments — proofs | 1 | PARTIAL | PARTIAL — marked-simulation proof approved/rejected; role denial and replay rejection verified; invalid media/owner matrix remains open |
+| Catalog — products | 17 | PARTIAL | PARTIAL — product draft/variation workflows sampled; full CRUD and role matrix remain open |
+| Profile | 11 | PARTIAL | PARTIAL — Agent profile save/reload sampled; validation and cross-Agent access remain open |
+| Promotions | 8 | PARTIAL | PARTIAL — CRUD/toggle, quote, satu redemption real order, increment used_count dan penolakan saat kuota habis terverifikasi; role/limit/rollback matrix terbuka |
+| Referral | 1 | PARTIAL | PARTIAL — reuse dan atribusi dua cabang terverifikasi; dampak order/komisi pada skenario negatif masih terbuka |
+| Regions | 4 | FULL PASS | FULL PASS — dropdown bertingkat dan empat endpoint positif; parent wajib/unknown diuji; akses publik dan kontrak browser cocok |
+| Reporting | 17 | PARTIAL | PARTIAL — five tabs and role denial tested; ledger reconciliation/export matrix remains open |
+| Returns — items | 2 | PARTIAL | PARTIAL — return receipt/refund workflow sampled; repeat/invalid cases remain open |
+| Site configuration — website | 1 | FULL PASS | FULL PASS — public settings contract and storefront metadata verified |
+| Shipping & delivery | 9 | PARTIAL | PARTIAL — live RajaOngkir, ORS and KMSIT quote paths verified; provider negative/fallback matrix remains open |
+| Inventory — agent | 3 | PARTIAL | PARTIAL — order fulfillment/stock movement sampled; concurrency and over-request remain open |
+| Inventory — sub stock | 10 | PARTIAL | PARTIAL — Owner-authorized per-item Admin quantity approval (including 0), revision before execution, Gudang transfer of approved quantities only, and DB stock movements verified in Chromium/API/testing DB; negative validation, full RBAC, cross-Sub isolation, returns, and concurrency remain open |
+| User management | 8 | PARTIAL | PARTIAL — create/read/update/status/delete akun Gudang cabang dan RBAC teruji; konversi/reassignment dan cross-Agent matrix terbuka |
+| Inventory — warehouse stock | 1 | PARTIAL | PARTIAL — positive Gudang request → Admin approval/replay adds immutable Transit movement; remaining validation, denial, and concurrency cases open |
+| Inventory — warehouse | 49 | PARTIAL | PARTIAL — receive/reject/fulfillment paths sampled; full state/concurrency matrix remains open |
 
 ## HTTP 422 and integration findings
 
