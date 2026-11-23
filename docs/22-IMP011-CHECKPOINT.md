@@ -362,3 +362,12 @@ Trace and implement the smallest safe Go consent OTP email delivery path consist
 - Matrix: 45 area; FULL PASS 12, PARTIAL 31, FAIL 0, BLOCKED 2, NOT RUN 0. IMP-011 tetap belum PASS/CLOSED.
 
 **LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL berikutnya dengan bukti UI/API/DB yang cukup untuk kriteria seluruh area; hindari transaksi atau efek eksternal baru. Perbarui laporan/checkpoint dan pertahankan dua blocker yang tersisa. Jangan stage `backend/smtp.text`.
+
+
+### Tindak lanjut konfigurasi Invoice (2026-11-23)
+
+- Super Admin menyimpan config global; Agen menerima fallback global dan menyimpan override cabang; Super Admin tetap melihat nilai global. Semua operasi UI/API 200. Input tipe tidak benar, string terlalu panjang, dan logo ID tidak ada masing-masing 422 tanpa mengubah config global.
+- Admin/Konsumen mendapat 403 untuk GET/PUT config (CSRF valid). PDF order 9 tetap 200; `invoice_issued_at` dan satu snapshot tidak berubah. Baseline invoice_configs kosong; tepat dua config sintetis (scope 0 dan Agent 10) dihapus dengan guard, hasil akhir nol row.
+- Area Invoices masih PARTIAL karena isi PDF pada toggle, logo, grouping multi-payment/partial-refund dan render visual belum dibuktikan. Production/database utama tidak disentuh. Stack browser/API sementara dihentikan. Matrix tetap FULL PASS 12 / PARTIAL 31 / BLOCKED 2.
+
+**LANGKAH BERIKUTNYA:** lanjutkan verifikasi area PARTIAL berikutnya. Untuk Invoices, jangan tandai PASS sebelum PDF yang dihasilkan benar-benar diperiksa untuk variasi konfigurasi dan payment grouping; gunakan order testing yang aman dan jangan mencetak data pribadi.

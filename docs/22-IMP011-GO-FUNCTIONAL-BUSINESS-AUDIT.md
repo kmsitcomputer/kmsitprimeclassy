@@ -56,7 +56,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. “Functional
 | Integrations — Google Sheets | 7 | NOT RUN |
 | CMS — homepage | 1 | PASS — admin CRUD, RBAC, validation, active/inactive public render and test DB restoration verified |
 | Installer | 8 | NOT RUN |
-| Invoices | 2 | NOT RUN |
+| Invoices | 2 | PARTIAL — config global/cabang and access validated; PDF content/payment-grouping variants remain unverified |
 | Courier | 6 | NOT RUN |
 | Site configuration — languages | 1 | NOT RUN |
 | Catalog — management | 2 | NOT RUN |
@@ -676,3 +676,12 @@ Diuji dengan browser Chromium dan Go API terbaru pada `primeclassy_testing`. Sup
 Matriks 11 role untuk kedua endpoint: Super Admin, Agen, Admin, Keuangan, Sales, Korsal, Sales-Kurir-Sub, Koordinator Kurir dan Kurir mendapat 200; Konsumen dan Gudang mendapat 403; anonim mendapat 401. Dua akun fixture (Gudang dan Sales-Kurir-Sub) memerlukan hash sandi sementara di DB testing agar login uji berjalan; hash asli yang tersimpan dipulihkan otomatis setelah probe, tanpa mencetak atau menyimpan nilainya. Tidak ada baris komisi yang diubah. Stack API/web sementara dihentikan; production/database utama tidak disentuh. Tidak ada perubahan kode atau regression suite.
 
 **Current matrix:** 45 areas; FULL PASS 12 (CMS admin, CMS articles, CMS pages, Agent directory, Catalog categories, Languages, Website settings, Notifications, Consent-events, CMS homepage, Media, Commissions), PARTIAL 31, FAIL 0, BLOCKED 2, NOT RUN 0. Consent OTP dan Google Sheets tetap BLOCKED. IMP-011 tetap NOT PASS / NOT CLOSED.
+
+
+### Tindak lanjut konfigurasi Invoice (2026-11-23)
+
+Di Chromium, Super Admin membuka halaman konfigurasi dan menyimpan nama/judul global (200). Agen menerima config global sebagai fallback, menyimpan override untuk cabangnya (200), lalu pembacaan Super Admin tetap menampilkan config global tanpa perubahan. Input nama non-string, judul melewati batas, dan ID logo yang tidak ada masing-masing ditolak 422; config global tetap sama sesudah validasi gagal. Admin dan Konsumen mendapat 403 untuk GET/PUT dengan CSRF valid.
+
+Invoice order 9 yang sudah diterbitkan tetap bisa dibaca sebagai PDF (200); status penerbitan dan satu snapshot tetap sama. Baseline tabel `invoice_configs` awalnya kosong. Kedua row test (global Agent ID 0 dan branch Agent ID 10) dihapus dengan guard pada marker test; verifikasi akhir menunjukkan nol row. Tidak ada order, pembayaran, nomor invoice atau snapshot yang diubah. Stack sementara dihentikan dan production tidak disentuh.
+
+Area Invoices tetap **PARTIAL**: konfigurasi, validasi, scope dan PDF akses sudah memiliki bukti nyata, tetapi belum ada verifikasi isi PDF untuk toggle item/pembayaran/voucher/logo, multi-payment/partial-refund grouping, serta render visual PDF. Matrix keseluruhan tetap 45 area: FULL PASS 12, PARTIAL 31, FAIL 0, BLOCKED 2, NOT RUN 0. IMP-011 belum PASS/CLOSED.
