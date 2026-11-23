@@ -378,3 +378,12 @@ Trace and implement the smallest safe Go consent OTP email delivery path consist
 - IMP-011 belum PASS/CLOSED. Invoice tetap PARTIAL hingga variasi isi PDF dan payment grouping diverifikasi; Consent OTP dan Google Sheets tetap BLOCKED.
 
 **LANGKAH BERIKUTNYA:** pilih area PARTIAL lain dan lanjutkan loop reproduksi → analisis → remediasi bila perlu → uji regresi cakupan perubahan → verifikasi browser/API/DB. Pertahankan status PASS hanya untuk acceptance yang lengkap; jangan stage `backend/smtp.text`.
+
+### Tindak lanjut Referral (2026-11-23)
+
+- Chromium dengan build SPA/API terbaru pada `primeclassy_testing`: direktori Agen anonim 200, dua kode referral aktif masing-masing memberi preview API 200 dengan kontrak tepat; `agent_store_name` cocok dengan direktori. Kode tidak dikenal memberi 422 pada `referral_code`.
+- `/register?ref=<kode valid>` menampilkan preview. Referral terisi ke state form melalui query dan dipakai saat submit; tidak ada input referral terpisah. Kode invalid menyembunyikan preview, sementara formulir tetap tersedia. Tidak melakukan submit/OTP.
+- Browser tidak menghasilkan error. Jumlah user aktif testing tetap 25; tidak ada data yang berubah. Stack sementara dihentikan. Source tidak berubah sehingga test regresi source tidak berlaku.
+- Referral masih PARTIAL: skenario reuse/expired dan submit dengan atribusi lintas Agen belum diuji. Matrix tetap FULL PASS 12 / PARTIAL 31 / BLOCKED 2 / FAIL 0 / NOT RUN 0. Production dan database utama tidak disentuh.
+
+**LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL berikutnya pada `primeclassy_testing`, dengan alur browser yang aman, API dan DB readback. Prioritaskan bukti lengkap seluruh modul sebelum mengubah status. Pertahankan Consent OTP dan Google Sheets sebagai BLOCKED. Jangan stage `backend/smtp.text`.
