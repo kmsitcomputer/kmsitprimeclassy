@@ -257,3 +257,11 @@ Trace and implement the smallest safe Go consent OTP email delivery path consist
 - New area matrix: 45 total; FULL PASS 1 (CMS articles), PARTIAL 42, FAIL 0, BLOCKED 2, NOT RUN 0. Consent email/code verification remains blocked pending the OTP from the user's inbox. Google Sheets remains blocked for missing authorized testing credential/destination.
 - No application source changed for the CMS articles verification; docs currently need diff-check/review and commit.
 - **EXACT NEXT ACTION:** finish `git diff --check`, self-review and commit only the audit/checkpoint changes (exclude `backend/smtp.text`); then select a remaining PARTIAL area with a self-contained browser/API/DB scope and continue. Prefer an area whose full acceptance can be completed without external credentials or irreversible financial/inventory writes.
+
+### CMS pages follow-up
+
+- Real Chromium Super Admin UI exercised duplicate slug validation (422), draft create (201), edit/publish (200), translation write (Indonesian + English), unpublish (200), and delete (200). Draft and unpublished routes returned 404; published API/page returned 200. English `?lang=en` desktop and Indonesian mobile views rendered correct titles with no overflow or browser errors.
+- Anonymous CMS admin list returned 401; authenticated test Consumer returned 403; unknown public slug 404; invalid admin status filter 422. Direct DB reads after cleanup showed zero rows for the synthetic page and its two translation rows.
+- First probe used incorrect public URL `/pages/{slug}`; corrected to `/page/{slug}` and reran the full lifecycle successfully. No source changes. Temporary test page was deleted; no production/primary-local access or data changes.
+- Updated area totals: FULL PASS 2 (CMS articles, CMS pages), PARTIAL 41, FAIL 0, BLOCKED 2, NOT RUN 0. Two outstanding blockers remain OTP inbox verification and Google Sheets credentials/destination.
+- **EXACT NEXT ACTION:** `git diff --check`, review and commit only the report/checkpoint, leaving `backend/smtp.text` untracked; continue the remaining 41 PARTIAL areas, preferring reversible and self-contained UI/API/DB workflows.
