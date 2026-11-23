@@ -489,3 +489,11 @@ Baseline `2e35dfc`, branch `main`. Kode `eeaca72` mempertahankan berat NULL seba
 - Status terbaru: 17 FULL PASS, 27 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN. Working tree sebelum perubahan dokumen: hanya `backend/smtp.text` untracked; jangan stage file tersebut.
 
 **LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL berikutnya pada stack test terisolasi, lakukan browser/API/DB verifikasi serta remediasi bila ditemukan defect. Pertahankan Consent sebagai BLOCKED sampai inbox OTP diverifikasi; jangan menyatakan IMP-011 selesai.
+
+### Verifikasi lanjutan Dashboard dan Invoice (23 November 2026)
+
+- Dashboard stack 8103: login valid Super Admin/Agen/Admin/Korsal/Sales; summary 200 semua; KPI 403 sesuai policy Super Admin/Admin dan 200 Agen/Korsal/Sales; anon 401. Summary Agen 4 order/Rp104.320/1 konsumen/1 Korsal/2 Sales/Sub/2 Kurir cocok dengan SQL read-only testing. Login Sub dan 4 akun berkas-kredensial lain 401; tidak mencoba password tambahan. Dashboard tetap PARTIAL.
+- Invoice: order 9 invoice PDF diunduh dua kali sebagai variasi config di `primeclassy_testing`; marker global dibuat lalu dihapus guarded. Poppler mengekstrak flag konten saja, dua render visual satu halaman diperiksa. Konfigurasi lengkap menampilkan Produk dan total; konfigurasi compact menghilangkan tabel item dan ringkasan pembayaran; recipient disembunyikan. Nilai finansial sesuai order: total/paid/balance Rp53.500/Rp53.500/Rp0. Snapshot tetap satu; config kembali kosong. Tidak ada transaksi/refund. Invoice tetap PARTIAL karena belum ada fixture multi-payment/refund dan logo belum diuji.
+- PDF dan PNG sementara berada di `/private/tmp/imp011-pdfs` di luar Git. Tidak ada perubahan source. Matrix tetap 17 PASS / 27 PARTIAL / 1 BLOCKED.
+
+**LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL dengan fixture isolasi dan bukti browser/API/DB. Untuk Dashboard, dapatkan session akun aktif yang kredensialnya valid tanpa menebak/menembus rate-limit; untuk Invoice, siapkan order test resmi multi-payment/refund sebelum menilai grouping. Jaga Consent sebagai BLOCKED sampai inbox OTP diverifikasi.
