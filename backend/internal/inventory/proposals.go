@@ -268,7 +268,7 @@ func Propose(ctx context.Context, d *db.DB, in ProposeInput) (*Proposal, error) 
 		mediableType := "App\\Models\\StockRequestProposal"
 		mediableID := proposalID
 		createdBy := in.ActorID
-		if _, err := media.Store(ctx, tx, "fulfillment_handover_proof", *in.Proof, &mediableType, &mediableID, &createdBy); err != nil {
+		if _, err := media.Store(ctx, tx, media.FulfillmentHandoverProof, *in.Proof, &mediableType, &mediableID, &createdBy); err != nil {
 			return nil, err
 		}
 	}
@@ -1133,12 +1133,12 @@ func loadProposal(ctx context.Context, d *db.DB, agentID, proposalID int64, with
 			u.name,
 			p.approved_by, p.approved_at, p.received_by, p.received_at, p.receipt_note,
 			p.rejected_by, p.rejected_at, p.rejection_reason, p.created_at, p.updated_at,
-			(SELECT m.path FROM media m WHERE m.mediable_type = 'App\\\\Models\\\\StockRequestProposal'
-			 AND m.mediable_id = p.id AND m.collection = 'fulfillment_handover_proof'
+			(SELECT m.path FROM media m WHERE m.mediable_type = ?
+			 AND m.mediable_id = p.id AND m.collection = ?
 			 ORDER BY m.id DESC LIMIT 1)
 		FROM stock_request_proposals p
 		LEFT JOIN users u ON u.id = p.requested_by
-		WHERE p.id = ? AND p.agent_id = ?`, proposalID, agentID).
+		WHERE p.id = ? AND p.agent_id = ?`, "App\\Models\\StockRequestProposal", media.FulfillmentHandoverProof, proposalID, agentID).
 		Scan(&p.ID, &p.AgentID, &p.StockRequestID, &p.Status, &p.RequestedBy, &requesterName,
 			&approvedBy, &approvedAt, &receivedBy, &receivedAt, &receiptNote,
 			&rejectedBy, &rejectedAt, &rejectReason, &p.CreatedAt, &p.UpdatedAt, &proofPath)
@@ -1167,7 +1167,7 @@ func loadProposal(ctx context.Context, d *db.DB, agentID, proposalID int64, with
 		p.RejectedAt = &t
 	}
 	if proofPath.Valid {
-		url := assetURLLocal(proofPath.String)
+		url := fmt.Sprintf("/api/v1/warehouse/fulfillment-proposals/%d?handover_proof=1", p.ID)
 		p.HandoverURL = &url
 	}
 

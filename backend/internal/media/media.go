@@ -11,8 +11,7 @@
 //   - the file must actually DECODE as an image (image.DecodeConfig), which catches forged header bytes;
 //   - raster only: no SVG collection exists anywhere, because an SVG can carry an embedded <script>.
 //
-// The stored file lands under MEDIA_ROOT (the `public` disk root, e.g. storage/app/public) at
-// media/<collection>/<uuid>.<ext>, exactly like Laravel's `storeAs`, so the URL contract /storage/... keeps working.
+// Public media uses MEDIA_ROOT. Warehouse and expedition handover proofs use the sibling private directory.
 package media
 
 import (
@@ -43,19 +42,29 @@ type Profile struct {
 	MaxHeight  int
 }
 
+const (
+	FulfillmentHandoverProof = "fulfillment_handover_proof"
+	ExpeditionHandoverProof  = "expedition_handover_proof"
+)
+
+func IsPrivateHandoverCollection(collection string) bool {
+	return collection == FulfillmentHandoverProof || collection == ExpeditionHandoverProof
+}
+
 // Collections mirrors config/media.php.
 var Collections = map[string]Profile{
-	"cms_article_cover":          {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 5 << 20, MaxWidth: 4000, MaxHeight: 4000},
-	"cms_page_cover":             {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 5 << 20, MaxWidth: 4000, MaxHeight: 4000},
-	"cms_content":                {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 5 << 20, MaxWidth: 4000, MaxHeight: 4000},
-	"product_image":              {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 5 << 20, MaxWidth: 4000, MaxHeight: 4000},
-	"homepage_block":             {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 10 << 20, MaxWidth: 4000, MaxHeight: 4000},
-	"site_logo":                  {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 2 << 20, MaxWidth: 2000, MaxHeight: 2000},
-	"site_favicon":               {Mimes: []string{"image/png"}, Extensions: []string{"png"}, MaxSize: 512 << 10, MaxWidth: 512, MaxHeight: 512},
-	"shipment_proof":             {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 5 << 20, MaxWidth: 8000, MaxHeight: 8000},
-	"fulfillment_handover_proof": {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 5 << 20, MaxWidth: 8000, MaxHeight: 8000},
-	"cod_payment_proof":          {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 5 << 20, MaxWidth: 8000, MaxHeight: 8000},
-	"user_avatar":                {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 2 << 20, MaxWidth: 2000, MaxHeight: 2000},
+	"cms_article_cover":      {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 5 << 20, MaxWidth: 4000, MaxHeight: 4000},
+	"cms_page_cover":         {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 5 << 20, MaxWidth: 4000, MaxHeight: 4000},
+	"cms_content":            {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 5 << 20, MaxWidth: 4000, MaxHeight: 4000},
+	"product_image":          {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 5 << 20, MaxWidth: 4000, MaxHeight: 4000},
+	"homepage_block":         {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 10 << 20, MaxWidth: 4000, MaxHeight: 4000},
+	"site_logo":              {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 2 << 20, MaxWidth: 2000, MaxHeight: 2000},
+	"site_favicon":           {Mimes: []string{"image/png"}, Extensions: []string{"png"}, MaxSize: 512 << 10, MaxWidth: 512, MaxHeight: 512},
+	"shipment_proof":         {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 5 << 20, MaxWidth: 8000, MaxHeight: 8000},
+	ExpeditionHandoverProof:  {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 5 << 20, MaxWidth: 8000, MaxHeight: 8000},
+	FulfillmentHandoverProof: {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 5 << 20, MaxWidth: 8000, MaxHeight: 8000},
+	"cod_payment_proof":      {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 5 << 20, MaxWidth: 8000, MaxHeight: 8000},
+	"user_avatar":            {Mimes: []string{"image/jpeg", "image/png", "image/webp"}, Extensions: []string{"jpg", "jpeg", "png", "webp"}, MaxSize: 2 << 20, MaxWidth: 2000, MaxHeight: 2000},
 }
 
 // Root is the `public` disk root. Configured once at boot from MEDIA_ROOT.
@@ -167,11 +176,17 @@ func Store(ctx context.Context, tx *sql.Tx, collection string, upload Upload, me
 	}
 	path := "media/" + collection + "/" + uuid + "." + extension
 
-	absolute := filepath.Join(Root, filepath.FromSlash(path))
-	if err := os.MkdirAll(filepath.Dir(absolute), 0o755); err != nil {
+	disk, root := "public", Root
+	dirMode, fileMode := os.FileMode(0o755), os.FileMode(0o644)
+	if IsPrivateHandoverCollection(collection) {
+		disk, root = "local", filepath.Join(filepath.Dir(Root), "private")
+		dirMode, fileMode = 0o750, 0o640
+	}
+	absolute := filepath.Join(root, filepath.FromSlash(path))
+	if err := os.MkdirAll(filepath.Dir(absolute), dirMode); err != nil {
 		return nil, fmt.Errorf("media: create directory: %w", err)
 	}
-	if err := os.WriteFile(absolute, upload.Content, 0o644); err != nil {
+	if err := os.WriteFile(absolute, upload.Content, fileMode); err != nil {
 		return nil, fmt.Errorf("media: write file: %w", err)
 	}
 
@@ -180,8 +195,8 @@ func Store(ctx context.Context, tx *sql.Tx, collection string, upload Upload, me
 	res, err := tx.ExecContext(ctx, `INSERT INTO media
 		(disk, path, collection, original_filename, mime_type, extension, size, width, height,
 		 mediable_type, mediable_id, created_by, created_at, updated_at)
-		VALUES ('public', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
-		path, collection, original, mime, extension, size, nullableIntPtr(width), nullableIntPtr(height),
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
+		disk, path, collection, original, mime, extension, size, nullableIntPtr(width), nullableIntPtr(height),
 		nullableStrPtr(mediableType), nullableInt64(mediableID), nullableInt64(createdBy))
 	if err != nil {
 		_ = os.Remove(absolute)
@@ -192,7 +207,7 @@ func Store(ctx context.Context, tx *sql.Tx, collection string, upload Upload, me
 		return nil, err
 	}
 	return &Media{
-		ID: id, Disk: "public", Path: path, Collection: collection, OriginalFilename: &original,
+		ID: id, Disk: disk, Path: path, Collection: collection, OriginalFilename: &original,
 		MimeType: mime, Extension: extension, Size: &size, Width: width, Height: height,
 		MediableType: mediableType, MediableID: mediableID, CreatedBy: createdBy, CreatedAt: time.Now().UTC(),
 	}, nil

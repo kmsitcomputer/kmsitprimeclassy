@@ -121,6 +121,15 @@ func (s *Server) handleOrderShow(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, &httpx.Error{Status: http.StatusNotFound, Message: msg(ctx, "system.not_found")})
 		return
 	}
+	if raw, present := r.URL.Query()["handover_proposal_id"]; present {
+		proposalID, err := strconv.ParseInt(raw[0], 10, 64)
+		if err != nil || proposalID < 1 || !actor.IsRole("super_admin", "agen", "admin") {
+			writeError(w, r, httpx.NewError(http.StatusNotFound, msg(ctx, "system.not_found")))
+			return
+		}
+		s.serveHandoverProof(w, r, proposalID, 0, id)
+		return
+	}
 	order, err := service.LoadOrderForRead(ctx, id, true)
 	if err != nil {
 		writeError(w, r, orderError(ctx, err))

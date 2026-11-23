@@ -13,8 +13,11 @@ package api
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"mime/multipart"
 	"net/http"
 	"sort"
@@ -421,6 +424,10 @@ func (s *Server) handleProposalShow(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if r.URL.Query().Get("handover_proof") == "1" {
+		s.serveHandoverProof(w, r, id, agentID, 0)
+		return
+	}
 	proposal, err := inventory.LoadProposalDetail(ctx, s.database, agentID, id)
 	if err != nil {
 		writeError(w, r, stockRequestError(ctx, err))
@@ -758,4 +765,78 @@ func nullableMap(v map[string]any) any {
 		return nil
 	}
 	return v
+}
+
+// The caller checks role and order visibility. The query binds the proof to
+// the same branch or order that was authorized by that caller.
+func (s *Server) serveHandoverProof(w http.ResponseWriter, r *http.Request, proposalID, agentID, orderID int64) {
+	ctx := r.Context()
+	w.Header().Set("Cache-Control", "private, no-store")
+	query := `SELECT m.disk, m.path FROM media m
+		JOIN stock_request_proposals p ON p.id = m.mediable_id
+		JOIN stock_requests sr ON sr.id = p.stock_request_id
+		WHERE m.mediable_type = ? AND m.collection = ? AND p.id = ?`
+	args := []any{"App\\Models\\StockRequestProposal", media.FulfillmentHandoverProof, proposalID}
+	if orderID != 0 {
+		query += " AND sr.order_id = ?"
+		args = append(args, orderID)
+	} else {
+		query += " AND p.agent_id = ?"
+		args = append(args, agentID)
+	}
+	var disk, storedPath string
+	err := s.database.QueryRowContext(ctx, query+" ORDER BY m.id DESC LIMIT 1", args...).Scan(&disk, &storedPath)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, r, httpx.NewError(http.StatusNotFound, msg(ctx, "system.not_found")))
+		return
+	}
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+
+	serveStoredHandoverProof(w, r, media.FulfillmentHandoverProof, disk, storedPath)
+}
+
+func (s *Server) serveExpeditionHandoverProof(w http.ResponseWriter, r *http.Request, shipmentID, agentID int64) {
+	ctx := r.Context()
+	w.Header().Set("Cache-Control", "private, no-store")
+	var collection, disk, storedPath string
+	err := s.database.QueryRowContext(ctx, `SELECT m.collection, m.disk, m.path
+		FROM shipments sh JOIN orders o ON o.id = sh.order_id
+		JOIN media m ON m.id = JSON_UNQUOTE(JSON_EXTRACT(sh.provider_meta, '$.handover.media_id'))
+			AND m.mediable_id = sh.id AND m.mediable_type = ?
+		WHERE sh.id = ? AND o.agent_id = ? AND sh.shipping_provider_code = 'rajaongkir'
+			AND m.collection IN (?, 'shipment_proof')`,
+		"App\\Models\\Shipment", shipmentID, agentID, media.ExpeditionHandoverProof).Scan(&collection, &disk, &storedPath)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, r, httpx.NewError(http.StatusNotFound, msg(ctx, "system.not_found")))
+		return
+	}
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	serveStoredHandoverProof(w, r, collection, disk, storedPath)
+}
+
+func serveStoredHandoverProof(w http.ResponseWriter, r *http.Request, collection, disk, storedPath string) {
+	ctx := r.Context()
+	file, err := media.OpenHandoverProof(collection, disk, storedPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		writeError(w, r, httpx.NewError(http.StatusNotFound, msg(ctx, "system.not_found")))
+		return
+	}
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		writeError(w, r, httpx.NewError(http.StatusNotFound, msg(ctx, "system.not_found")))
+		return
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, info.Name(), info.ModTime(), file)
 }

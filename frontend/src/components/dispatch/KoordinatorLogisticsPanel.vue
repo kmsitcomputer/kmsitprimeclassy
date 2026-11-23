@@ -281,7 +281,9 @@ watch(() => props.section, () => load(1))
             {{ busyId === row.shipment_id ? 'Memproses…' : 'Tandai Dikirim (seluruh pengiriman)' }}
           </AppButton>
         </div>
-        <p v-if="row.handover_recorded" class="text-emerald-700">Resi tercatat: <b>{{ row.tracking_number }}</b>. Pengiriman ekspedisi hanya dapat dikirim sekaligus.</p>
+        <p v-if="row.handover_recorded" class="text-emerald-700">Resi tercatat: <b>{{ row.tracking_number }}</b>. Pengiriman ekspedisi hanya dapat dikirim sekaligus.
+          <a v-if="row.handover_proof_url" :href="row.handover_proof_url" target="_blank" rel="noopener" class="ml-2 underline">Lihat bukti serah terima</a>
+        </p>
         <div v-else class="grid gap-2 sm:grid-cols-3">
           <input v-model="trackingNo[row.shipment_id]" type="text" maxlength="40" placeholder="Nomor resi (min. 6 karakter)" class="rounded-lg border border-stone-200 px-2 py-1 dark:border-stone-700 dark:bg-stone-950" />
           <PrimeFileUpload

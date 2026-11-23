@@ -365,7 +365,7 @@ onMounted(() => {
       Antrean pengiriman cabang — order diproses yang belum punya kurir. Tugaskan kurir untuk mulai mengantar.
     </p>
 
-    <div class="mb-4 flex gap-2 border-b border-stone-200 dark:border-stone-800" role="tablist">
+    <div class="mb-4 flex flex-wrap gap-2 border-b border-stone-200 dark:border-stone-800" role="tablist">
       <button type="button" role="tab" :aria-selected="tab === 'queue'"
         class="-mb-px border-b-2 px-3 py-2 text-sm font-medium"
         :class="tab === 'queue' ? 'border-brand-600 text-brand-700 dark:text-brand-300' : 'border-transparent text-stone-500'"

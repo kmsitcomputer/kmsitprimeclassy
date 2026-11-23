@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -417,7 +418,7 @@ func (s *Service) fulfillmentShortageForOrder(ctx context.Context, orderID int64
 		return nil, nil
 	}
 
-	proofs, err := s.shortageProofs(ctx, requestID)
+	proofs, err := s.shortageProofs(ctx, orderID, requestID)
 	if err != nil {
 		return nil, err
 	}
@@ -449,7 +450,7 @@ func (s *Service) fulfillmentShortageForOrder(ctx context.Context, orderID int64
 	}, nil
 }
 
-func (s *Service) shortageProofs(ctx context.Context, requestID int64) ([]any, error) {
+func (s *Service) shortageProofs(ctx context.Context, orderID, requestID int64) ([]any, error) {
 	rows, err := s.Database.QueryContext(ctx, `SELECT p.id, p.status, p.created_at, p.received_at, p.requested_by, p.received_by,
 			(SELECT m.path FROM media m WHERE m.mediable_type = ? AND m.mediable_id = p.id
 			   AND m.collection = 'fulfillment_handover_proof' ORDER BY m.created_at DESC, m.id DESC LIMIT 1)
@@ -493,7 +494,7 @@ func (s *Service) shortageProofs(ctx context.Context, requestID int64) ([]any, e
 		}
 		out = append(out, map[string]any{
 			"proposal_id": r.id,
-			"url":         storageURL(r.path.String),
+			"url":         fmt.Sprintf("/api/v1/orders/%d?handover_proposal_id=%d", orderID, r.id),
 			"at":          at,
 			"gudang":      s.causerSummary(ctx, r.requestedBy),
 			"received_at": receivedAt,

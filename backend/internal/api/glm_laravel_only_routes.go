@@ -479,6 +479,9 @@ func mediaResource(m *media.Media, base string) map[string]any {
 // mediaPolicyCreate ports MediaPolicy::create: 'user_avatar' is open to every authenticated role,
 // every other collection is super_admin/agen only.
 func mediaPolicyCreate(role, collection string) bool {
+	if media.IsPrivateHandoverCollection(collection) {
+		return false
+	}
 	if collection == "user_avatar" {
 		return true
 	}
@@ -488,6 +491,9 @@ func mediaPolicyCreate(role, collection string) bool {
 // mediaPolicyDelete ports MediaPolicy::delete: a user_avatar row may be deleted by its owner only,
 // any other collection by super_admin/agen.
 func mediaPolicyDelete(role, collection string, createdBy, userID int64) bool {
+	if media.IsPrivateHandoverCollection(collection) {
+		return false
+	}
 	if collection == "user_avatar" {
 		return createdBy == userID
 	}
@@ -514,8 +520,8 @@ func (s *Server) handleMediaIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	// Laravel: where('collection','!=','user_avatar'), ->latest() (created_at DESC, ties undefined —
 	// Go orders by id DESC; D-1-class deviation, compared as a set by the harness), optional collection filter.
-	query := `FROM media WHERE collection != 'user_avatar'`
-	args := []any{}
+	query := `FROM media WHERE collection NOT IN ('user_avatar', ?, ?)`
+	args := []any{media.FulfillmentHandoverProof, media.ExpeditionHandoverProof}
 	if filter := httpx.QueryString(r, "collection"); filter != "" {
 		query += ` AND collection = ?`
 		args = append(args, filter)
@@ -1183,6 +1189,15 @@ func (s *Server) handleDispatchCouriers(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleDispatchExpeditions(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Has("handover_shipment_id") {
+		id, err := strconv.ParseInt(r.URL.Query().Get("handover_shipment_id"), 10, 64)
+		if err != nil || id < 1 {
+			writeError(w, r, httpx.NewError(http.StatusNotFound, msg(r.Context(), "system.not_found")))
+			return
+		}
+		s.serveExpeditionHandoverProof(w, r, id, dispatchActor(r).AgentID)
+		return
+	}
 	result, err := s.dispatchService().Expeditions(r.Context(), dispatchActor(r), r.URL.Query())
 	if err != nil {
 		writeDispatchError(w, r, err)
@@ -1321,6 +1336,32 @@ func (s *Server) handleExpeditionHandover(w http.ResponseWriter, r *http.Request
 		carrier = body.Carrier
 		tracking = body.TrackingNumber
 	}
+	if !validateExpeditionHandover(w, r, carrier, tracking, evidence) {
+		return
+	}
+	if err := s.dispatchService().ExpeditionHandover(ctx, dispatchActor(r), id, carrier, tracking, evidence); err != nil {
+		var de *dispatch.DomainError
+		if errors.As(err, &de) {
+			m := de.Message
+			if de.Status == http.StatusNotFound || de.Message == "" {
+				m = msg(ctx, "system.endpoint_not_found")
+			}
+			writeError(w, r, httpx.NewError(de.Status, m))
+			return
+		}
+		writeError(w, r, err)
+		return
+	}
+	orderID, oerr := s.dispatchService().ShipmentOrderID(ctx, id)
+	if oerr != nil {
+		writeError(w, r, oerr)
+		return
+	}
+	s.renderOrderOK(w, r, orderID, msg(ctx, "courier.assigned"))
+}
+
+func validateExpeditionHandover(w http.ResponseWriter, r *http.Request, carrier, tracking string, evidence *media.Upload) bool {
+	ctx := r.Context()
 	fields := fieldErrors{}
 	if carrier == "" {
 		fields.add("carrier", i18n.ValidationMessage(LocaleFrom(ctx), "required", "carrier"))
@@ -1347,27 +1388,13 @@ func (s *Server) handleExpeditionHandover(w http.ResponseWriter, r *http.Request
 	}
 	if len(fields) > 0 {
 		writeError(w, r, httpx.Validation(map[string][]string(fields)))
-		return
+		return false
 	}
-	if err := s.dispatchService().ExpeditionHandover(ctx, dispatchActor(r), id, carrier, tracking, evidence); err != nil {
-		var de *dispatch.DomainError
-		if errors.As(err, &de) {
-			m := de.Message
-			if de.Status == http.StatusNotFound || de.Message == "" {
-				m = msg(ctx, "system.endpoint_not_found")
-			}
-			writeError(w, r, httpx.NewError(de.Status, m))
-			return
-		}
-		writeError(w, r, err)
-		return
+	if _, err := media.Validate(media.ExpeditionHandoverProof, *evidence); err != nil {
+		writeMediaUploadError(w, r, "evidence", err)
+		return false
 	}
-	orderID, oerr := s.dispatchService().ShipmentOrderID(ctx, id)
-	if oerr != nil {
-		writeError(w, r, oerr)
-		return
-	}
-	s.renderOrderOK(w, r, orderID, msg(ctx, "courier.assigned"))
+	return true
 }
 
 // handleExpeditionHandoverSpoofed mirrors Laravel form-method spoofing: a multipart POST with
@@ -1401,18 +1428,7 @@ func (s *Server) handleExpeditionHandoverSpoofed(w http.ResponseWriter, r *http.
 			}
 		}
 	}
-	fields := fieldErrors{}
-	if carrier == "" {
-		fields.add("carrier", i18n.ValidationMessage(LocaleFrom(ctx), "required", "carrier"))
-	}
-	if tracking == "" {
-		fields.add("tracking_number", i18n.ValidationMessage(LocaleFrom(ctx), "required", "tracking_number"))
-	}
-	if evidence == nil {
-		fields.add("evidence", i18n.ValidationMessage(LocaleFrom(ctx), "required", "evidence"))
-	}
-	if len(fields) > 0 {
-		writeError(w, r, httpx.Validation(map[string][]string(fields)))
+	if !validateExpeditionHandover(w, r, carrier, tracking, evidence) {
 		return
 	}
 	if err := s.dispatchService().ExpeditionHandover(ctx, dispatchActor(r), id, carrier, tracking, evidence); err != nil {

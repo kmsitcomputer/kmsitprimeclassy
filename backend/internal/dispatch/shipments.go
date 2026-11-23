@@ -1097,7 +1097,7 @@ func (s *Service) ExpeditionHandover(ctx context.Context, a Actor, shipmentID in
 		mediableType := "App\\Models\\Shipment"
 		var mediaID int64
 		if evidence != nil {
-			m, err := media.Store(ctx, tx, "shipment_proof", *evidence, &mediableType, &shipmentID, &a.ID)
+			m, err := media.Store(ctx, tx, media.ExpeditionHandoverProof, *evidence, &mediableType, &shipmentID, &a.ID)
 			if err != nil {
 				return err
 			}

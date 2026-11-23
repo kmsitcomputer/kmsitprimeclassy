@@ -50,13 +50,14 @@ async function mountPanel(section: 'receipts' | 'refusals' | 'expeditions') {
 
 describe('KoordinatorLogisticsPanel — expeditions', () => {
   it('lists expedition shipments with readiness gates and only offers dispatch after the handover is recorded', async () => {
-    logistics.listExpeditions.mockResolvedValue({ rows: [row(), row({ shipment_id: 6, order_no: 'ORD-60', handover_recorded: true, tracking_number: 'JNE123456' })], meta: meta() })
+    logistics.listExpeditions.mockResolvedValue({ rows: [row(), row({ shipment_id: 6, order_no: 'ORD-60', handover_recorded: true, tracking_number: 'JNE123456', handover_proof_url: '/api/v1/dispatch/expeditions?handover_shipment_id=6' })], meta: meta() })
     const w = await mountPanel('expeditions')
     expect(w.text()).toContain('ORD-50')
     expect(w.text()).toContain('Lunas penuh')
     const dispatchButtons = w.findAll('button').filter((b) => b.text().includes('Tandai Dikirim'))
     expect(dispatchButtons).toHaveLength(1) // only ORD-60 (handover recorded)
     expect(w.text()).toContain('JNE123456')
+    expect(w.get('a').attributes('href')).toBe('/api/v1/dispatch/expeditions?handover_shipment_id=6')
   })
 
   it('disables dispatch while a readiness gate is open', async () => {

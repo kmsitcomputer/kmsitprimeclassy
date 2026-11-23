@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -112,11 +113,25 @@ func run() error {
 func publicStorageHandler(api http.Handler, mediaRoot string) http.Handler {
 	mux := http.NewServeMux()
 	if trimmed := strings.TrimRight(strings.TrimSpace(mediaRoot), "/"); trimmed != "" {
-		fs := http.FileServer(http.Dir(trimmed))
+		fs := http.FileServer(publicStorageFS{http.Dir(trimmed)})
 		mux.Handle("/storage/", http.StripPrefix("/storage/", fs))
 	}
 	mux.Handle("/", api)
 	return mux
+}
+
+// Legacy handover files remain readable by the authorized API, even when
+// their original disk is public.
+type publicStorageFS struct{ http.FileSystem }
+
+func (fs publicStorageFS) Open(name string) (http.File, error) {
+	clean := path.Clean("/" + name)
+	rel, underMedia := strings.CutPrefix(clean, "/media/")
+	collection, _, _ := strings.Cut(rel, "/")
+	if underMedia && media.IsPrivateHandoverCollection(collection) {
+		return nil, os.ErrNotExist
+	}
+	return fs.FileSystem.Open(name)
 }
 
 // newLogger builds the structured logger.

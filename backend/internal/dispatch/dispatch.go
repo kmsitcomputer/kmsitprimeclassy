@@ -128,7 +128,7 @@ func (s *Service) Expeditions(ctx context.Context, a Actor, q url.Values) (map[s
 	}
 	perPage := clampInt(q.Get("per_page"), 15, 1, 100)
 	page := clampInt(q.Get("page"), 1, 1, 1<<30)
-	const filter = `sh.shipping_provider_code = 'expedition' AND sh.status = 'pending'
+	const filter = `sh.shipping_provider_code = 'rajaongkir' AND sh.status = 'pending'
 		AND o.agent_id = ? AND o.status IN ('diproses','dikirim')`
 	var total int
 	if err := s.database.QueryRowContext(ctx, `SELECT COUNT(*) FROM shipments sh JOIN orders o ON o.id = sh.order_id
@@ -156,7 +156,17 @@ func (s *Service) Expeditions(ctx context.Context, a Actor, q url.Values) (map[s
 			return nil, err
 		}
 		carrier, service := metaCarrierService(providerMeta.String)
-		handoverRecorded := strings.Contains(providerMeta.String, `"handover"`)
+		var info struct {
+			Handover struct {
+				MediaID int64 `json:"media_id"`
+			} `json:"handover"`
+		}
+		handoverRecorded := json.Unmarshal([]byte(providerMeta.String), &info) == nil &&
+			info.Handover.MediaID > 0 && tracking.String != ""
+		var proofURL any
+		if handoverRecorded {
+			proofURL = fmt.Sprintf("/api/v1/dispatch/expeditions?handover_shipment_id=%d", shipmentID)
+		}
 		var outstanding int
 		var stockID sql.NullInt64
 		var stockStatus, coordinatorRequested sql.NullString
@@ -181,8 +191,9 @@ func (s *Service) Expeditions(ctx context.Context, a Actor, q url.Values) (map[s
 		data = append(data, map[string]any{
 			"shipment_id": shipmentID, "order_id": orderID, "order_no": orderNo.String,
 			"recipient_name": nullStr(recipient), "carrier": carrier, "service": service,
-			"tracking_number":   nullStr(tracking),
-			"handover_recorded": handoverRecorded,
+			"tracking_number":    nullStr(tracking),
+			"handover_recorded":  handoverRecorded,
+			"handover_proof_url": proofURL,
 			"ready": map[string]any{
 				"paid_in_full":    paidInFull,
 				"goods_complete":  outstanding == 0 && (!stockID.Valid || !inSet(stockStatus.String, "pending", "partial")),
@@ -402,7 +413,7 @@ func (s *Service) Shipments(ctx context.Context, a Actor, q url.Values) (map[str
 		AND sh.delivery_mode = 'standard' AND sh.status = 'pending'
 		AND sh.courier_id IS NULL AND sh.self_delivered_by_user_id IS NULL
 		AND EXISTS(SELECT 1 FROM order_items i WHERE i.shipment_id = sh.id AND i.status <> 'dibatalkan')
-		AND (sh.shipping_provider_code IS NULL OR sh.shipping_provider_code NOT IN ('expedition','pickup'))`
+		AND (sh.shipping_provider_code IS NULL OR sh.shipping_provider_code NOT IN ('rajaongkir','expedition','pickup'))`
 	sArgs := append([]any(nil), args...)
 	if v := q.Get("delivery_date"); v != "" {
 		shipWhere += ` AND EXISTS(SELECT 1 FROM order_items i WHERE i.shipment_id = sh.id AND DATE(i.requested_delivery_date) = ?)`

@@ -86,6 +86,7 @@ export interface ExpeditionRow {
   service: string | null
   tracking_number: string | null
   handover_recorded: boolean
+  handover_proof_url?: string | null
   ready: { paid_in_full: boolean; goods_complete: boolean; single_shipment: boolean }
   fulfillment_outstanding_qty: number
   coordinator_requested_at: string | null

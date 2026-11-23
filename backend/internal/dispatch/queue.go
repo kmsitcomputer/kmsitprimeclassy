@@ -18,7 +18,7 @@ func (s *Service) Queue(ctx context.Context, a Actor, q url.Values) (map[string]
 		AND sh.delivery_mode='standard' AND sh.status='pending' AND sh.courier_id IS NULL
 		AND sh.self_delivered_by_user_id IS NULL
 		AND EXISTS(SELECT 1 FROM order_items i WHERE i.shipment_id=sh.id AND i.status<>'dibatalkan')
-		AND (sh.shipping_provider_code IS NULL OR sh.shipping_provider_code NOT IN ('expedition','pickup'))`
+		AND (sh.shipping_provider_code IS NULL OR sh.shipping_provider_code NOT IN ('rajaongkir','expedition','pickup'))`
 	args := append([]any(nil), orderArgs...)
 	if date := q.Get("delivery_date"); date != "" {
 		where += ` AND EXISTS(SELECT 1 FROM order_items i WHERE i.shipment_id=sh.id AND DATE(i.requested_delivery_date)=?)`
