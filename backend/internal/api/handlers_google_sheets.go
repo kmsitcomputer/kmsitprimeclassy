@@ -1307,13 +1307,21 @@ func (s *Server) sheetsDatasetQuery(ctx context.Context, dataset string, agentID
 			COALESCE(NULLIF(o.recipient_name_snapshot, ''), customers.name, '-') AS customer,
 			COALESCE(DATE_FORMAT(i.requested_delivery_date, '%d/%m/%Y'), '-') AS delivery_date,
 			COALESCE(NULLIF(CASE WHEN sh.delivery_mode = 'self_sub' THEN self_delivered_users.name ELSE c.name END, ''), '-') AS courier,
-			o.status AS order_status, i.status AS item_status
+			o.status AS order_status, i.status AS item_status,
+			COALESCE(CASE WHEN customer_roles.slug IN ('agen','korsal','sales','sales-kurir-sub','sales-kurir')
+				THEN customers.name ELSE COALESCE(sales_users.name, korsal_users.name, agent_users.name) END, '-') AS sales,
+			COALESCE(CASE WHEN customer_roles.slug = 'agen' THEN NULL
+				WHEN customer_roles.slug = 'korsal' THEN customers.name ELSE korsal_users.name END, '-') AS korsal
 			FROM order_items i
 			JOIN orders o ON o.id = i.order_id
 			LEFT JOIN shipments sh ON sh.id = i.shipment_id
 			LEFT JOIN couriers c ON c.id = sh.courier_id
 			LEFT JOIN users self_delivered_users ON self_delivered_users.id = sh.self_delivered_by_user_id
 			LEFT JOIN users customers ON customers.id = o.konsumen_id
+			LEFT JOIN roles customer_roles ON customer_roles.id = customers.role_id
+			LEFT JOIN users sales_users ON sales_users.id = o.sales_id
+			LEFT JOIN users korsal_users ON korsal_users.id = o.korsal_id
+			LEFT JOIN users agent_users ON agent_users.id = o.agent_id
 			WHERE 1=1`
 		if agentID.Valid {
 			q += ` AND o.agent_id = ?`

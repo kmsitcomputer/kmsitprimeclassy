@@ -6,6 +6,10 @@ Date: 2026-11-23 (Asia/Jakarta)
 
 Continue IMP-011 real functional/business verification against the local Go-only repository. Current phase: expand real provider/browser evidence and then continue the incomplete 45-area functional matrix. Do not close IMP-011 until every active workflow is evidenced PASS.
 
+## Koreksi kolom Transaksi per Item di Google Sheets
+
+Dataset `transactions` dan alias `transaction_items` kini mengisi kolom Sales dan Korsal yang telah tersedia di kontrak ekspor. Atribusi mengikuti laporan transaksi Go, termasuk pembelian sendiri oleh staf dan fallback nama Agen. Scope cabang, filter, urutan, dan nominal transaksi tetap mengikuti jalur ekspor yang ada. Uji runtime dan sinkronisasi menunggu UAT Owner.
+
 ## Perbaikan dataset Stok Produk Google Sheets
 
 - Kueri Stok Produk sebelumnya merujuk alias SKU yang tidak tersedia, membaca nama kolom stok yang keliru, dan menambahkan klausa WHERE kedua untuk cabang Agen. Kueri baru mengikuti kontrak proyeksi stok yang terverifikasi dari arsip spesifikasi. Baris mencakup produk dan varian per cabang, termasuk target yang hanya ada di gudang. Stok tersedia berasal dari Transit ditambah Factory Plan yang aktif, dikurangi reservasi. Kuantitas legacy digunakan jika target tidak memiliki baris gudang sama sekali. Lima kolom ekspor dan scope global dipertahankan.

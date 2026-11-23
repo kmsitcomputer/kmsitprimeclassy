@@ -4,6 +4,10 @@
 
 ## Executive summary
 
+### Koreksi kolom Transaksi per Item di Google Sheets
+
+Dataset `transactions` dan alias `transaction_items` kini mengisi kolom Sales dan Korsal yang telah tersedia di kontrak ekspor. Atribusi mengikuti laporan transaksi Go, termasuk pembelian sendiri oleh staf dan fallback nama Agen. Scope cabang, filter, urutan, dan nominal transaksi tetap mengikuti jalur ekspor yang ada. Uji runtime dan sinkronisasi menunggu UAT Owner.
+
 ### Koreksi kueri Stok Produk Google Sheets
 
 Kueri Stok Produk diperbaiki untuk membaca produk dan varian per cabang dari sumber stok yang berlaku. Proyeksi mempertahankan stok gudang sebagai sumber utama jika ada baris gudang untuk target, memakai Factory Plan saat aktif, dan mengurangi reservasi. Target tanpa stok gudang memakai nilai legacy. Kolom Sheets tetap sama. Pengujian dataset dan sinkronisasi menunggu UAT Owner.
