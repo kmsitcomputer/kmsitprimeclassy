@@ -60,7 +60,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. “Functional
 | Courier | 6 | NOT RUN |
 | Site configuration — languages | 1 | NOT RUN |
 | Catalog — management | 2 | NOT RUN |
-| Media | 3 | NOT RUN |
+| Media | 3 | PASS — valid image upload/serve/UI list/delete, invalid input validation, and access matrix verified |
 | Notifications | 4 | PASS — list, filter, pagination, read lifecycle, RBAC, ownership and integration evidence verified |
 | Orders — item receipts | 2 | NOT RUN |
 | Orders | 25 | PARTIAL — local DB definer HTTP 500 |
@@ -302,7 +302,7 @@ Area-level status is intentionally PARTIAL unless the area’s applicable UI/API
 | Courier | Pickup/delivery and return pickup | Partial | Item pickup/delivery proof 200 | Shipment/item/audit verified | Courier ownership matrix incomplete | PARTIAL — orders #4/#9 workflow |
 | Languages | Public locale + admin language lifecycle | PASS | Public list 200; Super Admin create/update/activate/default lifecycle; invalid and forbidden default transitions 422 | Synthetic `zz` row safely removed; baseline `id`,`en` unchanged; translation fallback to default verified | Anonymous admin 401; Admin/Consumer 403; public locales 200 | PASS — Chromium/API/DB, locale persistence and Arabic RTL |
 | Catalog management | Super Admin category lifecycle; product and variation draft create, duplicate validation, images, deletion | Partial | Categories 201/200/200; product and variant 201; both image uploads 201; duplicate SKU 422; permanent deletes 200 | Product, product fee, variation, variation fees, catalog SKU, image rows/files and temporary users all 0 after cleanup | Duplicate SKU rejected; draft detail hidden; broader role, import, stock and order-linkage matrix remains open | PARTIAL — real Chromium + API + test DB readback |
-| Media | Synthetic payment/shipment proof upload | Partial | Uploads returned success | Media refs read in workflow | MIME/size/access matrix absent | PARTIAL — synthetic proofs |
+| Media | Super Admin image upload, public-file serving, library filter/delete, invalid MIME/collection/file and access scope | Complete | Synthetic JPEG upload 201; stored URL 200; UI filter displayed the file; UI delete 200 and removed the card | Invalid collection, fake image content and missing file returned 422; anonymous list/upload 401; Admin/Consumer list/upload 403 | Exact synthetic filenames returned 0 rows after cleanup; deleted asset returned 404; no app change | Super Admin upload/list/delete allowed; non-Super-Admin and anonymous cases denied | PASS — real Chromium, API, UI and test DB/storage readback |
 | Notifications | In-app list/filter/pagination, mark-one/read-all, recipient isolation | PASS | Admin list/count 200; page 1/2/3 returned 10/10/9; unread=1 filters to 28; invalid unread/per_page 422; unknown/nonnumeric ID 404; mark-one/read-all 200 and idempotent; cross-recipient 404 | 25 synthetic rows deleted; Admin and Agen baseline rows restored to 5/5 unread, original timestamps restored | All 11 roles: Super Admin/Agen/Admin/Keuangan 200; other 7 roles 403; anonymous 401 | PASS — exact response projection, real Chromium UI, DB cleanup and producer integration test |
 | Item receipts | Warehouse handover/receipt proposal | Partial | Proposal/receive 201/200 | Stock movement readback | Duplicate/overreceipt tests absent | PARTIAL — orders #4/#9 workflow |
 | Orders | Live Raja order paid and delivered; previous return/refund workflow | Partial | Quote/order/payment/fulfillment sampled | Totals/statuses/shipment linked | Cross-owner read denied (404); idempotency/double-submit matrix absent | PARTIAL — orders #4/#5/#9 |
@@ -658,3 +658,12 @@ Completed the remaining CMS Admin article update route using the latest isolated
 Role matrix against the admin list routes for articles, pages and homepage blocks returned 403 for both authenticated Admin and Consumer, and 401 anonymously. Super Admin workflows for all three resource groups were exercised across this and the prior CMS page/homepage checks. Together, the 14 active CMS Admin routes (article 4, page 4, homepage-block 6) now have create/read/update/delete and reorder coverage, validation and access checks. No external integrations were involved; production untouched; no source change or regression suite was applicable. Temporary CMS test API/web containers were stopped.
 
 **Current matrix:** 45 areas; FULL PASS 10 (CMS admin, CMS articles, CMS pages, Agent directory, Catalog categories, Languages, Website settings, Notifications, Consent-events, CMS homepage), PARTIAL 33, FAIL 0, BLOCKED 2, NOT RUN 0. Consent OTP and Google Sheets remain BLOCKED. IMP-011 is NOT PASS / NOT CLOSED.
+
+
+### Verifikasi area Media (2026-11-23)
+
+Pada stack sementara dengan Go API dan SPA terbaru yang terhubung hanya ke `primeclassy_testing`, Super Admin mengunggah JPEG sintetis ke koleksi `cms_content` (201). URL berkas dapat dibaca (200), dan halaman Media menampilkan berkas setelah filter koleksi. Penghapusan dari UI berhasil (200) dan kartu hilang. Uji input invalid menunjukkan koleksi tidak dikenal, konten palsu yang bukan gambar, dan file yang tidak disertakan semuanya ditolak dengan 422.
+
+Matriks akses dengan CSRF valid: Admin dan Konsumen menerima 403 untuk daftar dan unggah; anonim menerima 401. Berkas sintetis tambahan untuk uji asset mendapat 200 saat aktif, lalu dihapus. Uji khusus `user_avatar`: pemilik Super Admin berhasil mengunggah (201), Agen lain gagal menghapusnya (403), lalu pemilik menghapusnya (200). Query akhir memastikan tidak ada baris berkas uji berawalan `imp011-`; penghapusan utama juga membuat URL asset mengembalikan 404. Tidak ada file/media uji yang tersisa. Container verifikasi dihentikan; production dan database utama tidak disentuh. Tidak ada perubahan kode sehingga regression suite tidak diperlukan.
+
+**Current matrix:** 45 areas; FULL PASS 11 (CMS admin, CMS articles, CMS pages, Agent directory, Catalog categories, Languages, Website settings, Notifications, Consent-events, CMS homepage, Media), PARTIAL 32, FAIL 0, BLOCKED 2, NOT RUN 0. Consent OTP dan Google Sheets tetap BLOCKED. IMP-011 tetap NOT PASS / NOT CLOSED.

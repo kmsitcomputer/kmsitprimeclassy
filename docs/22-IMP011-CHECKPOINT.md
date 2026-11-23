@@ -342,3 +342,13 @@ Trace and implement the smallest safe Go consent OTP email delivery path consist
 - Current matrix: 45 areas; FULL PASS 10, PARTIAL 33, FAIL 0, BLOCKED 2, NOT RUN 0. IMP-011 remains NOT PASS / NOT CLOSED.
 
 **EXACT NEXT ACTION:** continue a remaining PARTIAL workflow using only isolated testing data. Prefer a full module whose positive, negative, authorization, UI/API contract, and database integrity paths can be established without new external side effects. Update the audit and checkpoint after cleanup, and preserve Consent OTP and Google Sheets as BLOCKED. Keep `backend/smtp.text` untracked.
+
+
+### Verifikasi area Media (2026-11-23)
+
+- Stack browser/API sementara memakai build terkini dan hanya `primeclassy_testing`. Super Admin mengunggah JPEG sintetis ke `cms_content` (201); URL asset 200; halaman `/admin/media` menampilkan berkas dengan filter; hapus dari UI 200 dan kartu hilang.
+- Koleksi tidak valid, isi bukan gambar, dan file hilang masing-masing 422. Dengan CSRF valid, Admin/Konsumen mendapat 403 untuk list/upload; anonim 401. Uji asset yang aktif 200 dan sesudah dihapus 404.
+- Uji `user_avatar`: pemilik Super Admin upload 201, Agen lain mencoba delete 403, pemilik menghapus 200. Query final menunjukkan 0 baris media dengan nama file sintetis `imp011-*`. Storage hanya pada mount test sementara; container dihentikan; production/database utama tidak disentuh. Tidak ada perubahan kode.
+- Matrix: 45 area; FULL PASS 11, PARTIAL 32, FAIL 0, BLOCKED 2, NOT RUN 0. IMP-011 belum PASS/CLOSED.
+
+**LANGKAH BERIKUTNYA:** lanjutkan satu area PARTIAL yang dapat diuji tanpa efek eksternal. Simpan bukti browser/API/DB, bersihkan fixtures, perbarui matriks dan checkpoint. Pertahankan Consent OTP dan Google Sheets sebagai BLOCKED sampai prasyarat tersedia. Jangan stage `backend/smtp.text`.
