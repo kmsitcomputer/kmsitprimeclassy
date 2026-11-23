@@ -497,3 +497,11 @@ Baseline `2e35dfc`, branch `main`. Kode `eeaca72` mempertahankan berat NULL seba
 - PDF dan PNG sementara berada di `/private/tmp/imp011-pdfs` di luar Git. Tidak ada perubahan source. Matrix tetap 17 PASS / 27 PARTIAL / 1 BLOCKED.
 
 **LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL dengan fixture isolasi dan bukti browser/API/DB. Untuk Dashboard, dapatkan session akun aktif yang kredensialnya valid tanpa menebak/menembus rate-limit; untuk Invoice, siapkan order test resmi multi-payment/refund sebelum menilai grouping. Jaga Consent sebagai BLOCKED sampai inbox OTP diverifikasi.
+
+
+### Catalog management list/detail (23 November 2026)
+
+- Browser SPA 8103 menampilkan halaman Produk & Kategori untuk Agen/Admin; 8 product rows plus header; kedua role `GET /manage/products` dan `/manage/products/1` 200. Filter status invalid 422. Sales 403, anonymous 401. Tidak ada page error. DB count tetap 8 produk/3 variasi. Read-only, source tidak berubah. Dua rute area Catalog management memenuhi bukti; perubahan status PARTIAL → PASS.
+- Matriks terbaru 18 FULL PASS, 26 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN. Dashboard dan Invoices tetap PARTIAL; ringkasan bukti tambahan ada di audit terbaru.
+
+**LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL berikutnya dengan workflow browser dan DB terisolasi. Jangan ulangi PASS tanpa regresi terarah; jangan klaim IMP-011 selesai sebelum semua area aktif memenuhi acceptance.

@@ -59,7 +59,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. Functional st
 | Invoices | 2 | PARTIAL — config global/cabang and access validated; PDF content/payment-grouping variants remain unverified |
 | Courier | 6 | PARTIAL — delivery/return pickup sampled; ownership and state-transition matrix incomplete |
 | Site configuration — languages | 1 | PASS — public locale and admin language lifecycle verified |
-| Catalog — management | 2 | PARTIAL — product/variation CRUD and image upload sampled; import and role scope remain open |
+| Catalog — management | 2 | PASS — dua rute daftar/detail produk tampil di UI Agen/Admin; validasi filter dan RBAC terverifikasi |
 | Media | 3 | PASS — valid image upload/serve/UI list/delete, invalid input validation, and access matrix verified |
 | Notifications | 4 | PASS — list, filter, pagination, read lifecycle, RBAC, ownership and integration evidence verified |
 | Orders — item receipts | 2 | PASS — penerimaan bertahap, idempotensi, batas jumlah, konkurensi, dan akses cabang terverifikasi |
@@ -783,7 +783,7 @@ Di Chromium pada image `primeclassy-imp011-catalog-weights:20261123`, XLSX baru 
 
 **Integritas dan batas.** Sebelum uji, Konsumen fixture memiliki satu alamat utama (`id=1`). Dua alamat QA yang tercipta selama iterasi browser dihapus melalui endpoint resmi (200); pembacaan SQL setelahnya menunjukkan tepat satu alamat dan satu default, serta nol label fixture `IMP011 QA`. Tidak ada edit langsung ke database. Perizinan geolocation menggunakan koordinat uji lokal; GPS perangkat sungguhan, peta Google/tile, Places autocomplete dan reverse-geocode live masih belum diverifikasi di area Checkout dan tetap PARTIAL. Tidak ada perubahan source aplikasi sehingga scoped regression source tidak diperlukan. Build SPA yang diuji adalah build terbaru pada stack lokal terisolasi `primeclassy_testing`.
 
-**Matriks terkini:** 17 FULL PASS, 27 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN dari 45 area. Verdict tetap `IN PROGRESS`; Consent masih memerlukan verifikasi inbox dan area lain tetap dikerjakan.
+**Matriks saat bukti Dashboard/Invoice dicatat:** 17 FULL PASS, 27 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN dari 45 area. Verdict tetap `IN PROGRESS`; Consent masih memerlukan verifikasi inbox dan area lain tetap dikerjakan.
 
 ### Tindak lanjut Dashboard dan isi PDF Invoice (23 November 2026)
 
@@ -794,3 +794,10 @@ Di Chromium pada image `primeclassy-imp011-catalog-weights:20261123`, XLSX baru 
 Invoice masih PARTIAL: fixture tidak memiliki order dengan lebih dari satu transaksi pembayaran berstatus paid atau refund transaction (`payment_transactions` hanya mencatat payment pending/paid), sehingga grouping multi-payment dan partial-refund belum dapat diuji tanpa menyiapkan skenario finansial sintetis resmi. Logo juga belum diverifikasi. PDF tes, hasil render, dan config marker tidak dimasukkan ke Git.
 
 **Matriks terkini:** 17 FULL PASS, 27 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN dari 45 area. Verdict tetap `IN PROGRESS`.
+
+
+### Catalog management — daftar dan detail (23 November 2026)
+
+**Catalog management, PARTIAL → PASS untuk dua rute aktif.** Browser Chromium pada build terbaru membuka `/dashboard/products` sebagai Agen dan Admin; judul “Produk & Kategori”, kategori, dan tabel 8 produk tampil tanpa page error. Kedua role mendapat 200 pada `GET /manage/products` dan `GET /manage/products/1`; detail produk berisi record. Filter status tidak valid menghasilkan 422 pada field `status`. Sales menerima 403 untuk list/detail; anonymous menerima 401 untuk kedua rute. Jumlah tabel tetap 8 produk dan 3 variasi sebelum/sesudah. Tidak ada write. CRUD produk/variasi, foto, fee dan impor/ekspor dinilai pada area API masing-masing; status ini hanya mencakup dua endpoint management list/detail pada matriks.
+
+**Matriks terkini:** 18 FULL PASS, 26 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN dari 45 area. Verdict tetap `IN PROGRESS`.
