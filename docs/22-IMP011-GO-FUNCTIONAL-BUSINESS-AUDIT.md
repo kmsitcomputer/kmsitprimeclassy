@@ -8,7 +8,7 @@
 
 - **OWN-002, CODEX-VERIFIED PASS untuk skenario retur dan kepemilikan.** Chromium membuat permintaan dua unit (201), Admin menyetujui satu (200), dan Gudang mengeksekusi (200). Replay memakai transfer yang sama. MariaDB mencatat satu line qty 1, dua movement, Sub 8→7 dan Transit 10→11. Handover otomatis `received`. SKS lain di cabang sama tidak melihat permintaan pada daftar, mendapat 404 pada detail dan 403 pada pembatalan. Pemilik mendapat 200. Retur melebihi stok 422. Konfirmasi SKS pada retur 422 sesuai alur. Fixture dihapus dan stok dipulihkan.
 - **OWN-004, catatan pembacaan kode.** `financial_summary` dengan scope Agen tampak merujuk alias tabel di luar subkueri. Skenario ini belum dijalankan atau diperbaiki.
-- Pengujian dihentikan sesuai instruksi Owner. Matriks tetap 18 FULL PASS dan 27 PARTIAL. Owner mengambil alih UAT.
+- Pengujian dihentikan sesuai instruksi Owner. Matriks tetap 18 FULL PASS dan 27 PARTIAL. Owner mengambil alih UAT. DEV lokal menjalankan image API dan SPA hasil build `8d623c9`, dengan migrasi `002` diterapkan ke `primeclassy_go_local` setelah backup tabel terdampak.
 
 ### Verifikasi lintas order dan lintas cabang
 
