@@ -274,3 +274,12 @@ Trace and implement the smallest safe Go consent OTP email delivery path consist
 - Directory route is a public read without input parameters. The `/admin/agents` CRUD endpoints are tracked in User management, which remains PARTIAL.
 - Updated matrix: FULL PASS 3 (CMS articles, CMS pages, Agent directory), PARTIAL 40, FAIL 0, BLOCKED 2, NOT RUN 0.
 - **EXACT NEXT ACTION:** `git diff --check`, self-review and commit only the audit/checkpoint. Then continue a bounded remaining PARTIAL area; do not stage `backend/smtp.text` or synthetic media from `/private/tmp`.
+
+### Catalog categories follow-up
+
+- Route coverage with real Chromium/API against testing DB: public browse/category filter; Admin and Agen create (201) with server-controlled slug/visibility/order; their update/delete denied 403; Super Admin update/delete 200; anonymous mutation 401; Consumer mutation 403.
+- Negative checks: duplicate slug, nonexistent parent, self-parent, hierarchy cycle all 422 without tree mutation. Unknown category product filter 200 empty.
+- Public UI at desktop/mobile: two active categories; Kue tree showed four products, matching API (4) and direct recursive DB count (4); no overflow/request/page errors. Synthetic JPEG supplied only in the isolated media mount for the existing missing Kue product path.
+- DB after cleanup: 2 active categories baseline, 4 active products in Kue tree, zero synthetic category rows. Two `category.create` activity logs retained as immutable test audit evidence.
+- Updated totals: FULL PASS 4 (CMS articles, CMS pages, Agent directory, Catalog categories), PARTIAL 39, FAIL 0, BLOCKED 2, NOT RUN 0.
+- **EXACT NEXT ACTION:** `git diff --check`, review and commit report/checkpoint only; continue remaining PARTIAL areas. Keep test fixture media outside Git and SMTP test data untracked.
