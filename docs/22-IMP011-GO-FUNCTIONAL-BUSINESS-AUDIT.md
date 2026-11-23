@@ -31,55 +31,55 @@
 
 ## 45-area route and workflow matrix
 
-The route counts below are the checked-in IMP-010 parity snapshot. “Functional audit” is deliberately separate: areas not exercised in this session remain **NOT RUN**, even though their routes are marked GO in the migration matrix.
+The route counts below are the checked-in IMP-010 parity snapshot. Functional statuses reflect the latest detailed workflow evidence below: PASS means the applicable acceptance coverage is complete; PARTIAL means evidence exists but acceptance gaps remain; BLOCKED marks an unmet external prerequisite. REM-11 remains excluded.
 
 | API area | IMP-010 routes (GO) | IMP-011 functional audit |
 |---|---:|---|
-| addresses | 4 | NOT RUN |
-| Admin operations | 59 | NOT RUN |
-| agent | 33 | PARTIAL — courier config decrypt failure + provider/profile defects |
+| addresses | 4 | PARTIAL — GPS/address workflow sampled; exact geocode mapping and map config remain open |
+| Admin operations | 59 | PARTIAL — return controls and role access sampled; full admin action matrix remains open |
+| agent | 33 | PARTIAL — profile/provider workflows verified; full role and negative matrix remains open |
 | Agent directory | 1 | PASS — public contract and browser workflow verified |
 | CMS — articles | 2 | PASS — public list/detail, validation, hidden draft and browser/DB verified |
-| Identity & session | 8 | PARTIAL — login request/response unavailable |
-| Catalog — bestsellers | 1 | NOT RUN |
-| catalog | 3 | NOT RUN |
+| Identity & session | 8 | PARTIAL — active role sessions and owner access sampled; OAuth/OTP and full session matrix remain open |
+| Catalog — bestsellers | 1 | PARTIAL — query validation and empty result verified; populated ranking not available |
+| catalog | 3 | PARTIAL — storefront product/cart path sampled; full contract and role paths remain open |
 | Catalog — categories | 4 | PASS — public browse, role CRUD and validation verified |
-| Checkout | 4 | PARTIAL — quote 422s; end-to-end blocked |
+| Checkout | 4 | PARTIAL — live quote/order path works; validation, map and provider negative cases remain open |
 | CMS — admin | 14 | PASS — article, page, and homepage-block CRUD/update/delete/reorder routes plus Super Admin RBAC verified |
 | commissions | 2 | PASS — list/summary, filters, role scope, dashboard contract, and ledger reconciliation verified |
 | consent-events | 4 | PASS — order context/event reads, role gate, owner scope and browser render verified |
-| Consent | 2 | NOT RUN |
-| CRM | 16 | NOT RUN |
-| dashboard | 2 | NOT RUN |
-| delivery-refusals | 3 | NOT RUN |
-| Dispatch | 9 | NOT RUN |
-| Integrations — Google Sheets | 7 | NOT RUN |
+| Consent | 2 | BLOCKED — successful OTP requires a verified non-delivering email sink or explicit send authorization |
+| CRM | 16 | PARTIAL — branch list/filter and empty state verified; write, OTP and IDOR paths remain open |
+| dashboard | 2 | PARTIAL — role dashboard reads sampled; metric reconciliation and full role matrix remain open |
+| delivery-refusals | 3 | PARTIAL — terminal-state rejection and role denial verified; positive reverse-custody path remains open |
+| Dispatch | 9 | PARTIAL — fulfillment/assignment path sampled; complete denial and concurrency matrix remains open |
+| Integrations — Google Sheets | 7 | BLOCKED — no authorized testing credential/destination available |
 | CMS — homepage | 1 | PASS — admin CRUD, RBAC, validation, active/inactive public render and test DB restoration verified |
-| Installer | 8 | NOT RUN |
+| Installer | 8 | PARTIAL — installed-state guard verified; fresh isolated install not run |
 | Invoices | 2 | PARTIAL — config global/cabang and access validated; PDF content/payment-grouping variants remain unverified |
-| Courier | 6 | NOT RUN |
-| Site configuration — languages | 1 | NOT RUN |
-| Catalog — management | 2 | NOT RUN |
+| Courier | 6 | PARTIAL — delivery/return pickup sampled; ownership and state-transition matrix incomplete |
+| Site configuration — languages | 1 | PASS — public locale and admin language lifecycle verified |
+| Catalog — management | 2 | PARTIAL — product/variation CRUD and image upload sampled; import and role scope remain open |
 | Media | 3 | PASS — valid image upload/serve/UI list/delete, invalid input validation, and access matrix verified |
 | Notifications | 4 | PASS — list, filter, pagination, read lifecycle, RBAC, ownership and integration evidence verified |
-| Orders — item receipts | 2 | NOT RUN |
-| Orders | 25 | PARTIAL — local DB definer HTTP 500 |
+| Orders — item receipts | 2 | PARTIAL — fulfillment receipt path sampled; duplicate/overreceipt and role cases remain open |
+| Orders | 25 | PARTIAL — successful order, payment and fulfillment flows verified after local definer repair; broader role/idempotency matrix remains open |
 | CMS — pages | 1 | PASS — admin lifecycle, public translations and access checks verified |
-| Payments — proofs | 1 | NOT RUN |
-| Catalog — products | 17 | NOT RUN |
-| Profile | 11 | NOT RUN |
-| Promotions | 8 | NOT RUN |
-| Referral | 1 | NOT RUN |
-| Regions | 4 | PARTIAL — reverse geocode mapping fixed; workflow unverified |
-| Reporting | 17 | NOT RUN |
-| Returns — items | 2 | NOT RUN |
-| Site configuration — website | 1 | NOT RUN |
-| Shipping & delivery | 9 | PARTIAL — source handlers fixed; provider workflow unverified |
-| Inventory — agent | 3 | NOT RUN |
-| Inventory — sub stock | 10 | NOT RUN |
-| User management | 8 | NOT RUN |
-| Inventory — warehouse stock | 1 | NOT RUN |
-| Inventory — warehouse | 49 | NOT RUN |
+| Payments — proofs | 1 | PARTIAL — synthetic transfer proof approved; reject/idempotency cases remain open |
+| Catalog — products | 17 | PARTIAL — product draft/variation workflows sampled; full CRUD and role matrix remain open |
+| Profile | 11 | PARTIAL — Agent profile save/reload sampled; validation and cross-Agent access remain open |
+| Promotions | 8 | PARTIAL — voucher validation/create/delete sampled; redemption/discount and scope matrix remain open |
+| Referral | 1 | PARTIAL — registration/order attribution verified; abuse and cross-Agent cases remain open |
+| Regions | 4 | PARTIAL — provider destination and reverse-geocode requests run; exact fixture match and full CRUD/access matrix remain open |
+| Reporting | 17 | PARTIAL — five tabs and role denial tested; ledger reconciliation/export matrix remains open |
+| Returns — items | 2 | PARTIAL — return receipt/refund workflow sampled; repeat/invalid cases remain open |
+| Site configuration — website | 1 | PASS — public settings contract and storefront metadata verified |
+| Shipping & delivery | 9 | PARTIAL — live RajaOngkir, ORS and KMSIT quote paths verified; provider negative/fallback matrix remains open |
+| Inventory — agent | 3 | PARTIAL — order fulfillment/stock movement sampled; concurrency and over-request remain open |
+| Inventory — sub stock | 10 | PARTIAL — own stock/request reads verified; writes and cross-Sub isolation remain open |
+| User management | 8 | PARTIAL — Agent/branch account workflows sampled; full CRUD and cross-Agent matrix remain open |
+| Inventory — warehouse stock | 1 | PARTIAL — order receipt and addition rejection sampled; positive addition lifecycle remains open |
+| Inventory — warehouse | 49 | PARTIAL — receive/reject/fulfillment paths sampled; full state/concurrency matrix remains open |
 
 ## HTTP 422 and integration findings
 

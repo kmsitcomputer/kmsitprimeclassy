@@ -371,3 +371,10 @@ Trace and implement the smallest safe Go consent OTP email delivery path consist
 - Area Invoices masih PARTIAL karena isi PDF pada toggle, logo, grouping multi-payment/partial-refund dan render visual belum dibuktikan. Production/database utama tidak disentuh. Stack browser/API sementara dihentikan. Matrix tetap FULL PASS 12 / PARTIAL 31 / BLOCKED 2.
 
 **LANGKAH BERIKUTNYA:** lanjutkan verifikasi area PARTIAL berikutnya. Untuk Invoices, jangan tandai PASS sebelum PDF yang dihasilkan benar-benar diperiksa untuk variasi konfigurasi dan payment grouping; gunakan order testing yang aman dan jangan mencetak data pribadi.
+
+### Sinkronisasi matriks status (2026-11-23)
+
+- Matriks ringkas 45 area di laporan audit sudah diselaraskan dengan tabel bukti terbaru: tidak ada area `NOT RUN`; status saat ini FULL PASS 12, PARTIAL 31, BLOCKED 2, FAIL 0. Baris Bahasa, Website settings, order/trigger dan shipping kini mencerminkan bukti terkini.
+- IMP-011 belum PASS/CLOSED. Invoice tetap PARTIAL hingga variasi isi PDF dan payment grouping diverifikasi; Consent OTP dan Google Sheets tetap BLOCKED.
+
+**LANGKAH BERIKUTNYA:** pilih area PARTIAL lain dan lanjutkan loop reproduksi → analisis → remediasi bila perlu → uji regresi cakupan perubahan → verifikasi browser/API/DB. Pertahankan status PASS hanya untuk acceptance yang lengkap; jangan stage `backend/smtp.text`.
