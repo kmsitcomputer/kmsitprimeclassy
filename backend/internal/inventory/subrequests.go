@@ -66,15 +66,16 @@ type SubRequest struct {
 
 // SubRequestItem is one sub_stock_request_items row plus its product/variation relation.
 type SubRequestItem struct {
-	ID          int64
-	RequestID   int64
-	ProductID   *int64
-	VariationID *int64
-	Quantity    int
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	Product     *map[string]any
-	Variation   *map[string]any
+	ID               int64
+	RequestID        int64
+	ProductID        *int64
+	VariationID      *int64
+	Quantity         int
+	ApprovedQuantity *int
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Product          *map[string]any
+	Variation        *map[string]any
 }
 
 // SubRequestInput is the create request.
@@ -90,9 +91,22 @@ type SubRequestInput struct {
 
 // SubRequestItemLine is one requested line.
 type SubRequestItemLine struct {
-	ProductID   *int64
-	VariationID *int64
-	Quantity    int
+	ProductID        *int64
+	VariationID      *int64
+	Quantity         int
+	ApprovedQuantity *int
+}
+
+// SubRequestItemApproval is the Admin's per-line quantity decision. Zero means that line is not approved.
+type SubRequestItemApproval struct {
+	ItemID   int64
+	Quantity int
+}
+
+type subRequestApprovalTarget struct {
+	ID               int64
+	Quantity         int
+	ApprovedQuantity sql.NullInt64
 }
 
 // CreateSubRequest is SubStockRequestService::create.
@@ -207,7 +221,7 @@ func CreateSubRequest(ctx context.Context, d *db.DB, in SubRequestInput) (*SubRe
 }
 
 // ApproveSubRequest is SubStockRequestService::approve.
-func ApproveSubRequest(ctx context.Context, d *db.DB, actorID, agentID, requestID int64) (*SubRequest, error) {
+func ApproveSubRequest(ctx context.Context, d *db.DB, actorID, agentID, requestID int64, approvals []SubRequestItemApproval) (*SubRequest, error) {
 	if agentID == 0 {
 		return nil, requestProblem(403, "Hanya Admin yang dapat menyetujui permintaan stok Sub.")
 	}
@@ -221,24 +235,109 @@ func ApproveSubRequest(ctx context.Context, d *db.DB, actorID, agentID, requestI
 	if err != nil {
 		return nil, err
 	}
-	if locked.Status == "approved" {
-		return LoadSubRequest(ctx, d, requestID)
-	}
-	if locked.Status != "requested" {
+	if locked.Status != "requested" && locked.Status != "approved" {
 		return nil, requestProblem(422, "Permintaan ini tidak dapat disetujui.")
 	}
+	if locked.Status == "approved" && (locked.StockTransferID != nil || locked.ExecutedAt != nil) {
+		return nil, requestProblem(422, "Jumlah persetujuan tidak dapat diubah setelah Gudang mengeksekusi permintaan.")
+	}
+	items, err := loadSubRequestApprovalTargets(ctx, tx, requestID)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateSubRequestApprovals(items, approvals); err != nil {
+		return nil, err
+	}
+	changed := locked.Status != "approved"
+	for _, item := range items {
+		quantity := approvalsForItem(approvals, item.ID)
+		if item.ApprovedQuantity.Valid && int(item.ApprovedQuantity.Int64) == quantity {
+			continue
+		}
+		changed = true
+		if _, err := tx.ExecContext(ctx, `UPDATE sub_stock_request_items
+			SET admin_approved_quantity = ?, updated_at = UTC_TIMESTAMP() WHERE id = ? AND sub_stock_request_id = ?`,
+			quantity, item.ID, requestID); err != nil {
+			return nil, err
+		}
+	}
+	if !changed {
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		return LoadSubRequest(ctx, d, requestID)
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE sub_stock_requests
-		SET status = 'approved', approved_by = ?, approved_at = UTC_TIMESTAMP(), updated_at = UTC_TIMESTAMP()
+		SET status = 'approved', approved_by = ?, approved_at = UTC_TIMESTAMP(), rejected_by = NULL,
+			rejected_at = NULL, rejection_reason = NULL, updated_at = UTC_TIMESTAMP()
 		WHERE id = ?`, actorID, requestID); err != nil {
 		return nil, err
 	}
-	if err := writeSubRequestActivity(ctx, tx, actorID, requestID, agentID, locked.Direction, "sub_stock_request.approved"); err != nil {
+	decisions := make([]map[string]int64, 0, len(approvals))
+	for _, decision := range approvals {
+		decisions = append(decisions, map[string]int64{"item_id": decision.ItemID, "approved_quantity": int64(decision.Quantity)})
+	}
+	event := "sub_stock_request.approved"
+	if locked.Status == "approved" {
+		event = "sub_stock_request.approval_adjusted"
+	}
+	if err := writeSubRequestActivityWith(ctx, tx, actorID, requestID, agentID, locked.Direction, event,
+		map[string]any{"items": decisions}); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	return LoadSubRequest(ctx, d, requestID)
+}
+
+func loadSubRequestApprovalTargets(ctx context.Context, tx *sql.Tx, requestID int64) ([]subRequestApprovalTarget, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, quantity, admin_approved_quantity
+		FROM sub_stock_request_items WHERE sub_stock_request_id = ? ORDER BY id FOR UPDATE`, requestID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []subRequestApprovalTarget
+	for rows.Next() {
+		var item subRequestApprovalTarget
+		if err := rows.Scan(&item.ID, &item.Quantity, &item.ApprovedQuantity); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func validateSubRequestApprovals(items []subRequestApprovalTarget, approvals []SubRequestItemApproval) error {
+	if len(items) == 0 || len(approvals) != len(items) {
+		return requestProblem(422, "Jumlah persetujuan harus mencakup setiap item permintaan tepat satu kali.")
+	}
+	requested := make(map[int64]int, len(items))
+	for _, item := range items {
+		requested[item.ID] = item.Quantity
+	}
+	seen := make(map[int64]bool, len(approvals))
+	for _, approval := range approvals {
+		quantity, exists := requested[approval.ItemID]
+		if !exists || seen[approval.ItemID] {
+			return requestProblem(422, "Item persetujuan tidak sesuai dengan permintaan.")
+		}
+		if approval.Quantity < 0 || approval.Quantity > quantity {
+			return requestProblem(422, "Jumlah yang disetujui harus antara nol dan jumlah yang diminta.")
+		}
+		seen[approval.ItemID] = true
+	}
+	return nil
+}
+
+func approvalsForItem(approvals []SubRequestItemApproval, itemID int64) int {
+	for _, approval := range approvals {
+		if approval.ItemID == itemID {
+			return approval.Quantity
+		}
+	}
+	return 0
 }
 
 // RejectSubRequest is SubStockRequestService::reject.
@@ -258,6 +357,10 @@ func RejectSubRequest(ctx context.Context, d *db.DB, actorID, agentID, requestID
 	}
 	if locked.Status != "requested" {
 		return nil, requestProblem(422, "Permintaan ini tidak dapat ditolak.")
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE sub_stock_request_items
+		SET admin_approved_quantity = 0, updated_at = UTC_TIMESTAMP() WHERE sub_stock_request_id = ?`, requestID); err != nil {
+		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE sub_stock_requests
 		SET status = 'rejected', rejected_by = ?, rejected_at = UTC_TIMESTAMP(), rejection_reason = ?,
@@ -347,8 +450,21 @@ func ExecuteSubRequest(ctx context.Context, d *db.DB, actorID, agentID, requestI
 		return nil, err
 	}
 
-	// The physical move — one transfer, movement-backed, exactly like the warehouse path.
-	transferID, handoverID, err := executeForSubRequest(ctx, tx, actorID, locked, items)
+	approvedItems := make([]SubRequestItemLine, 0, len(items))
+	for _, item := range items {
+		if item.ApprovedQuantity == nil {
+			return nil, requestProblem(422, "Admin belum menetapkan jumlah persetujuan untuk seluruh item.")
+		}
+		if *item.ApprovedQuantity > 0 {
+			item.Quantity = *item.ApprovedQuantity
+			approvedItems = append(approvedItems, item)
+		}
+	}
+	if len(approvedItems) == 0 {
+		return nil, requestProblem(422, "Tidak ada item dengan jumlah yang disetujui untuk dieksekusi.")
+	}
+	// The physical move — one transfer containing only Admin-approved item quantities.
+	transferID, handoverID, err := executeForSubRequest(ctx, tx, actorID, locked, approvedItems)
 	if err != nil {
 		return nil, err
 	}
@@ -488,7 +604,7 @@ func lockSubRequest(ctx context.Context, tx *sql.Tx, agentID, requestID int64) (
 }
 
 func loadSubRequestItemsLocked(ctx context.Context, tx *sql.Tx, requestID int64) ([]SubRequestItemLine, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT product_id, product_variation_id, quantity
+	rows, err := tx.QueryContext(ctx, `SELECT product_id, product_variation_id, quantity, admin_approved_quantity
 		FROM sub_stock_request_items WHERE sub_stock_request_id = ? ORDER BY id`, requestID)
 	if err != nil {
 		return nil, err
@@ -497,14 +613,18 @@ func loadSubRequestItemsLocked(ctx context.Context, tx *sql.Tx, requestID int64)
 	var out []SubRequestItemLine
 	for rows.Next() {
 		var (
-			line                   SubRequestItemLine
-			productID, variationID sql.NullInt64
+			line                                     SubRequestItemLine
+			productID, variationID, approvedQuantity sql.NullInt64
 		)
-		if err := rows.Scan(&productID, &variationID, &line.Quantity); err != nil {
+		if err := rows.Scan(&productID, &variationID, &line.Quantity, &approvedQuantity); err != nil {
 			return nil, err
 		}
 		line.ProductID = nullInt64Ptr(productID)
 		line.VariationID = nullInt64Ptr(variationID)
+		if approvedQuantity.Valid {
+			quantity := int(approvedQuantity.Int64)
+			line.ApprovedQuantity = &quantity
+		}
 		out = append(out, line)
 	}
 	return out, rows.Err()
@@ -760,7 +880,7 @@ func LoadSubRequest(ctx context.Context, d *db.DB, requestID int64) (*SubRequest
 
 	// items.product:id,name,sku + items.variation
 	rows, err := d.QueryContext(ctx, `SELECT i.id, i.sub_stock_request_id, i.product_id, i.product_variation_id,
-			i.quantity, i.created_at, i.updated_at
+		i.quantity, i.admin_approved_quantity, i.created_at, i.updated_at
 		FROM sub_stock_request_items i WHERE i.sub_stock_request_id = ? ORDER BY i.id`, requestID)
 	if err != nil {
 		return nil, err
@@ -769,13 +889,18 @@ func LoadSubRequest(ctx context.Context, d *db.DB, requestID int64) (*SubRequest
 		var (
 			it                     SubRequestItem
 			productID, variationID sql.NullInt64
+			approvedQuantity       sql.NullInt64
 		)
-		if err := rows.Scan(&it.ID, &it.RequestID, &productID, &variationID, &it.Quantity, &it.CreatedAt, &it.UpdatedAt); err != nil {
+		if err := rows.Scan(&it.ID, &it.RequestID, &productID, &variationID, &it.Quantity, &approvedQuantity, &it.CreatedAt, &it.UpdatedAt); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		it.ProductID = nullInt64Ptr(productID)
 		it.VariationID = nullInt64Ptr(variationID)
+		if approvedQuantity.Valid {
+			quantity := int(approvedQuantity.Int64)
+			it.ApprovedQuantity = &quantity
+		}
 		if productID.Valid {
 			product, perr := serializeProductColumns(ctx, d, productID.Int64)
 			if perr != nil {
@@ -1120,6 +1245,7 @@ func subStockRequestItems(ctx context.Context, d *db.DB, requestIDs []int64) (ma
 		args = append(args, id)
 	}
 	rows, err := d.QueryContext(ctx, `SELECT id, sub_stock_request_id, product_id, product_variation_id, quantity,
+			admin_approved_quantity,
 			CAST(created_at AS CHAR), CAST(updated_at AS CHAR)
 		FROM sub_stock_request_items WHERE sub_stock_request_id IN (`+placeholders(len(requestIDs))+`)
 		ORDER BY id ASC`, args...)
@@ -1131,6 +1257,7 @@ func subStockRequestItems(ctx context.Context, d *db.DB, requestIDs []int64) (ma
 	type itemRow struct {
 		id, requestID        int64
 		productID, varID     sql.NullInt64
+		approvedQuantity     sql.NullInt64
 		quantity             int
 		createdAt, updatedAt sql.NullString
 	}
@@ -1138,7 +1265,7 @@ func subStockRequestItems(ctx context.Context, d *db.DB, requestIDs []int64) (ma
 	var productIDs, variationIDs []int64
 	for rows.Next() {
 		var r itemRow
-		if err := rows.Scan(&r.id, &r.requestID, &r.productID, &r.varID, &r.quantity, &r.createdAt, &r.updatedAt); err != nil {
+		if err := rows.Scan(&r.id, &r.requestID, &r.productID, &r.varID, &r.quantity, &r.approvedQuantity, &r.createdAt, &r.updatedAt); err != nil {
 			return nil, err
 		}
 		list = append(list, r)
@@ -1176,15 +1303,16 @@ func subStockRequestItems(ctx context.Context, d *db.DB, requestIDs []int64) (ma
 			}
 		}
 		out[r.requestID] = append(out[r.requestID], map[string]any{
-			"id":                   r.id,
-			"sub_stock_request_id": r.requestID,
-			"product_id":           nullIntPtr(r.productID),
-			"product_variation_id": nullIntPtr(r.varID),
-			"quantity":             r.quantity,
-			"created_at":           formatMySQLString(r.createdAt),
-			"updated_at":           formatMySQLString(r.updatedAt),
-			"product":              product,
-			"variation":            variation,
+			"id":                      r.id,
+			"sub_stock_request_id":    r.requestID,
+			"product_id":              nullIntPtr(r.productID),
+			"product_variation_id":    nullIntPtr(r.varID),
+			"quantity":                r.quantity,
+			"admin_approved_quantity": nullIntPtr(r.approvedQuantity),
+			"created_at":              formatMySQLString(r.createdAt),
+			"updated_at":              formatMySQLString(r.updatedAt),
+			"product":                 product,
+			"variation":               variation,
 		})
 	}
 	return out, nil

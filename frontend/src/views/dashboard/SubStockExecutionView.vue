@@ -19,6 +19,10 @@ function itemName(item: SubStockRequestItem): string {
     : (item.product?.name ?? (item.product_variation_id != null ? `Varian #${item.product_variation_id}` : `Produk #${item.product_id}`))
 }
 
+function hasApprovedItems(request: SubStockRequest): boolean {
+  return request.items.some((item) => Number(item.admin_approved_quantity ?? 0) > 0)
+}
+
 async function load(reset = false) {
   if (reset) meta.value.current_page = 1
   listState.value = 'loading'
@@ -91,10 +95,13 @@ onMounted(() => load())
           <span class="text-xs text-stone-400">{{ request.sub_location?.name ?? '' }} · {{ request.requester?.name ?? '' }} · {{ request.direction === 'replenish' ? 'Isi ulang (Transit → Sub)' : 'Retur (Sub → Transit)' }}</span>
           <span class="rounded-full bg-stone-100 px-2 py-0.5 text-xs">{{ request.status }}</span>
         </div>
-        <ul class="mb-2 grid gap-1 text-xs text-stone-500">
-          <li v-for="item in request.items" :key="item.id">{{ itemName(item) }} · {{ skuLabel(item.product?.sku ?? item.variation?.sku ?? null) }} · {{ item.quantity }}</li>
+        <ul class="mb-2 grid gap-1 text-xs text-stone-600">
+          <li v-for="item in request.items" :key="item.id">
+            {{ itemName(item) }} · {{ skuLabel(item.product?.sku ?? item.variation?.sku ?? null) }} · Diminta {{ item.quantity }} · Disetujui {{ item.admin_approved_quantity ?? 0 }}
+          </li>
         </ul>
-        <button v-if="request.status === 'approved'" type="button" :disabled="executing === request.id" class="rounded-xl bg-brand-600 px-4 py-2 font-semibold text-white disabled:opacity-40" @click="execute(request.id)">Eksekusi</button>
+        <button v-if="request.status === 'approved' && hasApprovedItems(request)" type="button" :disabled="executing === request.id" class="rounded-xl bg-brand-600 px-4 py-2 font-semibold text-white disabled:opacity-40" @click="execute(request.id)">Eksekusi jumlah disetujui</button>
+        <p v-else-if="request.status === 'approved'" class="text-xs text-stone-500">Tidak ada kuantitas yang disetujui untuk dieksekusi.</p>
       </li>
     </ul>
     <div v-if="listState === 'ready' && meta.last_page > 1" class="mt-3 flex items-center gap-2 text-sm">

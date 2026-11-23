@@ -8,6 +8,7 @@ const requests = ref<SubStockRequest[]>([])
 const meta = ref({ current_page: 1, last_page: 1, total: 0 })
 const status = ref<'requested' | ''>('requested')
 const rejectReason = ref<Record<number, string>>({})
+const approvedQuantities = ref<Record<number, Record<number, number>>>({})
 const listState = ref<'loading' | 'error' | 'ready'>('loading')
 const listError = ref('')
 const error = ref('')
@@ -26,6 +27,12 @@ async function load(reset = false) {
   try {
     const { requests: rows, meta: m } = await listSubStockRequests({ status: status.value || undefined, page: meta.value.current_page })
     requests.value = rows
+    for (const request of rows) {
+      approvedQuantities.value[request.id] = Object.fromEntries(request.items.map((item) => [
+        item.id,
+        item.admin_approved_quantity ?? item.quantity,
+      ]))
+    }
     meta.value = m
     listState.value = 'ready'
   } catch (e) {
@@ -36,13 +43,21 @@ async function load(reset = false) {
   }
 }
 
-async function approve(id: number) {
+async function approve(request: SubStockRequest) {
   error.value = ''; success.value = ''
   try {
-    await subStockAction(id, 'approve')
-    success.value = 'Permintaan disetujui.'
+    const values = approvedQuantities.value[request.id] ?? {}
+    const items = request.items.map((item) => ({ id: item.id, approved_quantity: Number(values[item.id]) }))
+    await subStockAction(request.id, 'approve', { items })
+    success.value = 'Jumlah persetujuan per item tersimpan.'
     await load()
   } catch (e) { error.value = e instanceof Error ? e.message : 'Gagal menyetujui permintaan.' }
+}
+
+function setApprovedQuantity(requestID: number, itemID: number, event: Event) {
+  const input = event.target as HTMLInputElement
+  const quantity = approvedQuantities.value[requestID]
+  if (quantity) quantity[itemID] = Number(input.value)
 }
 
 async function reject(id: number) {
@@ -99,12 +114,35 @@ onMounted(() => load())
           <span class="text-xs text-stone-400">{{ request.sub_location?.name ?? '' }} · {{ request.requester?.name ?? '' }} · {{ request.direction === 'replenish' ? 'Isi ulang' : 'Retur' }}</span>
           <span class="rounded-full bg-stone-100 px-2 py-0.5 text-xs">{{ request.status }}</span>
         </div>
-        <ul class="mb-2 grid gap-1 text-xs text-stone-500">
-          <li v-for="item in request.items" :key="item.id">{{ itemName(item) }} · {{ skuLabel(item.product?.sku ?? item.variation?.sku ?? null) }} · {{ item.quantity }}</li>
+        <ul class="mb-2 grid gap-2 text-sm text-stone-600">
+          <li v-for="item in request.items" :key="item.id" class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-stone-50 px-3 py-2">
+            <span>{{ itemName(item) }} · {{ skuLabel(item.product?.sku ?? item.variation?.sku ?? null) }}</span>
+            <span class="flex items-center gap-2 text-xs">
+              <span>Diminta {{ item.quantity }}</span>
+              <label class="flex items-center gap-1">
+                <span>Disetujui</span>
+                <input
+                  v-if="request.status === 'requested' || request.status === 'approved'"
+                  :value="approvedQuantities[request.id]?.[item.id] ?? item.quantity"
+                  type="number"
+                  min="0"
+                  :max="item.quantity"
+                  step="1"
+                  class="w-20 rounded border border-stone-300 bg-white px-2 py-1"
+                  :aria-label="`Jumlah disetujui ${itemName(item)}`"
+                  @input="setApprovedQuantity(request.id, item.id, $event)"
+                />
+                <strong v-else>{{ item.admin_approved_quantity ?? 0 }}</strong>
+              </label>
+            </span>
+          </li>
         </ul>
         <p v-if="request.note" class="mb-2 text-xs text-stone-400">Catatan: {{ request.note }}</p>
-        <div v-if="request.status === 'requested'" class="flex flex-wrap items-center gap-2">
-          <button type="button" class="rounded-lg bg-emerald-600 px-3 py-1 text-sm text-white" @click="approve(request.id)">Setujui</button>
+        <div v-if="request.status === 'requested' || request.status === 'approved'" class="flex flex-wrap items-center gap-2">
+          <button type="button" class="rounded-lg bg-emerald-600 px-3 py-1 text-sm text-white" @click="approve(request)">{{ request.status === 'approved' ? 'Simpan perubahan jumlah' : 'Simpan persetujuan item' }}</button>
+          <span class="text-xs text-stone-500">Isi 0 untuk tidak menyetujui item. Jumlah dapat diubah sampai Gudang mengeksekusi.</span>
+        </div>
+        <div v-if="request.status === 'requested'" class="mt-2 flex flex-wrap items-center gap-2">
           <input v-model="rejectReason[request.id]" placeholder="Alasan tolak" class="rounded-lg border border-stone-200 bg-white px-2 py-1 text-sm" />
           <button type="button" class="rounded-lg bg-red-600 px-3 py-1 text-sm text-white" @click="reject(request.id)">Tolak</button>
         </div>

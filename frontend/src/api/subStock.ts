@@ -21,6 +21,7 @@ export interface SubStockRequestItem {
   product_id: number | null
   product_variation_id: number | null
   quantity: number
+  admin_approved_quantity: number | null
   product?: SubStockProductRef | null
   variation?: SubStockVariationRef | null
 }
@@ -78,7 +79,7 @@ export async function createSubStockRequest(
   return data.data
 }
 
-export async function subStockAction(id: number, action: 'approve' | 'reject' | 'cancel' | 'execute' | 'receive', body: { reason?: string } = {}) {
+export async function subStockAction(id: number, action: 'approve' | 'reject' | 'cancel' | 'execute' | 'receive', body: { reason?: string; items?: { id: number; approved_quantity: number }[] } = {}) {
   const { data } = await http.post<ApiEnvelope<SubStockRequest>>(`/sub-stock/requests/${id}/${action}`, body)
   return data.data
 }

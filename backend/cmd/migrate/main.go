@@ -1,8 +1,8 @@
 // Command migrate applies the Go service's own additive schema migrations.
 //
-// It is intentionally NOT a general-purpose migration tool: the schema of the business domain belongs to the
-// Laravel migrations, which stay authoritative. This command only provisions the tables the Go runtime itself
-// needs (currently: pc_go_sessions).
+// It is intentionally NOT a general-purpose migration tool. It provisions the additive Go runtime schema and
+// Owner-authorized Go-only extensions to an existing business table; it does not perform destructive or broad
+// business-schema rewrites.
 //
 // Safety rules:
 //   - every file is idempotent (CREATE TABLE IF NOT EXISTS), so a re-run is a no-op;

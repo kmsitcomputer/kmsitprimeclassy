@@ -161,8 +161,9 @@ Invarian finansial terpelihara: komisi dari snapshot per-unit, bukan persen brut
 
 ## §17 Sub stock request (**LOCKED chain**)
 
-- **Replenish:** SKS meminta → Admin approve → Gudang execute (Transit → Sub: transfer + movements + handover) → SKS konfirmasi **receive**.
-- **Return:** SKS meminta (≤ Sub sellable) → Admin approve → Gudang execute (Sub → Transit).
+- **Keputusan Owner 2026-11-23 — approval per item:** SKS meminta beberapa item/kuantitas → Admin menetapkan `admin_approved_quantity` untuk SETIAP baris (0 = item tidak disetujui; 1..jumlah diminta = jumlah disetujui). Admin dapat mengubah keputusan/kuantitas selama request belum dieksekusi Gudang. Jumlah tidak boleh negatif atau melebihi permintaan; keputusan dan perubahan dicatat dalam activity log. Permintaan header berstatus `approved` setelah Admin menyimpan keputusan item; eksekusi tidak tersedia bila semua item bernilai 0.
+- **Replenish:** SKS meminta → Admin menetapkan kuantitas per item → Gudang mengeksekusi hanya kuantitas positif yang disetujui (Transit → Sub: satu transfer + movements + handover) → SKS konfirmasi **receive**.
+- **Return:** SKS meminta (≤ Sub sellable) → Admin menetapkan kuantitas per item → Gudang mengeksekusi hanya kuantitas positif yang disetujui (Sub → Transit).
 - Request = permintaan saja; tidak ada pergerakan sebelum `execute`; execute idempotent dan gagal 422 (request tetap `approved`) bila Transit/kapasitas kurang. Target: produk/variasi aktif apa pun (tanpa perlu Transit > 0 untuk meminta).
 
 ## §18 Transfer & handover

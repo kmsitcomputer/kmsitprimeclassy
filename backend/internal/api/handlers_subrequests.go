@@ -143,7 +143,46 @@ func (s *Server) handleSubRequestApprove(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	request, err := inventory.ApproveSubRequest(ctx, s.database, actor.ID, *actor.AgentID, id)
+	var payload struct {
+		Items []struct {
+			ID               *int64 `json:"id"`
+			ApprovedQuantity *int64 `json:"approved_quantity"`
+		} `json:"items"`
+	}
+	if err := httpx.DecodeJSON(r, &payload); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if len(payload.Items) == 0 || len(payload.Items) > 100 {
+		writeError(w, r, &httpx.Error{Status: http.StatusUnprocessableEntity,
+			Message: msg(ctx, "system.validation_failed"),
+			Fields:  map[string][]string{"items": requiredField(ctx, "items")}})
+		return
+	}
+	approvals := make([]inventory.SubRequestItemApproval, 0, len(payload.Items))
+	fields := map[string][]string{}
+	for i, item := range payload.Items {
+		prefix := "items." + strconv.Itoa(i) + "."
+		if item.ID == nil || *item.ID < 1 {
+			fields[prefix+"id"] = requiredField(ctx, prefix+"id")
+		}
+		if item.ApprovedQuantity == nil {
+			fields[prefix+"approved_quantity"] = requiredField(ctx, prefix+"approved_quantity")
+		} else if *item.ApprovedQuantity < 0 {
+			fields[prefix+"approved_quantity"] = []string{i18nMinNumeric(ctx, prefix+"approved_quantity", 0)}
+		} else if *item.ApprovedQuantity > 100000 {
+			fields[prefix+"approved_quantity"] = []string{i18nMaxNumeric(ctx, prefix+"approved_quantity", 100000)}
+		}
+		if item.ID != nil && item.ApprovedQuantity != nil {
+			approvals = append(approvals, inventory.SubRequestItemApproval{ItemID: *item.ID, Quantity: int(*item.ApprovedQuantity)})
+		}
+	}
+	if len(fields) > 0 {
+		writeError(w, r, &httpx.Error{Status: http.StatusUnprocessableEntity,
+			Message: msg(ctx, "system.validation_failed"), Fields: fields})
+		return
+	}
+	request, err := inventory.ApproveSubRequest(ctx, s.database, actor.ID, *actor.AgentID, id, approvals)
 	if err != nil {
 		writeError(w, r, subRequestError(ctx, err))
 		return
@@ -362,15 +401,16 @@ func renderSubRequestItems(items []inventory.SubRequestItem) []any {
 			variation = *item.Variation
 		}
 		out = append(out, map[string]any{
-			"id":                   item.ID,
-			"sub_stock_request_id": item.RequestID,
-			"product_id":           nullableInt(item.ProductID),
-			"product_variation_id": nullableInt(item.VariationID),
-			"quantity":             item.Quantity,
-			"created_at":           item.CreatedAt.UTC().Format("2006-01-02T15:04:05.000000Z"),
-			"updated_at":           item.UpdatedAt.UTC().Format("2006-01-02T15:04:05.000000Z"),
-			"product":              product,
-			"variation":            variation,
+			"id":                      item.ID,
+			"sub_stock_request_id":    item.RequestID,
+			"product_id":              nullableInt(item.ProductID),
+			"product_variation_id":    nullableInt(item.VariationID),
+			"quantity":                item.Quantity,
+			"admin_approved_quantity": item.ApprovedQuantity,
+			"created_at":              item.CreatedAt.UTC().Format("2006-01-02T15:04:05.000000Z"),
+			"updated_at":              item.UpdatedAt.UTC().Format("2006-01-02T15:04:05.000000Z"),
+			"product":                 product,
+			"variation":               variation,
 		})
 	}
 	return out

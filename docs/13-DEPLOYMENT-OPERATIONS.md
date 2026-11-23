@@ -19,7 +19,7 @@ The API uses local database `primeclassy_go_local` and repository-root `storage/
 
 - `storage/public` is served through the Go API; `storage/private` remains behind authorized API handlers.
 - Keep the imported database and storage snapshot intact. Backups belong outside the repository.
-- The Go migrator is additive and owns only Go-specific schema (`pc_go_sessions`, `go_migrations`). Never point it or tests at production.
+- The Go migrator is additive: it provisions Go runtime tables and explicit Owner-authorized Go-only extensions to existing business tables. Never point it or tests at production; every database mutation still requires an isolated `_test`/`_testing` target unless a separate deployment mandate authorizes otherwise.
 - Test databases must be named with `_test` or `_testing`. The Go test runner rejects other names.
 - Never use global Docker prune commands. Remove only resources whose PrimeClassy ownership and lack of shared data are verified.
 
