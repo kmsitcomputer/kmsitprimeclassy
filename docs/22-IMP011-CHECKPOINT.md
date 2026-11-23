@@ -302,3 +302,13 @@ Trace and implement the smallest safe Go consent OTP email delivery path consist
 - Test settings were restored and exact newly created default rows removed. Final test DB `site` settings are the four preexisting rows: header, slogan, social, title. Temporary verification API/Nuxt containers stopped. Existing testing API and primary local runtime were not restarted; production untouched.
 - Updated matrix: 45 areas; FULL PASS 6 (CMS articles, CMS pages, Agent directory, Catalog categories, Languages, Website settings), PARTIAL 37, FAIL 0, BLOCKED 2, NOT RUN 0.
 - **EXACT NEXT ACTION:** review complete source/doc diff, run `git diff --check`, commit only source/tests/docs (never `backend/smtp.text`), then continue a remaining PARTIAL area with isolated real UI/API/DB evidence.
+
+
+### Notifications acceptance (2026-11-23)
+
+- Built isolated current SPA/API test stack and ran real Chromium workflows. Admin pagination 10/10/9, list/unread counts, unread filter, mark-one, mark-all and idempotent repeats passed. Invalid boolean/per_page cases returned 422; invalid/nonexistent IDs returned 404. Consumer 403 and anonymous 401.
+- All 11 roles checked: Super Admin/Agen/Admin/Keuangan allowed (200); Consumer/Sales/Gudang/Sales-Kurir-Sub/Koordinator-Kurir/Kurir/Korsal denied (403); anonymous denied (401). Cross-recipient mark returned 404; Agen list exposed only own rows. Final browser run reported no request/page errors.
+- `go test ./internal/notifications -count=1` passed against `primeclassy_testing` with temporary event tables, verifying branch recipients and idempotent order/return/payment-failure producers.
+- Cleaned the exact 25 synthetic rows; Admin and Agen baseline each returned to 5 unread rows, and `updated_at` reset to each baseline row's `created_at`. No synthetic dedupe keys remain.
+- Updated matrix: 45 areas; FULL PASS 7, PARTIAL 36, FAIL 0, BLOCKED 2, NOT RUN 0.
+- **EXACT NEXT ACTION:** `git diff --check`, validate current matrix counts and review the report/checkpoint update. Commit only the report/checkpoint; then continue a safe PARTIAL workflow. Keep user SMTP file untracked.
