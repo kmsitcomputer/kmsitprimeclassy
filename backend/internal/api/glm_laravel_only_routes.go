@@ -520,7 +520,7 @@ func (s *Server) handleMediaIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	// Laravel: where('collection','!=','user_avatar'), ->latest() (created_at DESC, ties undefined —
 	// Go orders by id DESC; D-1-class deviation, compared as a set by the harness), optional collection filter.
-	query := `FROM media WHERE collection NOT IN ('user_avatar', ?, ?)`
+	query := `FROM media m WHERE m.collection NOT IN ('user_avatar', ?, ?) AND NOT (` + media.LegacyExpeditionHandoverSQL + `)`
 	args := []any{media.FulfillmentHandoverProof, media.ExpeditionHandoverProof}
 	if filter := httpx.QueryString(r, "collection"); filter != "" {
 		query += ` AND collection = ?`
@@ -653,9 +653,10 @@ func (s *Server) handleMediaDestroy(w http.ResponseWriter, r *http.Request) {
 	var collection string
 	var path string
 	var createdBy sql.NullInt64
+	var legacyExpeditionProof bool
 	qerr := s.database.QueryRowContext(ctx,
-		`SELECT collection, path, created_by FROM media WHERE id = ?`, id).
-		Scan(&collection, &path, &createdBy)
+		`SELECT m.collection, m.path, m.created_by, (`+media.LegacyExpeditionHandoverSQL+`) FROM media m WHERE m.id = ?`, id).
+		Scan(&collection, &path, &createdBy, &legacyExpeditionProof)
 	if qerr != nil {
 		if errors.Is(qerr, sql.ErrNoRows) {
 			// Laravel route-model binding miss → ModelNotFoundException → localized not_found.
@@ -666,7 +667,7 @@ func (s *Server) handleMediaDestroy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := UserFrom(ctx)
-	if !mediaPolicyDelete(u.Role, collection, createdBy.Int64, u.ID) {
+	if legacyExpeditionProof || !mediaPolicyDelete(u.Role, collection, createdBy.Int64, u.ID) {
 		writeError(w, r, httpx.NewError(http.StatusForbidden, msg(ctx, "system.unauthorized_action")))
 		return
 	}

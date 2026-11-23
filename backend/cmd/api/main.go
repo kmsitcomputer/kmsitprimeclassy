@@ -69,7 +69,7 @@ func run() error {
 
 	httpServer := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           publicStorageHandler(server.Handler(), cfg.MediaRoot),
+		Handler:           publicStorageHandler(server.Handler(), cfg.MediaRoot, database),
 		ReadHeaderTimeout: cfg.HTTP.ReadHeaderTimeout,
 		ReadTimeout:       cfg.HTTP.ReadTimeout,
 		WriteTimeout:      cfg.HTTP.WriteTimeout,
@@ -110,11 +110,38 @@ func run() error {
 // contract production nginx satisfies via the public/storage symlink), then falls back
 // to the API mux. Paths stay inside MEDIA_ROOT: the file server's rooted http.Dir plus
 // http.FileServer's own path cleaning block traversal.
-func publicStorageHandler(api http.Handler, mediaRoot string) http.Handler {
+func publicStorageHandler(api http.Handler, mediaRoot string, database *db.DB) http.Handler {
 	mux := http.NewServeMux()
 	if trimmed := strings.TrimRight(strings.TrimSpace(mediaRoot), "/"); trimmed != "" {
 		fs := http.FileServer(publicStorageFS{http.Dir(trimmed)})
-		mux.Handle("/storage/", http.StripPrefix("/storage/", fs))
+		mux.Handle("/storage/", http.StripPrefix("/storage/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			storedPath := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+			const shipmentProofDir = "media/shipment_proof"
+			if storedPath == shipmentProofDir {
+				http.NotFound(w, r)
+				return
+			}
+			if strings.HasPrefix(storedPath, shipmentProofDir+"/") {
+				if database == nil {
+					http.Error(w, "Storage unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				var private bool
+				err := database.QueryRowContext(r.Context(), `SELECT EXISTS(
+					SELECT 1 FROM media m WHERE m.path = ? AND `+media.LegacyExpeditionHandoverSQL+`)`,
+					storedPath).Scan(&private)
+				if err != nil {
+					http.Error(w, "Storage unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				if private {
+					w.Header().Set("Cache-Control", "private, no-store")
+					http.NotFound(w, r)
+					return
+				}
+			}
+			fs.ServeHTTP(w, r)
+		})))
 	}
 	mux.Handle("/", api)
 	return mux

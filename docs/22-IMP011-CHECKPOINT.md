@@ -13,6 +13,10 @@ Remediasi OWN-001 sampai OWN-004 dan rekonsiliasi 45 area IMP-011. Fase aktif ad
 - OWN-004 memiliki bukti koneksi dan sync manual pada build testing sebelumnya. UAT image terbaru masih diperlukan untuk verifikasi sinkronisasi Ringkasan Keuangan, Stok Produk, Transaksi per Item dan hasil ketika sync bersamaan dengan edit atau hapus. Penanganan file hilang/rusak pada DEV juga belum diuji melalui runtime. Jalur aktif Sheets adalah endpoint sync manual. Tidak ditemukan job Sheets pada worker Go yang terdaftar.
 - **Kelanjutan audit** Gunakan hasil UAT yang diberikan Owner sebagai bukti tambahan, sambil mempertahankan status skenario yang sudah diverifikasi. Status area hanya naik jika cakupan acceptance area terpenuhi.
 
+## Akses bukti ekspedisi historis
+
+Bukti historis yang ditautkan pada metadata serah terima RajaOngkir kini dikecualikan dari penyajian file publik serta daftar dan penghapusan media generik. Koordinator cabang tetap memakai endpoint bukti ekspedisi yang memeriksa hak akses. Aturan ini memakai relasi metadata shipment sehingga bukti pengantaran Kurir pada koleksi lama yang sama tetap dapat dibaca melalui jalur existing. File dan data lama tidak dipindahkan. Sampel bukti historis aktual belum tersedia di basis testing dan verifikasi fungsional menunggu UAT Owner.
+
 ## Penguncian konfigurasi Google Sheets
 
 Sync, edit, dan hapus konfigurasi kini memakai kunci cache yang sama per konfigurasi. Sebelumnya sync memakai kunci sesi MariaDB lewat pool, terpisah dari kunci edit dan hapus. Scope dibaca kembali setelah kunci diperoleh agar operasi memakai konfigurasi dan hak akses terkini. DEV menggunakan cache database. Perilaku cache array pada pengujian mengikuti konfigurasi sebelumnya. Image Go API commit `dc200ff` telah dibangun dan container DEV berstatus `healthy`. Validasi konkurensi dan sync live menunggu UAT Owner. Matriks 45 area tetap 18 FULL PASS dan 27 PARTIAL.

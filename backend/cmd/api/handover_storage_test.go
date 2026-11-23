@@ -21,7 +21,7 @@ func TestPublicStorageExcludesLegacyHandoverProof(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	handler := publicStorageHandler(http.NotFoundHandler(), root)
+	handler := publicStorageHandler(http.NotFoundHandler(), root, nil)
 	for _, test := range []struct {
 		path string
 		want int

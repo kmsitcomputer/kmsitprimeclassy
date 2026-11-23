@@ -17,7 +17,7 @@ The API uses local database `primeclassy_go_local` and repository-root `storage/
 
 ## Storage and database safety
 
-- Route file publik diteruskan ke Go API. Bukti serah terima Gudang dan ekspedisi yang baru berada di `storage/private`. API menyajikan bukti lama dari `storage/public` setelah memeriksa akses order atau cabang. Reverse proxy perlu meneruskan `/storage/*` ke Go agar pengecualian direktori lampiran lama berlaku.
+- Route file publik diteruskan ke Go API. Bukti serah terima Gudang dan ekspedisi yang baru berada di `storage/private`. API menyajikan bukti lama dari `storage/public` setelah memeriksa akses order atau cabang. Reverse proxy perlu meneruskan `/storage/*` ke Go agar pengecualian koleksi privat dan bukti ekspedisi historis yang ditautkan pada shipment berlaku.
 - Keep the imported database and storage snapshot intact. Backups belong outside the repository.
 - The Go migrator is additive: it provisions Go runtime tables and explicit Owner-authorized Go-only extensions to existing business tables. Never point it or tests at production; every database mutation still requires an isolated `_test`/`_testing` target unless a separate deployment mandate authorizes otherwise.
 - Test databases must be named with `_test` or `_testing`. The Go test runner rejects other names.

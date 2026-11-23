@@ -4,6 +4,10 @@
 
 ## Executive summary
 
+### Akses bukti ekspedisi historis
+
+Bukti historis yang ditautkan pada metadata serah terima RajaOngkir kini dikecualikan dari penyajian file publik serta daftar dan penghapusan media generik. Koordinator cabang tetap memakai endpoint bukti ekspedisi yang memeriksa hak akses. Aturan ini memakai relasi metadata shipment sehingga bukti pengantaran Kurir pada koleksi lama yang sama tetap dapat dibaca melalui jalur existing. File dan data lama tidak dipindahkan. Sampel bukti historis aktual belum tersedia di basis testing dan verifikasi fungsional menunggu UAT Owner.
+
 ### Penguncian konfigurasi Google Sheets
 
 Sync, edit, dan hapus konfigurasi kini memakai kunci cache yang sama per konfigurasi. Sebelumnya sync memakai kunci sesi MariaDB lewat pool, terpisah dari kunci edit dan hapus. Scope dibaca kembali setelah kunci diperoleh agar operasi memakai konfigurasi dan hak akses terkini. DEV menggunakan cache database. Perilaku cache array pada pengujian mengikuti konfigurasi sebelumnya. Validasi konkurensi dan sync live menunggu UAT Owner, tanpa perubahan pada matriks 45 area.
