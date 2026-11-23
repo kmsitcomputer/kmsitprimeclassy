@@ -50,7 +50,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. Functional st
 | consent-events | 4 | PASS — order context/event reads, role gate, owner scope and browser render verified |
 | Consent | 2 | BLOCKED — SMTP terautentikasi; verifikasi inbox penerima testing dan OTP Consent masih tertunda |
 | CRM | 16 | PARTIAL — branch list/filter and empty state verified; write, OTP and IDOR paths remain open |
-| dashboard | 2 | PARTIAL — role dashboard reads sampled; metric reconciliation and full role matrix remain open |
+| dashboard | 2 | PARTIAL — Super Admin/Agen dan Gudang UI/API diuji; sebagian ringkasan cocok dengan DB, role lain dan rekonsiliasi penuh terbuka |
 | delivery-refusals | 3 | PARTIAL — terminal-state rejection and role denial verified; positive reverse-custody path remains open |
 | Dispatch | 9 | PARTIAL — fulfillment/assignment path sampled; complete denial and concurrency matrix remains open |
 | Integrations — Google Sheets | 7 | PARTIAL — akses dan dua sync live terekonsiliasi; cakupan dataset dan role belum lengkap |
@@ -77,7 +77,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. Functional st
 | Shipping & delivery | 9 | PARTIAL — live RajaOngkir, ORS and KMSIT quote paths verified; provider negative/fallback matrix remains open |
 | Inventory — agent | 3 | PARTIAL — order fulfillment/stock movement sampled; concurrency and over-request remain open |
 | Inventory — sub stock | 10 | PARTIAL — own stock/request reads verified; writes and cross-Sub isolation remain open |
-| User management | 8 | PARTIAL — Agent/branch account workflows sampled; full CRUD and cross-Agent matrix remain open |
+| User management | 8 | PARTIAL — create/read/update/status/delete akun Gudang cabang dan RBAC teruji; konversi/reassignment dan cross-Agent matrix terbuka |
 | Inventory — warehouse stock | 1 | PARTIAL — order receipt and addition rejection sampled; positive addition lifecycle remains open |
 | Inventory — warehouse | 49 | PARTIAL — receive/reject/fulfillment paths sampled; full state/concurrency matrix remains open |
 
@@ -808,5 +808,16 @@ Invoice masih PARTIAL: fixture tidak memiliki order dengan lebih dari satu trans
 **Promotions tetap PARTIAL.** Admin membuat/mengubah status/menghapus diskon produk dan voucher melalui UI; seluruh GET/POST/PATCH/DELETE kedua resource merespons 200/201 sesuai operasi. Payload voucher bernilai nol ditolak 422 (`value`). Produk target id 1 dengan diskon aktif 10% mengubah checkout quote dari Rp53.500 (inactive) menjadi Rp49.000 (active), tepat selisih Rp4.500 pada harga item; quote keduanya 200. Voucher produk yang aktif memberi quote 200 dengan `discount_amount=Rp5.000`; kode tak dikenal dan voucher setelah dinonaktifkan masing-masing 422 (`voucher_code`). Dua preview quote tidak mengonsumsi batas satu penggunaan (`used_count=0`). Super Admin membaca cabang efektif dan cabang eksplisit; cabang lain terdaftar kosong. Sales mendapat 403, anon 401. Tidak ada page error.
 
 Cleanup lewat API/UI selesai. SQL read-only mengonfirmasi nol baris dengan marker voucher/diskon QA, tetap 6 order dan 14 komisi. Karena stok produk testing tidak cukup untuk order yang berhasil, belum ada pembayaran order uji yang dapat membuktikan konsumsi voucher, batas penggunaan, dan dampak order/ledger. Tidak ada order atau payment yang dibuat, sehingga acceptance promosi lintas order belum lengkap dan status tidak dinaikkan. Perilaku pricing dicatat sebagai output quote, bukan nilai yang diubah oleh client.
+
+**Matriks terkini:** 18 FULL PASS, 26 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN. Verdict tetap `IN PROGRESS`.
+
+
+### Pengguna dan Dashboard Gudang (23 November 2026)
+
+Agen membuka halaman Pengguna, melihat roster, lalu membuat akun Gudang sintetis tanpa efek email/OTP. Data valid terikat ke `agent_id=10`; payload create invalid ditolak 422 sebelum row dibuat. Detail baca 200, update nama/status menjadi nonaktif lalu aktif melalui UI, dan GET detail mengonfirmasi nilai tersimpan. Sales dapat membaca roster tetapi POST create ditolak 403; anonim GET ditolak 401. Agen menghapus akun melalui UI (soft delete); endpoint detail sesudahnya 404. SQL read-only mengonfirmasi satu tombstone QA saja, nol akun aktif QA, nol row `couriers`, serta dua event audit create/delete. Order dan komisi tetap 6/14.
+
+Akun Gudang testing tersebut login ke dashboard browser tanpa error. `/auth/me` 200 menunjukkan role Gudang pada cabang yang sama, `/dashboard/kpis` 200 dengan projection `available_stock`, dan `/dashboard/summary` 403 sesuai matriks endpoint. Dashboard merender kartu “Stok Tersedia”. Tidak ada transaksi atau stok yang berubah. Menggabungkan hasil ini dengan pembacaan role Super Admin/Agen/Admin/Korsal/Sales sebelumnya meningkatkan cakupan dashboard, namun role finance/courier/coordinator/Sub dan rekonsiliasi metrik Gudang belum terverifikasi; area Dashboard tetap PARTIAL.
+
+Area User management juga PARTIAL: create/list/show/update/delete terverifikasi dan rollback bisnis melalui soft-delete, tetapi konversi Sales↔Sub, reassignment referral, dan IDOR lintas Agen belum lengkap. Akun sintetis dihapus melalui behavior resmi; audit trail tetap tersimpan sesuai kontrak.
 
 **Matriks terkini:** 18 FULL PASS, 26 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN. Verdict tetap `IN PROGRESS`.

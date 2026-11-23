@@ -514,3 +514,12 @@ Baseline `2e35dfc`, branch `main`. Kode `eeaca72` mempertahankan berat NULL seba
 - Cleanup marker QA nol; order tetap 6, komisi 14. Tanpa order valid akibat stok testing, redemption/order consumption belum dibuktikan; Promotions tetap PARTIAL. Matrix 18 PASS / 26 PARTIAL / 1 BLOCKED.
 
 **LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL yang dapat diselesaikan di database testing. Untuk Promotions, siapkan stok lewat alur Gudang resmi dan uji pemakaian voucher pada order testing sebelum status PASS. Jangan gunakan direct stock edits atau pembayaran nyata.
+
+
+### User management dan Dashboard Gudang (23 November 2026)
+
+- Agen menggunakan UI Pengguna untuk membuat akun Gudang QA di cabangnya, membaca detail 200, memperbarui nama/status inactive→active dan menghapus akun lewat soft-delete UI; detail setelah delete 404. Payload create invalid 422, Sales create 403 (roster GET 200), anonymous GET 401. Gudang session uji menunjukkan `/auth/me` 200, `/dashboard/kpis` 200 dengan `available_stock`, `/dashboard/summary` 403, dan kartu UI tampil tanpa page error.
+- Akun QA tidak mengirim email; DB testing setelah cleanup: deleted marker saja, tidak ada akun aktif/courier row, dua audit events; order 6/komisi 14. Tidak ada perubahan stok/order/komisi. Role conversion, referral reassignment, foreign-agent IDOR dan rekonsiliasi KPI Gudang belum selesai. User management dan Dashboard tetap PARTIAL.
+- Matriks 18 PASS, 26 PARTIAL, 1 BLOCKED, 0 FAIL/NOT RUN. Synthetic password hanya di skrip private sementara, tidak masuk repo/output.
+
+**LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL lainnya. Jangan membuat klaim PASS untuk Dashboard/User management sebelum role matrix, seluruh endpoint terkait dan integrity/error cases terverifikasi. Consent tetap BLOCKED untuk inbox OTP.
