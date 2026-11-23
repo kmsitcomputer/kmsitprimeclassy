@@ -821,3 +821,15 @@ Akun Gudang testing tersebut login ke dashboard browser tanpa error. `/auth/me` 
 Area User management juga PARTIAL: create/list/show/update/delete terverifikasi dan rollback bisnis melalui soft-delete, tetapi konversi Sales↔Sub, reassignment referral, dan IDOR lintas Agen belum lengkap. Akun sintetis dihapus melalui behavior resmi; audit trail tetap tersimpan sesuai kontrak.
 
 **Matriks terkini:** 18 FULL PASS, 26 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN. Verdict tetap `IN PROGRESS`.
+
+### Dashboard Keuangan dan rekonsiliasi cabang (23 November 2026)
+
+Akun Keuangan sintetis dibuat pada `primeclassy_testing` oleh Agen untuk satu session, dibatasi ke branch 10, lalu di-soft-delete melalui API. Chromium membuka `/dashboard/finance` dengan lima kartu dan nol alert/error. `GET /reports/finance-summary` 200 dengan total 4 order, transaksi paid Rp104.320, diterima Rp111.480, outstanding Rp98.500, DP outstanding Rp45.000, refund Rp45.000; `/reports/finance-orders` 200 dan memuat 4 row. Hasil SQL read-only branch 10 cocok untuk lima nilai utama: count 4 / 104.320 / 111.480 / 98.500 / 45.000. Refund cocok dari Rp0 penyesuaian item + Rp45.000 retur. `/dashboard/summary` dan `/dashboard/kpis` memberi 403 bagi Keuangan sesuai route policy; Sales ditolak 403 pada kedua finance reports. Akun QA menjadi tombstone, tidak aktif. Order dan komisi tetap 6/14.\n\nDashboard tetap PARTIAL: role Keuangan kini memiliki bukti browser/API/DB, tetapi UI dan metrik role Kurir, Koordinator, Sub, serta rekonsiliasi Gudang belum lengkap. Tidak ada transaksi baru atau perubahan ledger.\n\n**Matriks terkini:** 18 FULL PASS, 26 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN. Verdict tetap `IN PROGRESS`.\nEOF
+cat >> docs/22-IMP011-CHECKPOINT.md <<'EOF'
+
+### Dashboard Keuangan (23 November 2026)
+
+- Akun Keuangan testing baru dibuat terbatas branch 10, dibaca lewat browser `/dashboard/finance` (lima kartu, nol error), lalu di-soft-delete. Ringkasan finance 200; API memuat 4 finance order. Nilai API cocok dengan SQL read-only: order 4; transaksi paid 104320; received 111480; outstanding 98500; DP outstanding 45000; refund 45000 (adjustment 0 + return 45000). Dashboard summary/KPI Keuangan 403 sesuai role; Sales finance endpoints 403.
+- Order/komisi tetap 6/14; satu tombstone akun Finance QA tidak aktif, tidak ada order/refund/ledger baru. Dashboard dan User management tetap PARTIAL; matriks total 18 PASS/26 PARTIAL/1 BLOCKED.
+
+**LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL yang tersisa dan jangan mengulang PASS. Untuk Dashboard, role Courier/Coordinator/Sub dan reconciliation gudang masih perlu bukti dengan session fixture yang sah.
