@@ -68,7 +68,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. Functional st
 | Payments — proofs | 1 | PARTIAL — synthetic transfer proof approved; reject/idempotency cases remain open |
 | Catalog — products | 17 | PARTIAL — product draft/variation workflows sampled; full CRUD and role matrix remain open |
 | Profile | 11 | PARTIAL — Agent profile save/reload sampled; validation and cross-Agent access remain open |
-| Promotions | 8 | PARTIAL — voucher validation/create/delete sampled; redemption/discount and scope matrix remain open |
+| Promotions | 8 | PARTIAL — CRUD/toggle voucher dan diskon, validasi, scope, serta checkout quote terverifikasi; redemption order belum teruji |
 | Referral | 1 | PARTIAL — reuse dan atribusi dua cabang terverifikasi; dampak order/komisi pada skenario negatif masih terbuka |
 | Regions | 4 | PASS — dropdown bertingkat dan empat endpoint positif; parent wajib/unknown diuji; akses publik dan kontrak browser cocok |
 | Reporting | 17 | PARTIAL — five tabs and role denial tested; ledger reconciliation/export matrix remains open |
@@ -801,3 +801,12 @@ Invoice masih PARTIAL: fixture tidak memiliki order dengan lebih dari satu trans
 **Catalog management, PARTIAL → PASS untuk dua rute aktif.** Browser Chromium pada build terbaru membuka `/dashboard/products` sebagai Agen dan Admin; judul “Produk & Kategori”, kategori, dan tabel 8 produk tampil tanpa page error. Kedua role mendapat 200 pada `GET /manage/products` dan `GET /manage/products/1`; detail produk berisi record. Filter status tidak valid menghasilkan 422 pada field `status`. Sales menerima 403 untuk list/detail; anonymous menerima 401 untuk kedua rute. Jumlah tabel tetap 8 produk dan 3 variasi sebelum/sesudah. Tidak ada write. CRUD produk/variasi, foto, fee dan impor/ekspor dinilai pada area API masing-masing; status ini hanya mencakup dua endpoint management list/detail pada matriks.
 
 **Matriks terkini:** 18 FULL PASS, 26 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN dari 45 area. Verdict tetap `IN PROGRESS`.
+
+
+### Promosi dan checkout quote (23 November 2026)
+
+**Promotions tetap PARTIAL.** Admin membuat/mengubah status/menghapus diskon produk dan voucher melalui UI; seluruh GET/POST/PATCH/DELETE kedua resource merespons 200/201 sesuai operasi. Payload voucher bernilai nol ditolak 422 (`value`). Produk target id 1 dengan diskon aktif 10% mengubah checkout quote dari Rp53.500 (inactive) menjadi Rp49.000 (active), tepat selisih Rp4.500 pada harga item; quote keduanya 200. Voucher produk yang aktif memberi quote 200 dengan `discount_amount=Rp5.000`; kode tak dikenal dan voucher setelah dinonaktifkan masing-masing 422 (`voucher_code`). Dua preview quote tidak mengonsumsi batas satu penggunaan (`used_count=0`). Super Admin membaca cabang efektif dan cabang eksplisit; cabang lain terdaftar kosong. Sales mendapat 403, anon 401. Tidak ada page error.
+
+Cleanup lewat API/UI selesai. SQL read-only mengonfirmasi nol baris dengan marker voucher/diskon QA, tetap 6 order dan 14 komisi. Karena stok produk testing tidak cukup untuk order yang berhasil, belum ada pembayaran order uji yang dapat membuktikan konsumsi voucher, batas penggunaan, dan dampak order/ledger. Tidak ada order atau payment yang dibuat, sehingga acceptance promosi lintas order belum lengkap dan status tidak dinaikkan. Perilaku pricing dicatat sebagai output quote, bukan nilai yang diubah oleh client.
+
+**Matriks terkini:** 18 FULL PASS, 26 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN. Verdict tetap `IN PROGRESS`.

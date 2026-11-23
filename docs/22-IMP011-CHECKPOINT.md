@@ -505,3 +505,12 @@ Baseline `2e35dfc`, branch `main`. Kode `eeaca72` mempertahankan berat NULL seba
 - Matriks terbaru 18 FULL PASS, 26 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN. Dashboard dan Invoices tetap PARTIAL; ringkasan bukti tambahan ada di audit terbaru.
 
 **LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL berikutnya dengan workflow browser dan DB terisolasi. Jangan ulangi PASS tanpa regresi terarah; jangan klaim IMP-011 selesai sebelum semua area aktif memenuhi acceptance.
+
+
+### Promosi dan checkout quote (23 November 2026)
+
+- Admin UI membuat/mengubah/menghapus diskon dan voucher; seluruh 8 route CRUD memberi status yang diharapkan. Voucher value 0 422. Agen Super Admin branch read diuji, Sales 403, anonim 401.
+- Quote browser/API: diskon produk 10% menghasilkan total Rp49.000 aktif dibanding Rp53.500 nonaktif (delta harga produk Rp4.500); voucher fixed Rp5.000 menghasilkan quote 200; kode invalid/nonaktif 422. Preview tidak mengonsumsi `used_count`.
+- Cleanup marker QA nol; order tetap 6, komisi 14. Tanpa order valid akibat stok testing, redemption/order consumption belum dibuktikan; Promotions tetap PARTIAL. Matrix 18 PASS / 26 PARTIAL / 1 BLOCKED.
+
+**LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL yang dapat diselesaikan di database testing. Untuk Promotions, siapkan stok lewat alur Gudang resmi dan uji pemakaian voucher pada order testing sebelum status PASS. Jangan gunakan direct stock edits atau pembayaran nyata.
