@@ -551,3 +551,12 @@ Baseline `2e35dfc`, branch `main`. Kode `eeaca72` mempertahankan berat NULL seba
 - `git diff --check` setelah report/checkpoint edit; tidak ada source change sehingga tidak menjalankan suite source.
 
 **LANGKAH BERIKUTNYA:** review diff, commit audit/checkpoint tanpa `backend/smtp.text`, lalu lanjutkan partials dengan real browser/API evidence. Uji payment proof verification di test-only dengan artefak eksplisit sintetis dan tanpa gateway; lanjut fulfillment tanpa carrier booking. Provider decryption/OTP inbox tetap blocker Owner bila key/inbox tidak tersedia.
+
+
+### Bukti pembayaran simulasi (23 November 2026)
+
+- File PNG dibuat oleh test browser dan ditandai terang “SIMULASI TESTING — BUKAN BUKTI TRANSAKSI NYATA”; hanya `/private/tmp/imp011-pw`, tidak masuk repo. Konsumen upload order #14 200; Admin verify denied 403; Finance testing branch 10 approve 200; replay approve 422. Order #14 payment `paid`, verification `verified`, nominal 42.500 dalam `primeclassy_testing` saja.
+- Pada order #13, Konsumen upload image simulasi 200; Finance reject dengan alasan tidak ada dana nyata 200; replay reject 422. Order tetap diterima secara operasional, payment projection `failed`, verification rejected, verified amount 0. Finance test users telah soft-deleted dan detail 404.
+- SQL read-only: dua verification rows (#14 verified Rp42.500; #13 rejected dengan verified Rp0); email payment events tiga baris semua `skipped`, `sent_at` kosong, mail jobs 0. Tidak ada dana/payment gateway atau outbound email. `Payments — proofs` tetap PARTIAL (invalid MIME/size dan cross-owner belum lengkap). Matrix 18 PASS/26 PARTIAL/1 BLOCKED.
+
+**LANGKAH BERIKUTNYA:** lanjutkan workflow operasional order14 yang sudah terbayar secara simulasi melalui status proses dan Gudang/fulfillment; pastikan efek movement/stock request terekonsiliasi. Recheck email/notification skipped. Pertahankan catatan tegas bahwa paid hanya status sintetis test DB.

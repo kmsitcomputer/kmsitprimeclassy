@@ -65,7 +65,7 @@ The route counts below are the checked-in IMP-010 parity snapshot. Functional st
 | Orders — item receipts | 2 | PASS — penerimaan bertahap, idempotensi, batas jumlah, konkurensi, dan akses cabang terverifikasi |
 | Orders | 25 | PARTIAL — browser order creation 201 and duplicate cancellation verified in testing DB; payment/fulfillment and broader role/idempotency matrix remain open |
 | CMS — pages | 1 | PASS — admin lifecycle, public translations and access checks verified |
-| Payments — proofs | 1 | PARTIAL — synthetic transfer proof approved; reject/idempotency cases remain open |
+| Payments — proofs | 1 | PARTIAL — marked-simulation proof approved/rejected; role denial and replay rejection verified; invalid media/owner matrix remains open |
 | Catalog — products | 17 | PARTIAL — product draft/variation workflows sampled; full CRUD and role matrix remain open |
 | Profile | 11 | PARTIAL — Agent profile save/reload sampled; validation and cross-Agent access remain open |
 | Promotions | 8 | PARTIAL — CRUD/toggle, quote, satu redemption real order, increment used_count dan penolakan saat kuota habis terverifikasi; role/limit/rollback matrix terbuka |
@@ -853,3 +853,14 @@ Checkout, Orders, Promotions, Inventory dan Warehouse tetap PARTIAL karena statu
 Voucher tetap aktif tetapi kuotanya habis; tidak dihapus karena order historis merujuk ke row tersebut. Tidak ada email outbound (`email_messages=0`). DB testing pada akhir probe berisi 9 orders / 20 commissions; order #12 canceled, #13 dan #14 unpaid/diterima. Stok final Agent 10 produk 1 Transit 11, reserved 7, available 4; tidak ada commitment deficit. Primary lokal hanya dibaca. Promotions masih PARTIAL karena role/cross-agent, transaksi paralel batas satu, invalid date/target, dan rollback/error matrix lain masih belum diuji.
 
 Matriks tetap **18 PASS, 26 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN**. Checkout, Orders, Payments, Inventory/Warehouse dan provider shipping tetap PARTIAL; Consent tetap BLOCKED untuk bukti inbox OTP. IMP-011 tetap `IN PROGRESS`.
+
+
+### Simulasi proof transfer dan verifikasi payment (23 November 2026)
+
+**Payment workflow diuji hanya dalam `primeclassy_testing`, tanpa dana nyata.** Browser membentuk PNG sintetis yang diberi tulisan “SIMULASI TESTING — BUKAN BUKTI TRANSAKSI NYATA”. Konsumen upload ke order #14 (voucher order, total Rp42.500), POST proof 200 dan status verification `pending`. Admin yang tidak memiliki permission verifikasi menerima 403 tanpa mutasi. Akun Keuangan sementara, branch 10, menyetujui dari UI; POST verify 200, order tetap `diterima`, payment transaction `paid`, verification `verified`, nominal tercatat Rp42.500. Replay verify ditolak 422. Akun Finance dibersihkan lewat soft-delete resmi oleh Agen; detail 404.
+
+Untuk order #13 (tanpa voucher, Rp47.500), Konsumen mengunggah PNG simulasi yang sama. Keuangan menolak dengan alasan eksplisit bahwa dana nyata tidak diterima; POST verify/reject 200, order payment projection berubah `failed`, verification `rejected`, `verified_amount=0`. Replay reject 422. DB read-only menunjukkan dua verification row: #14 `verified`, submitted/verified 42.500; #13 `rejected`, submitted 47.500, verified 0. Pembayaran/commission hanya test ledger; tidak ada gateway, bank transfer, atau bukti nyata. Order13 tetap status operasional `diterima` dan belum diproses.
+
+Notifikasi email pembayaran pada test config tidak terkirim: tiga event ledger tercatat `skipped`, `sent_at` kosong, nol mail jobs, tidak ada worker container. Outbound email tidak terjadi. DB test berisi 9 order / 20 komisi; tidak ada finance QA aktif. Primary local SELECT-only; production tak tersentuh. `Payments — proofs` tetap PARTIAL karena upload invalid MIME/size, foreign-order ownership, invalid-data matrix dan role penuh belum semua diuji. Order14 kini siap untuk workflow pemrosesan/Gudang setelah status pembayaran test `paid`; jangan menafsirkannya sebagai transaksi nyata.
+
+Matriks tetap **18 PASS, 26 PARTIAL, 1 BLOCKED, 0 FAIL, 0 NOT RUN**; IMP-011 `IN PROGRESS`.
