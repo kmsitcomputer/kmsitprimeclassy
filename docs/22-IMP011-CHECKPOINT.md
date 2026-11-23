@@ -523,3 +523,10 @@ Baseline `2e35dfc`, branch `main`. Kode `eeaca72` mempertahankan berat NULL seba
 - Matriks 18 PASS, 26 PARTIAL, 1 BLOCKED, 0 FAIL/NOT RUN. Synthetic password hanya di skrip private sementara, tidak masuk repo/output.
 
 **LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL lainnya. Jangan membuat klaim PASS untuk Dashboard/User management sebelum role matrix, seluruh endpoint terkait dan integrity/error cases terverifikasi. Consent tetap BLOCKED untuk inbox OTP.
+
+### Dashboard Keuangan (23 November 2026)
+
+- Akun Keuangan testing dibuat terbatas branch 10, diverifikasi lewat browser `/dashboard/finance` (lima kartu, nol error), kemudian di-soft-delete. Finance summary 200, finance orders 200 dengan 4 baris. Nilai API cocok dengan SQL read-only: 4 order; transaksi paid 104320; received 111480; outstanding 98500; DP outstanding 45000; refunds 45000 (adjustment 0 + return 45000). Dashboard summary/KPI Keuangan 403 sesuai role; Sales finance endpoints 403.
+- Order/komisi tetap 6/14; satu tombstone QA nonaktif. Tidak ada order/refund/ledger baru. Dashboard dan User management tetap PARTIAL; matrix 18 PASS / 26 PARTIAL / 1 BLOCKED.
+
+**LANGKAH BERIKUTNYA:** lanjutkan area PARTIAL; role Courier/Coordinator/Sub dan rekonsiliasi Gudang masih perlu session test yang sah untuk Dashboard.
