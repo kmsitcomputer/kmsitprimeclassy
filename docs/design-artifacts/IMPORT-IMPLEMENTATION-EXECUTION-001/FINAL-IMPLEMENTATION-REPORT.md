@@ -84,3 +84,8 @@ Three **Pending** checkpoints are Owner-controlled: live Google credential/ACL a
 ## Historical evidence (superseded)
 
 Earlier report iterations recorded lower checkpoint counts, unavailable browser/runtime conditions, and pre-rebuild local hashes. Those dated observations are superseded by the current sections above and must not be treated as current status. Historical test totals and old schema endpoints are also superseded; current evidence is recorded in the current verification section.
+
+## Final delivery record
+
+- Import Transaksi implementation commit: `f06b4d803acac1a8e0d5dc394122e620d29f3c78` (`feat(import): complete transaction import workflow`). It contains 98 selectively staged files; Sub-stock and other unrelated working-tree changes were excluded.
+- Review package: `PrimeClassy-IMPORT-IMPLEMENTATION-EXECUTION-001-Review-Package.zip` at repository root. The package is refreshed with this report, current tracker/evidence, latest SPA build, and current visual captures.
