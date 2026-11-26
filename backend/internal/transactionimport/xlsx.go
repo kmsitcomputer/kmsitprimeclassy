@@ -414,7 +414,7 @@ func ReadXLSX(data []byte) (SourceWorkbook, error) {
 	}
 	hasGuide := false
 	for _, name := range sheetNames {
-		if strings.TrimSpace(name) == importWorksheets[0] {
+		if canonicalGuideSheetName(name) {
 			hasGuide = true
 			break
 		}
@@ -431,7 +431,7 @@ func ReadXLSX(data []byte) (SourceWorkbook, error) {
 	styleFormats := make(map[int]string)
 	dataSheetCount := 0
 	for _, name := range sheetNames {
-		if name == importWorksheets[0] {
+		if canonicalGuideSheetName(name) {
 			continue
 		}
 		if strings.TrimSpace(name) == "" {
@@ -456,6 +456,15 @@ func ReadXLSX(data []byte) (SourceWorkbook, error) {
 		return SourceWorkbook{}, ErrInvalidWorkbook
 	}
 	return source, nil
+}
+
+func canonicalGuideSheetName(title string) bool {
+	switch strings.ToLower(strings.TrimSpace(title)) {
+	case "panduan pengisian", "petunjuk":
+		return true
+	default:
+		return false
+	}
 }
 
 func readSheet(book *excelize.File, iter *excelize.Rows, name string, totalCells *int, metadata map[string]xlsxCellMetadata, styleFormats map[int]string) ([][]SourceCell, error) {

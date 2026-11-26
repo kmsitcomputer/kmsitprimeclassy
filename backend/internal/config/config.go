@@ -41,6 +41,9 @@ type Config struct {
 	// StorageRoot is the private local disk root (Laravel: storage/app). Consent evidence
 	// lands under consent/evidence relative to it.
 	StorageRoot string
+	// TransactionImportExampleAgentID scopes the private, owner-supplied real-data
+	// example workbook. Zero disables that workbook.
+	TransactionImportExampleAgentID int64
 
 	// AppKey is Laravel's APP_KEY. The Go service needs it ONLY to READ values Laravel encrypted (the
 	// agent shipping-provider credentials). It is never used to encrypt anything Go owns.
@@ -264,22 +267,25 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 
 	cfg := Config{
-		Env:          env,
-		AppKey:       getenv("APP_KEY"),
-		HTTPAddr:     defaultStr(getenv("HTTP_ADDR"), ":8081"),
-		PublicURL:    strings.TrimRight(strings.TrimSpace(getenv("APP_URL")), "/"),
-		MediaRoot:    strings.TrimSpace(getenv("MEDIA_ROOT")),
-		StorageRoot:  strings.TrimSpace(getenv("STORAGE_ROOT")),
-		DB:           db,
-		Session:      sess,
-		HTTP:         httpCfg,
-		Log:          logCfg,
-		Shipping:     shippingCfg,
-		GoogleSheets: googleSheetsCfg,
-		CacheStore:   cacheStore,
-		CachePrefix:  cachePrefix,
+		Env:                             env,
+		AppKey:                          getenv("APP_KEY"),
+		HTTPAddr:                        defaultStr(getenv("HTTP_ADDR"), ":8081"),
+		PublicURL:                       strings.TrimRight(strings.TrimSpace(getenv("APP_URL")), "/"),
+		MediaRoot:                       strings.TrimSpace(getenv("MEDIA_ROOT")),
+		StorageRoot:                     strings.TrimSpace(getenv("STORAGE_ROOT")),
+		TransactionImportExampleAgentID: int64(defaultInt(getenv("TRANSACTION_IMPORT_EXAMPLE_AGENT_ID"), 0)),
+		DB:                              db,
+		Session:                         sess,
+		HTTP:                            httpCfg,
+		Log:                             logCfg,
+		Shipping:                        shippingCfg,
+		GoogleSheets:                    googleSheetsCfg,
+		CacheStore:                      cacheStore,
+		CachePrefix:                     cachePrefix,
 	}
-
+	if cfg.TransactionImportExampleAgentID < 0 {
+		add("TRANSACTION_IMPORT_EXAMPLE_AGENT_ID must be zero or a positive user ID")
+	}
 	if len(errs) > 0 {
 		return Config{}, errors.New("invalid configuration:\n  - " + strings.Join(errs, "\n  - "))
 	}

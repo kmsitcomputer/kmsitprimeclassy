@@ -36,6 +36,7 @@ export interface ImportTemplateMetadata {
   business_namespaces: ImportNamespace[]
   templates?: { blank: string; example: string }
   google_sheets_available?: boolean
+  example_available?: boolean
 }
 
 export interface ImportCapture {

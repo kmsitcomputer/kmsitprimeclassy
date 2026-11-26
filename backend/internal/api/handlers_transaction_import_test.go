@@ -34,6 +34,95 @@ func TestImportOperationVersionsDecodePreviewContract(t *testing.T) {
 	}
 }
 
+func TestTransactionImportExampleDownloadUsesAgentAndExistingBranchScope(t *testing.T) {
+	branch := int64(266)
+	otherBranch := int64(267)
+	cases := []struct {
+		name  string
+		actor *auth.User
+		want  bool
+	}{
+		{"super admin", &auth.User{ID: 1, Role: "super_admin", Status: "active"}, true},
+		{"owner agent", &auth.User{ID: 266, Role: "agen", Status: "active", AgentID: &branch}, true},
+		{"other agent", &auth.User{ID: 267, Role: "agen", Status: "active", AgentID: &otherBranch}, false},
+		{"agent with forged branch", &auth.User{ID: 267, Role: "agen", Status: "active", AgentID: &branch}, false},
+		{"assigned admin", &auth.User{ID: 12, Role: "admin", Status: "active", AgentID: &branch}, true},
+		{"other branch admin", &auth.User{ID: 13, Role: "admin", Status: "active", AgentID: &otherBranch}, false},
+		{"finance", &auth.User{ID: 14, Role: "keuangan", Status: "active", AgentID: &branch}, false},
+		{"inactive owner", &auth.User{ID: 266, Role: "agen", Status: "suspended", AgentID: &branch}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := canDownloadTransactionImportExample(tc.actor, 266); got != tc.want {
+				t.Fatalf("canDownloadTransactionImportExample()=%v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestTransactionImportExampleStorageRequiresPrivateRegularFile(t *testing.T) {
+	root := t.TempDir()
+	server := &Server{cfg: config.Config{StorageRoot: root, TransactionImportExampleAgentID: 266}}
+	path := server.transactionImportExamplePath()
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("private workbook"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !server.transactionImportExampleExists() {
+		t.Fatal("private workbook should be available")
+	}
+	data, err := server.readTransactionImportExample()
+	if err != nil || string(data) != "private workbook" {
+		t.Fatalf("read private workbook: %q, %v", data, err)
+	}
+	if err := os.Chmod(path, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if server.transactionImportExampleExists() {
+		t.Fatal("workbook with group/world permissions must not be advertised")
+	}
+	if _, err := server.readTransactionImportExample(); err == nil {
+		t.Fatal("workbook with group/world permissions must not be served")
+	}
+}
+
+func TestTransactionImportExampleHandlerDoesNotExposeWorkbookAcrossAgentScope(t *testing.T) {
+	root := t.TempDir()
+	server := &Server{cfg: config.Config{StorageRoot: root, TransactionImportExampleAgentID: 266}}
+	path := server.transactionImportExamplePath()
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	const workbook = "approved-private-example"
+	if err := os.WriteFile(path, []byte(workbook), 0600); err != nil {
+		t.Fatal(err)
+	}
+	request := func(actor *auth.User) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/agent/transaction-imports/templates/example", nil)
+		r.SetPathValue("template", "example")
+		r = r.WithContext(withState(r.Context(), &requestState{User: actor, Locale: "id"}))
+		w := httptest.NewRecorder()
+		server.handleTransactionImportTemplateDownload(w, r)
+		return w
+	}
+	branchOwner := int64(266)
+	otherBranch := int64(267)
+	allowed := request(&auth.User{ID: 266, Role: "agen", AgentID: &branchOwner, Status: "active"})
+	if allowed.Code != http.StatusOK || allowed.Body.String() != workbook || allowed.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("owner download status=%d cache=%q body=%q", allowed.Code, allowed.Header().Get("Cache-Control"), allowed.Body.String())
+	}
+	denied := request(&auth.User{ID: 267, Role: "agen", AgentID: &otherBranch, Status: "active"})
+	if denied.Code != http.StatusNotFound || strings.Contains(denied.Body.String(), workbook) {
+		t.Fatalf("foreign Agent download status=%d body=%q", denied.Code, denied.Body.String())
+	}
+	unauthenticated := request(nil)
+	if unauthenticated.Code != http.StatusNotFound || strings.Contains(unauthenticated.Body.String(), workbook) {
+		t.Fatalf("unauthenticated direct handler status=%d body=%q", unauthenticated.Code, unauthenticated.Body.String())
+	}
+}
+
 func TestImportPaymentPreviewKeepsSourceDeclarationUnverified(t *testing.T) {
 	order := transactionimport.NormalizedOrder{Payments: []map[string]transactionimport.FieldValue{{
 		"source_payment_ref":  {Normalized: "PAY-01"},

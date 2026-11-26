@@ -76,6 +76,53 @@ func TestReadApprovedWorkbooks(t *testing.T) {
 	}
 }
 
+func TestReadFinalApprovedWorksheetNamesAndAutodetectsColumns(t *testing.T) {
+	f := excelize.NewFile()
+	if err := f.SetSheetName("Sheet1", "Petunjuk"); err != nil {
+		t.Fatal(err)
+	}
+	for _, sheet := range []string{"Pesanan", "Items", "PaymentEvents"} {
+		if _, err := f.NewSheet(sheet); err != nil {
+			t.Fatal(err)
+		}
+	}
+	physical := map[string]string{"Pesanan": "Pesanan", "Detail Pesanan": "Items", "Pembayaran": "PaymentEvents"}
+	columns := map[string]int{}
+	for _, raw := range ContractFields() {
+		sheet := raw["worksheet_display_name"].(string)
+		field := raw["canonical_field"].(string)
+		header := raw["display_header"].(string)
+		column := columns[sheet] + 1
+		columns[sheet] = column
+		cell, err := excelize.CoordinatesToCellName(column, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.SetCellValue(physical[sheet], cell, header); err != nil {
+			t.Fatalf("write %s header %s: %v", field, header, err)
+		}
+	}
+	data, err := f.WriteToBuffer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	workbook, err := ReadXLSX(data.Bytes())
+	if err != nil {
+		t.Fatalf("ReadXLSX final approved sheet names: %v", err)
+	}
+	mapping, err := ResolveHeaders(workbook)
+	if err != nil {
+		t.Fatalf("ResolveHeaders final approved sheet names: %v", err)
+	}
+	if mapping.SourceSheets["Detail Pesanan"] != "Items" || mapping.SourceSheets["Pembayaran"] != "PaymentEvents" {
+		t.Fatalf("final approved physical worksheet mapping = %#v", mapping.SourceSheets)
+	}
+	orders, err := LinkSourceOrders(workbook, mapping)
+	if err != nil || len(orders) != 0 {
+		t.Fatalf("empty final approved template linked %d orders, err=%v", len(orders), err)
+	}
+}
+
 func TestReadXLSXAllowsRenamedDataSheetsForExplicitManualMapping(t *testing.T) {
 	path := filepath.Join("..", "..", "..", "docs", "design-artifacts", "IMPORT-IMPLEMENTATION-PLAN-001", "references", "template", "PrimeClassy-Import-Template-Example.xlsx")
 	data, err := os.ReadFile(path)

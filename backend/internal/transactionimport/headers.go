@@ -74,9 +74,20 @@ func ResolveHeaders(source SourceWorkbook) (ColumnMapping, error) {
 	}
 	result := ColumnMapping{Version: contract.Version, Fields: make(map[string]map[string]int), SourceSheets: make(map[string]string)}
 	for _, sheet := range importWorksheets[1:] {
-		rows, exists := source.Sheets[sheet]
-		// A source may rename worksheets. Exact header matching remains the
-		// automatic path; manual mapping is available when names/headers differ.
+		var rows [][]SourceCell
+		sourceSheet := ""
+		for title, candidate := range source.Sheets {
+			if canonicalSheetName(title) != sheet {
+				continue
+			}
+			if sourceSheet != "" {
+				return ColumnMapping{}, fmt.Errorf("%w: ambiguous worksheet role %s", ErrInvalidWorkbook, sheet)
+			}
+			sourceSheet, rows = title, candidate
+		}
+		// Canonical and approved legacy display names share the same field map;
+		// ambiguity is rejected rather than selecting a worksheet implicitly.
+		exists := sourceSheet != ""
 		if !exists || len(rows) == 0 {
 			return ColumnMapping{}, fmt.Errorf("%w: missing header on %s", ErrInvalidWorkbook, sheet)
 		}
@@ -112,7 +123,7 @@ func ResolveHeaders(source SourceWorkbook) (ColumnMapping, error) {
 			return ColumnMapping{}, fmt.Errorf("%w: incomplete headers on %s", ErrInvalidWorkbook, sheet)
 		}
 		result.Fields[sheet] = mapping
-		result.SourceSheets[sheet] = sheet
+		result.SourceSheets[sheet] = sourceSheet
 	}
 	return result, nil
 }

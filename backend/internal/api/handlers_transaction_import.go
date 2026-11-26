@@ -16,6 +16,8 @@ import (
 	"math"
 	"mime"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -1385,7 +1387,61 @@ func (s *Server) handleTransactionImportTemplateMetadata(w http.ResponseWriter, 
 		}
 	}
 	base := "/api/v1/agent/transaction-imports/templates/"
-	httpx.OK(w, map[string]any{"contract_version": transactionimport.ContractVersion(), "worksheets": transactionimport.WorksheetNames(), "fields": fields, "business_namespaces": available, "google_sheets_available": s.cfg.GoogleSheets.Enabled && strings.TrimSpace(s.cfg.GoogleSheets.CredentialsPath) != "", "templates": map[string]string{"blank": base + "blank", "example": base + "example"}}, "OK", nil)
+	actor := UserFrom(r.Context())
+	httpx.OK(w, map[string]any{"contract_version": transactionimport.ContractVersion(), "worksheets": transactionimport.WorksheetNames(), "fields": fields, "business_namespaces": available, "google_sheets_available": s.cfg.GoogleSheets.Enabled && strings.TrimSpace(s.cfg.GoogleSheets.CredentialsPath) != "", "example_available": canDownloadTransactionImportExample(actor, s.cfg.TransactionImportExampleAgentID) && s.transactionImportExampleExists(), "templates": map[string]string{"blank": base + "blank", "example": base + "example"}}, "OK", nil)
+}
+
+func canDownloadTransactionImportExample(actor *auth.User, agentID int64) bool {
+	if actor == nil || actor.Status != "active" || agentID <= 0 {
+		return false
+	}
+	switch actor.Role {
+	case "super_admin":
+		return true
+	case "agen":
+		return actor.ID == agentID && actor.AgentID != nil && *actor.AgentID == agentID
+	case "admin":
+		return actor.AgentID != nil && *actor.AgentID == agentID
+	default:
+		return false
+	}
+}
+
+func (s *Server) transactionImportExamplePath() string {
+	if s.cfg.TransactionImportExampleAgentID <= 0 || strings.TrimSpace(s.cfg.StorageRoot) == "" {
+		return ""
+	}
+	return filepath.Join(s.cfg.StorageRoot, "private", "transaction-import", "examples", fmt.Sprintf("agent-%d.xlsx", s.cfg.TransactionImportExampleAgentID))
+}
+
+func (s *Server) transactionImportExampleExists() bool {
+	path := s.transactionImportExamplePath()
+	if path == "" {
+		return false
+	}
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0077 == 0 && info.Size() > 0 && info.Size() <= 8<<20
+}
+
+func (s *Server) readTransactionImportExample() ([]byte, error) {
+	path := s.transactionImportExamplePath()
+	if path == "" {
+		return nil, os.ErrNotExist
+	}
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() <= 0 || info.Size() > 8<<20 {
+		return nil, os.ErrNotExist
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, (8<<20)+1))
+	if err != nil || len(data) == 0 || len(data) > 8<<20 {
+		return nil, os.ErrNotExist
+	}
+	return data, nil
 }
 
 func writeNamespaceServiceError(w http.ResponseWriter, r *http.Request, err error) {
@@ -1466,9 +1522,26 @@ func (s *Server) handleTransactionImportNamespaceUpdate(w http.ResponseWriter, r
 }
 
 func (s *Server) handleTransactionImportTemplateDownload(w http.ResponseWriter, r *http.Request) {
-	data, name, err := transactionimport.TemplateWorkbook(r.PathValue("template"))
+	kind := r.PathValue("template")
+	var data []byte
+	var name string
+	var err error
+	if kind == "example" {
+		if !canDownloadTransactionImportExample(UserFrom(r.Context()), s.cfg.TransactionImportExampleAgentID) {
+			writeError(w, r, notFoundError(r.Context()))
+			return
+		}
+		data, err = s.readTransactionImportExample()
+		name = "PrimeClassy-Import-Template-Example.xlsx"
+	} else {
+		data, name, err = transactionimport.TemplateWorkbook(kind)
+	}
 	if err != nil {
-		writeError(w, r, notFoundError(r.Context()))
+		if kind == "example" {
+			writeError(w, r, httpx.NewError(http.StatusServiceUnavailable, "Template contoh privat belum tersedia."))
+		} else {
+			writeError(w, r, notFoundError(r.Context()))
+		}
 		return
 	}
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
