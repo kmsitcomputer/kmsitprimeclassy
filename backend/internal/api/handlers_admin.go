@@ -1,14 +1,18 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/mail"
 	"strings"
 
 	"github.com/kmsitcomputer/primeclassy-go/internal/admin"
+	"github.com/kmsitcomputer/primeclassy-go/internal/auth"
 	"github.com/kmsitcomputer/primeclassy-go/internal/httpx"
 	"github.com/kmsitcomputer/primeclassy-go/internal/i18n"
+	"github.com/kmsitcomputer/primeclassy-go/internal/transactionimport"
 )
 
 // writeAdminError maps an admin domain error onto the envelope, translating message KEYS.
@@ -174,6 +178,12 @@ func (s *Server) handleAdminSettingsShow(w http.ResponseWriter, r *http.Request)
 		writeAdminError(w, r, err)
 		return
 	}
+	namespaces, err := (&transactionimport.NamespaceService{DB: s.database, Actor: UserFrom(r.Context())}).ListActive(r.Context())
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	settings["transaction_import_namespaces"] = namespaces
 	httpx.OK(w, settings, "OK", nil)
 }
 
@@ -187,6 +197,21 @@ func (s *Server) handleAdminSettingsUpdate(w http.ResponseWriter, r *http.Reques
 	if err := httpx.DecodeJSON(r, &body); err != nil {
 		writeError(w, r, err)
 		return
+	}
+	var namespaceResult *transactionimport.NamespaceConfig
+	if raw, exists := body["transaction_import_namespace"]; exists && raw != nil {
+		for key := range body {
+			if key != "transaction_import_namespace" && admin.IsKnownSetting(key) {
+				writeError(w, r, httpx.NewError(http.StatusUnprocessableEntity, "Simpan konfigurasi namespace dan pengaturan situs secara terpisah."))
+				return
+			}
+		}
+		namespace, err := s.applyTransactionImportNamespaceSetting(ctx, UserFrom(ctx), raw)
+		if err != nil {
+			writeError(w, r, httpx.NewError(http.StatusUnprocessableEntity, "Konfigurasi namespace tidak valid atau versinya berubah."))
+			return
+		}
+		namespaceResult = namespace
 	}
 	fields := map[string][]string{}
 	for key, value := range body {
@@ -235,5 +260,42 @@ func (s *Server) handleAdminSettingsUpdate(w http.ResponseWriter, r *http.Reques
 		writeAdminError(w, r, err)
 		return
 	}
+	if namespaceResult != nil {
+		settings["transaction_import_namespace"] = namespaceResult
+	}
 	httpx.OK(w, settings, msg(ctx, "settings.updated"), nil)
+}
+
+func (s *Server) applyTransactionImportNamespaceSetting(ctx context.Context, actor *auth.User, raw any) (*transactionimport.NamespaceConfig, error) {
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return nil, err
+	}
+	var request struct {
+		Action                 string                            `json:"action"`
+		NamespaceID            string                            `json:"namespace_id"`
+		ExpectedVersion        uint64                            `json:"expected_version"`
+		DisplayName            string                            `json:"display_name"`
+		BusinessSourceIdentity string                            `json:"business_source_identity"`
+		ScopeKind              string                            `json:"scope_kind"`
+		ScopeID                uint64                            `json:"scope_id"`
+		OwnerUserID            uint64                            `json:"owner_user_id"`
+		AuthorizedUserIDs      []uint64                          `json:"authorized_user_ids"`
+		Status                 string                            `json:"status"`
+		AllowedSourceMedia     []string                          `json:"allowed_source_media"`
+		GoogleSourceGrants     []transactionimport.Grant         `json:"google_source_grants"`
+		ReferencePolicy        transactionimport.ReferencePolicy `json:"reference_policy"`
+	}
+	if err := json.Unmarshal(encoded, &request); err != nil {
+		return nil, err
+	}
+	service := &transactionimport.NamespaceService{DB: s.database, Actor: actor}
+	switch request.Action {
+	case "create":
+		return service.Create(ctx, transactionimport.NamespaceCreateInput{NamespaceID: request.NamespaceID, DisplayName: request.DisplayName, BusinessSourceIdentity: request.BusinessSourceIdentity, ScopeKind: request.ScopeKind, ScopeID: request.ScopeID, OwnerUserID: request.OwnerUserID, AuthorizedUserIDs: request.AuthorizedUserIDs, Status: request.Status, AllowedSourceMedia: request.AllowedSourceMedia, GoogleSourceGrants: request.GoogleSourceGrants, ReferencePolicy: request.ReferencePolicy})
+	case "update":
+		return service.Update(ctx, request.NamespaceID, transactionimport.NamespaceUpdateInput{ExpectedVersion: request.ExpectedVersion, DisplayName: request.DisplayName, Status: request.Status, AllowedSourceMedia: request.AllowedSourceMedia, GoogleSourceGrants: request.GoogleSourceGrants, ReferencePolicy: request.ReferencePolicy})
+	default:
+		return nil, transactionimport.ErrNamespaceInvalid
+	}
 }

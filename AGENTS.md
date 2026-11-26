@@ -15,7 +15,7 @@ Operating contract for every AI coding/review agent and every human developer wo
 
 Historical specs, checkpoints, audits and reports were removed from the working tree on purpose. **Git history is the archive** (`git log -- docs/`). Do not resurrect a historical decision just because an old file said so.
 
-## 0. ACTIVE MANDATE — IMP-010 (supersedes review gates, not safety rules)
+## 0. ACTIVE MANDATES — IMP-010 and IMPORT-IMP-001…007
 
 **Owner decision, final and standing:** IMP-010 finalizes PrimeClassy as a Go-only backend with the Vue/Nuxt
 frontend, preserving the existing features, business rules, security controls and integrations. The active Go
@@ -23,11 +23,22 @@ source and verified API contract govern the final repository. Historical Laravel
 external backup is archival reference only and is not a runtime dependency. REM-11’s 19 Historical POS/report-registry
 routes are explicitly excluded.
 
+**Owner decision, final and standing for transaction import:** IMPORT-IMP-001 through IMPORT-IMP-007 and their
+54 checkpoints are one unified, continuous implementation scope. Checkpoints are acceptance/evidence tracking,
+not coding gates. Implement across IMPs in dependency-aware order; do not wait for checkpoint PASS, IMP completion,
+separate review, or inter-IMP approval before continuing. Perform integration and scoped verification across the
+completed scope, remediate technical findings in the same assignment, and provide one final implementation report
+and the specified review ZIP when deliverables are actually complete. This changes execution workflow only; it
+does not alter approved requirements, business rules, architecture/template/mockup locks, test isolation, owner-
+controlled testing, user-acceptance boundaries, feature activation controls, or production/deployment safety.
+
 What this mandate changes:
 
 - **No administrative stop-gates.** Do not pause for review checkpoints, stage gates, "package assignment",
   reviewer sign-off, or re-confirmation of a technical choice. A finding is fixed directly, with a test and a
   commit, and work continues.
+- For IMPORT-IMP-001…007, checkpoints and IMP boundaries are not administrative execution gates; retain them as
+  coverage and acceptance tracking only. Do not create seven separate implementation rounds or 54 gated tasks.
 - **No asking the Owner to choose between implementation options.** Read the reference implementation and do what
   it does. Escalate only for (a) an action outside the authorisations below, or (b) a business decision that
   genuinely cannot be derived from the existing system.
@@ -49,6 +60,10 @@ What this mandate does NOT change — these remain absolute:
 **Sequencing rule:** parity and required Go worker/service verification precede source/runtime cleanup. The final
 route matrix target is 375 GO routes; REM-11 remains excluded. Keep the active repository Go-only and do not
 reintroduce Laravel source, Composer dependencies, PHP runtime services or old deployment tooling.
+
+### Import Transaksi actor decision (Owner, 2026-11-25)
+
+Only `super_admin`, `agen`, and `admin` may use Import Transaksi (XLSX or Google Sheets). Scope follows existing RBAC: Super Admin on authorized branches, Agent on own branch, Admin on assigned branch. This supersedes prior Import Transaksi role language only; it does not alter ordinary checkout, payment verification, or any unrelated module permission. Enforce at frontend visibility, routes, service authorization, workers, and all API object scopes.
 
 ## 2. Authority order
 
@@ -108,7 +123,7 @@ Review the diff against the stated baseline, not just the last commit. At least 
 
 ## 8. Context compaction / checkpoint protocol
 
-Before context pressure, auto-compact, model switch or hand-off, write a checkpoint (a temporary `docs/*-CHECKPOINT.md` on the working branch, removed or folded into the authoritative docs when the work closes) containing: objective and active phase; branch and HEAD; locked decisions; files read / modified; migrations; progress; commands + exact results; open findings and risks; production state; constraints; **EXACT NEXT ACTION**. After resuming, read this file, the authoritative docs, the checkpoint and `git status`, then continue from EXACT NEXT ACTION — do not restart RECON or repeat finished work.
+Before context pressure, auto-compact, model switch or hand-off, write a checkpoint (a temporary `docs/*-CHECKPOINT.md` on the working branch, removed or folded into the authoritative docs when the work closes) containing: objective and active phase; branch and HEAD; locked decisions; files read / modified; migrations; progress; commands + exact results; open findings and risks; production state; constraints; **EXACT NEXT ACTION**. This is continuity bookkeeping only, never an execution gate. After resuming, read it and continue from EXACT NEXT ACTION — do not restart RECON or repeat finished work.
 
 ## 9. Database and production-data safety
 

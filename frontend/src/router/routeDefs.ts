@@ -286,6 +286,11 @@ export const routeDefs: RouteDef[] = [
       meta: { requiresAuth: true, requiresAnyRole: ['super_admin', 'agen', 'admin', 'keuangan'] },
     },
     {
+      path: '/dashboard/orders/import',
+      name: 'transaction-import',
+      meta: { requiresAuth: true, requiresAnyRole: ['super_admin', 'agen', 'admin'] },
+    },
+    {
       path: '/dashboard/finance',
       name: 'finance',
       meta: { requiresAuth: true, requiresAnyRole: ['super_admin', 'agen', 'admin', 'keuangan'] },

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -15,6 +16,7 @@ import (
 	"github.com/kmsitcomputer/primeclassy-go/internal/db"
 	"github.com/kmsitcomputer/primeclassy-go/internal/jobs"
 	"github.com/kmsitcomputer/primeclassy-go/internal/notificationworker"
+	"github.com/kmsitcomputer/primeclassy-go/internal/transactionimport"
 )
 
 func main() {
@@ -47,9 +49,24 @@ func main() {
 	defer func() {
 		_, _ = lock.ExecContext(context.Background(), `SELECT RELEASE_LOCK('primeclassy:notify:worker')`)
 	}()
+	importLock, err := database.Conn(ctx)
+	if err != nil {
+		slog.Error("transaction import worker lock connection failed", "error", err)
+		os.Exit(1)
+	}
+	defer importLock.Close()
+	var importLockAcquired int
+	if err := importLock.QueryRowContext(ctx, `SELECT GET_LOCK('primeclassy:transaction-import:worker',0)`).Scan(&importLockAcquired); err != nil || importLockAcquired != 1 {
+		slog.Error("transaction import worker is already running", "error", err)
+		os.Exit(1)
+	}
+	defer func() {
+		_, _ = importLock.ExecContext(context.Background(), `SELECT RELEASE_LOCK('primeclassy:transaction-import:worker')`)
+	}()
 
 	handler := notificationworker.New(database, cfg.AppKey)
-	slog.Info("notification worker started", "queue", jobs.NotificationQueue)
+	importWorker := &transactionimport.ExecutionWorker{DB: database, Snapshots: transactionimport.SnapshotStore{PrivateRoot: cfg.StorageRoot}, Owner: fmt.Sprintf("worker-%d", os.Getpid()), CreateOrder: transactionimport.NewCanonicalOrderCreator(database, cfg)}
+	slog.Info("worker started", "queue", jobs.NotificationQueue, "transaction_import", true)
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
@@ -57,6 +74,11 @@ func main() {
 		if err != nil && !errors.Is(err, context.Canceled) {
 			slog.Error("notification job failed", "error", err)
 		}
+		importProcessed, importErr := importWorker.ProcessNext(ctx)
+		if importErr != nil && !errors.Is(importErr, context.Canceled) {
+			slog.Error("transaction import execution failed", "error", importErr)
+		}
+		processed = processed || importProcessed
 		if ctx.Err() != nil {
 			break
 		}

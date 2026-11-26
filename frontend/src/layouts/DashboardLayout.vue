@@ -287,7 +287,7 @@ async function logout() {
       <header
         class="pc-topbar sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-stone-200 bg-white/95 px-4 backdrop-blur sm:px-6 dark:border-stone-800 dark:bg-stone-950/95"
       >
-        <button type="button" class="text-stone-500 lg:hidden" @click="mobileNavOpen = true">
+        <button type="button" class="text-stone-500 lg:hidden" aria-label="Buka menu navigasi" @click="mobileNavOpen = true">
           <AppIcon name="menu" :size="22" />
         </button>
         <div class="min-w-0 flex-1">

@@ -79,6 +79,13 @@ const ROLE_ITEMS: NavItem[] = [
     show: (auth) => !auth.isKonsumen && !isRole(auth, 'kurir', 'gudang'),
   },
   {
+    key: 'transaction-import',
+    label: 'Import Transaksi',
+    routeName: 'transaction-import',
+    icon: 'document',
+    show: (auth) => isRole(auth, 'super_admin', 'agen', 'admin'),
+  },
+  {
     key: 'commissions',
     label: 'Komisi Saya',
     routeName: 'commissions',

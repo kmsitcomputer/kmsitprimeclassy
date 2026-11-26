@@ -91,6 +91,7 @@ func (s *Server) routes() {
 	s.registerGLMLaravelOnlyRoutes()
 	s.registerCMSProfileRoutes()
 	s.registerProductAdminRoutes()
+	s.registerTransactionImportRoutes()
 
 	// Identity.
 	s.mux.Handle("POST /api/v1/auth/login", chain(http.HandlerFunc(s.handleLogin), s.Throttle(10, time.Minute)))

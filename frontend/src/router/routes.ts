@@ -60,6 +60,7 @@ const loaders: Record<string, () => Promise<unknown>> = {
   'sales-report': () => import('@/views/dashboard/SalesReportView.vue'),
   'courier-report': () => import('@/views/dashboard/CourierReportView.vue'),
   'orders-report': () => import('@/views/dashboard/OrderReportView.vue'),
+  'transaction-import': () => import('@/views/dashboard/TransactionImportView.vue'),
   'network-report': () => import('@/views/dashboard/NetworkTransactionsView.vue'),
   'network-summary': () => import('@/views/dashboard/NetworkSummaryView.vue'),
   'crm-funnel': () => import('@/views/dashboard/CrmFunnelView.vue'),

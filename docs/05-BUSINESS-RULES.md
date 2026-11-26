@@ -21,6 +21,10 @@ Tabel lengkap posisi/pembuat/scope: [04-ROLES-PERMISSIONS](04-ROLES-PERMISSIONS.
 
 Matriks "aksi → role" lengkap (verifikasi, fulfilment, retur, stok, laporan, WA): lihat [04-ROLES-PERMISSIONS](04-ROLES-PERMISSIONS.md) §3 — semua baris di sana enforce route **dan** policy/service.
 
+**Owner decision 2026-11-25 — Import Transaksi (Excel dan Google Sheets):** hanya `super_admin`, `agen`, dan `admin` yang boleh memakai fitur ini. Scope mengikuti RBAC existing: Super Admin pada cabang yang diotorisasi; Agen pada cabangnya; Admin pada cabang penugasannya. Keputusan ini menggantikan role import sebelumnya. Hak ini hanya mengizinkan order creation melalui adapter Import Transaksi yang memanggil canonical order service; tidak memperluas checkout biasa, payment verification, atau permission modul lain.
+
+**Owner decision 2026-11-26 — Namespace Import Transaksi:** `super_admin` dapat membuat dan mengelola namespace secara global untuk cabang Agen aktif; cabang target diverifikasi dari data kanonis server. `agen` dapat membuat namespace XLSX untuk cabangnya sendiri; backend menurunkan `scope_id` dari user aktif dan mengabaikan scope cabang yang dikirim klien. Agen hanya dapat melihat/menggunakan namespace cabangnya dan tidak dapat mengubah konfigurasi setelah dibuat. `admin` tetap hanya dapat memilih namespace pada cabang penugasan sesuai RBAC existing dan tidak mendapat hak pembuatan/pengelolaan namespace. Identitas namespace dan scope immutable; perubahan Super Admin berversi dan diaudit. Namespace XLSX tidak menunggu aktivasi Google Sheets. Keputusan ini tidak mengubah checkout biasa, verifikasi Finance, atau pengaturan sistem umum.
+
 ## §3 Hierarki Agen & pembuatan akun
 
 - `agen` adalah cabangnya sendiri (`agent_id = id`); setiap user non-super_admin wajib `agent_id` (**LOCKED**).

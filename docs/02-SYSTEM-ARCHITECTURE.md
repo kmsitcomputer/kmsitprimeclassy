@@ -49,6 +49,10 @@ Rincian invarian bisnis terkunci ada di [05-BUSINESS-RULES](05-BUSINESS-RULES.md
 
 ## 5. Integrasi dan worker
 
+### Import Transaksi namespace ownership (Owner decision 2026-11-26)
+
+Import namespace memakai registry privat existing. Super Admin membuat/mengelola namespace global yang terikat pada cabang Agen aktif. Agen boleh membuat namespace sendiri untuk cabangnya; API menurunkan cabang dari row user aktif dan tidak mempercayai field scope klien. Agen hanya melihat/menggunakan namespace cabangnya, tidak dapat mengubah konfigurasi. Admin mempertahankan hak penggunaan pada cabang penugasan tanpa hak konfigurasi. Opaque namespace ID, identitas sumber, dan scope immutable; perubahan Super Admin memakai version fencing dan audit. XLSX tetap aktif tanpa Google Sheets live activation.
+
 Worker Go opsional dijalankan dengan Compose profile `async`. Jangan aktifkan pada data uji/pemulihan sebelum transport eksternal dibatasi ke sandbox. Integrasi API menggunakan konfigurasi lokal dan kredensial yang disimpan di luar Git. Container Caddy dan MariaDB merupakan shared infrastructure dan bukan milik lifecycle aplikasi Compose ini.
 
 ## 6. Histori dan production boundary

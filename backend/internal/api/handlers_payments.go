@@ -133,6 +133,10 @@ func paidByInvalid(r *http.Request) error {
 
 // handlePaymentProof is POST /orders/{order}/payment/proof.
 func (s *Server) handlePaymentProof(w http.ResponseWriter, r *http.Request) {
+	s.handlePaymentProofForImportEvent(w, r, 0, "")
+}
+
+func (s *Server) handlePaymentProofForImportEvent(w http.ResponseWriter, r *http.Request, paymentTransactionID int64, importSourcePaymentRef string) {
 	ctx := r.Context()
 	actor := UserFrom(ctx)
 	if actor == nil {
@@ -166,7 +170,7 @@ func (s *Server) handlePaymentProof(w http.ResponseWriter, r *http.Request) {
 
 	service := s.paymentService(r)
 	transaction, err := service.SubmitBankTransferProof(ctx, orders.SubmitBankTransferProofInput{
-		OrderID: order.id, ActorID: actor.ID, ActorRole: actor.Role, PaidBy: paidBy, Proof: *form.files["proof"],
+		OrderID: order.id, PaymentTransactionID: paymentTransactionID, ImportSourcePaymentRef: importSourcePaymentRef, ActorID: actor.ID, ActorRole: actor.Role, PaidBy: paidBy, Proof: *form.files["proof"],
 	})
 	if err != nil {
 		writeError(w, r, paymentError(ctx, err))
@@ -182,6 +186,10 @@ func (s *Server) handlePaymentProof(w http.ResponseWriter, r *http.Request) {
 
 // handlePaymentCodProof is POST /orders/{order}/payment/cod-proof.
 func (s *Server) handlePaymentCodProof(w http.ResponseWriter, r *http.Request) {
+	s.handlePaymentCodProofForImportEvent(w, r, 0, "")
+}
+
+func (s *Server) handlePaymentCodProofForImportEvent(w http.ResponseWriter, r *http.Request, paymentTransactionID int64, importSourcePaymentRef string) {
 	ctx := r.Context()
 	actor := UserFrom(ctx)
 	if actor == nil {
@@ -228,8 +236,9 @@ func (s *Server) handlePaymentCodProof(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+
 	transaction, err := service.SubmitCodPaymentProof(ctx, orders.SubmitCodProofInput{
-		OrderID: order.id, ActorID: actor.ID, ActorRole: actor.Role, PaidBy: paidBy, Amount: amount,
+		OrderID: order.id, PaymentTransactionID: paymentTransactionID, ImportSourcePaymentRef: importSourcePaymentRef, ActorID: actor.ID, ActorRole: actor.Role, PaidBy: paidBy, Amount: amount,
 		Proof: *form.files["proof"],
 	})
 	if err != nil {

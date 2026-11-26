@@ -572,7 +572,7 @@ func insertShipment(ctx context.Context, tx *sql.Tx, in shipmentInput) (int64, e
 //
 // COD needs no bank configuration; a manual method snapshots the branch's account onto the transaction; DP uses the
 // branch's bank_transfer account but charges only the DP nominal. The gateway type is not reachable from checkout.
-func (s *Service) initiatePayment(ctx context.Context, tx *sql.Tx, orderID, agentID int64, method PaymentMethod, total, dpAmount float64) (int64, error) {
+func (s *Service) initiatePayment(ctx context.Context, tx *sql.Tx, orderID, agentID int64, method PaymentMethod, total, dpAmount float64, importSourcePaymentRef string) (int64, error) {
 	amount := total
 	reference := any(nil)
 	payload := map[string]any{}
@@ -601,6 +601,9 @@ func (s *Service) initiatePayment(ctx context.Context, tx *sql.Tx, orderID, agen
 		reference = s.manualReference()
 	default:
 		return 0, &Problem{Status: 422, Message: s.Messages("payment.unsupported_method_type", "type", method.Type)}
+	}
+	if strings.TrimSpace(importSourcePaymentRef) != "" {
+		payload["import_source_payment_ref"] = strings.TrimSpace(importSourcePaymentRef)
 	}
 
 	raw, err := json.Marshal(payload)

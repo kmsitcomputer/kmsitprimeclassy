@@ -73,6 +73,8 @@ type Input struct {
 	SubLocationID           *int64
 	VoucherCode             *string
 	CRM                     *CrmOrigin
+	ImportAttribution       *ImportAttribution
+	ImportSourcePaymentRef  string
 	OrderItemIdempotencyKey string
 	OrderItemFingerprint    string
 }
@@ -86,6 +88,13 @@ type CrmOrigin struct {
 	OwnerKorsalID *int64
 	BuyerName     string
 	BuyerPhone    *string
+}
+
+// ImportAttribution validates source ownership expectations against the current
+// canonical buyer hierarchy. It never overrides order attribution.
+type ImportAttribution struct {
+	ExpectedSalesID  *int64
+	ExpectedKorsalID *int64
 }
 
 // Order is the persisted order, carrying everything the resource renders.
@@ -282,6 +291,22 @@ func (s *Service) Create(ctx context.Context, in Input) (*Order, bool, error) {
 	}
 	if agentID == nil {
 		return nil, false, &Problem{Status: 422, Message: s.Messages("order.no_agent_branch")}
+	}
+	if in.ImportAttribution != nil {
+		var salesID, korsalID sql.NullInt64
+		if in.CRM != nil {
+			if in.CRM.OwnerID > 0 {
+				salesID = sql.NullInt64{Int64: in.CRM.OwnerID, Valid: true}
+			}
+			if in.CRM.OwnerKorsalID != nil {
+				korsalID = sql.NullInt64{Int64: *in.CRM.OwnerKorsalID, Valid: true}
+			}
+		} else if err := s.Database.QueryRowContext(ctx, `SELECT sales_id,korsal_id FROM users WHERE id=? AND status='active' AND deleted_at IS NULL`, in.KonsumenID).Scan(&salesID, &korsalID); err != nil {
+			return nil, false, err
+		}
+		if (in.ImportAttribution.ExpectedSalesID != nil && (!salesID.Valid || salesID.Int64 != *in.ImportAttribution.ExpectedSalesID)) || (in.ImportAttribution.ExpectedKorsalID != nil && (!korsalID.Valid || korsalID.Int64 != *in.ImportAttribution.ExpectedKorsalID)) {
+			return nil, false, &Problem{Status: 422, Message: s.Messages("order.attribution_mismatch")}
+		}
 	}
 	if len(in.Lines) == 0 {
 		return nil, false, &Problem{Status: 422, Message: s.Messages("order.empty_items")}
@@ -638,7 +663,7 @@ func (s *Service) createInTransaction(ctx context.Context, in Input, agentID int
 		}
 	}
 
-	paymentTxnID, err := s.initiatePayment(ctx, tx, orderID, agentID, method, total, dpAmount)
+	paymentTxnID, err := s.initiatePayment(ctx, tx, orderID, agentID, method, total, dpAmount, in.ImportSourcePaymentRef)
 	if err != nil {
 		return nil, err
 	}

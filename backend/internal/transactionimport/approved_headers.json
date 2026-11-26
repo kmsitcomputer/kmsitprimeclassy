@@ -1,0 +1,269 @@
+{
+  "version": "0.4-proposed-for-owner-review",
+  "fields": [
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Referensi Pesanan Sumber",
+      "canonical_field": "source_transaction_ref",
+      "existing_technical_header_alias": "source_transaction_ref"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Nomor Invoice Asal",
+      "canonical_field": "source_invoice_ref",
+      "existing_technical_header_alias": "source_invoice_ref"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Tanggal Transaksi Asal",
+      "canonical_field": "source_transaction_date",
+      "existing_technical_header_alias": "source_transaction_date"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Jenis Pembeli",
+      "canonical_field": "buyer_type",
+      "existing_technical_header_alias": "buyer_type"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "ID Akun / CRM",
+      "canonical_field": "buyer_reference",
+      "existing_technical_header_alias": "buyer_reference"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Sales (Pemeriksaan)",
+      "canonical_field": "expected_sales_ref",
+      "existing_technical_header_alias": "expected_sales_ref"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Korsal (Pemeriksaan)",
+      "canonical_field": "expected_korsal_ref",
+      "existing_technical_header_alias": "expected_korsal_ref"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Metode Pembayaran",
+      "canonical_field": "payment_method",
+      "existing_technical_header_alias": "payment_method"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Nominal DP",
+      "canonical_field": "dp_amount",
+      "existing_technical_header_alias": "dp_amount"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Kode Voucher",
+      "canonical_field": "voucher_code",
+      "existing_technical_header_alias": "voucher_code"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Metode Pengiriman",
+      "canonical_field": "shipping_method",
+      "existing_technical_header_alias": "shipping_method"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Tanggal Kirim Pesanan",
+      "canonical_field": "delivery_date",
+      "existing_technical_header_alias": "delivery_date"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Referensi Alamat Tersimpan",
+      "canonical_field": "address_id",
+      "existing_technical_header_alias": "address_id"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Nama Penerima",
+      "canonical_field": "recipient_name",
+      "existing_technical_header_alias": "recipient_name"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Nomor HP Penerima",
+      "canonical_field": "recipient_phone",
+      "existing_technical_header_alias": "recipient_phone"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Alamat Pengiriman",
+      "canonical_field": "address_line",
+      "existing_technical_header_alias": "address_line"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Kode Provinsi",
+      "canonical_field": "province_id",
+      "existing_technical_header_alias": "province_id"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Kode Kota/Kabupaten",
+      "canonical_field": "regency_id",
+      "existing_technical_header_alias": "regency_id"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Kode Kecamatan",
+      "canonical_field": "district_id",
+      "existing_technical_header_alias": "district_id"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Kode Kelurahan/Desa",
+      "canonical_field": "village_id",
+      "existing_technical_header_alias": "village_id"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Kode Pos",
+      "canonical_field": "postal_code",
+      "existing_technical_header_alias": "postal_code"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Latitude Tujuan",
+      "canonical_field": "latitude",
+      "existing_technical_header_alias": "latitude"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Longitude Tujuan",
+      "canonical_field": "longitude",
+      "existing_technical_header_alias": "longitude"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Catatan dari Sumber",
+      "canonical_field": "source_order_notes",
+      "existing_technical_header_alias": "source_order_notes"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Status Pesanan di Sumber",
+      "canonical_field": "source_order_status",
+      "existing_technical_header_alias": "source_order_status"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Status Pembayaran di Sumber",
+      "canonical_field": "source_payment_status",
+      "existing_technical_header_alias": "source_payment_status"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Status Pesanan yang Dituju",
+      "canonical_field": "target_order_status",
+      "existing_technical_header_alias": "target_order_status"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Status Pembayaran yang Dituju",
+      "canonical_field": "target_payment_status",
+      "existing_technical_header_alias": "target_payment_status"
+    },
+    {
+      "worksheet_display_name": "Pesanan",
+      "display_header": "Status Pengiriman yang Dituju",
+      "canonical_field": "target_shipment_status",
+      "existing_technical_header_alias": "target_shipment_status"
+    },
+    {
+      "worksheet_display_name": "Detail Pesanan",
+      "display_header": "Referensi Pesanan Sumber",
+      "canonical_field": "source_transaction_ref",
+      "existing_technical_header_alias": "source_transaction_ref"
+    },
+    {
+      "worksheet_display_name": "Detail Pesanan",
+      "display_header": "Referensi Detail Pesanan",
+      "canonical_field": "source_item_ref",
+      "existing_technical_header_alias": "source_item_ref"
+    },
+    {
+      "worksheet_display_name": "Detail Pesanan",
+      "display_header": "Kode Produk (SKU)",
+      "canonical_field": "sku",
+      "existing_technical_header_alias": "sku"
+    },
+    {
+      "worksheet_display_name": "Detail Pesanan",
+      "display_header": "Jumlah Pesanan",
+      "canonical_field": "quantity",
+      "existing_technical_header_alias": "quantity"
+    },
+    {
+      "worksheet_display_name": "Detail Pesanan",
+      "display_header": "Tanggal Kirim Detail",
+      "canonical_field": "requested_delivery_date",
+      "existing_technical_header_alias": "requested_delivery_date"
+    },
+    {
+      "worksheet_display_name": "Detail Pesanan",
+      "display_header": "Harga Satuan di Sumber",
+      "canonical_field": "source_unit_price",
+      "existing_technical_header_alias": "source_unit_price"
+    },
+    {
+      "worksheet_display_name": "Detail Pesanan",
+      "display_header": "Subtotal Detail di Sumber",
+      "canonical_field": "source_line_total",
+      "existing_technical_header_alias": "source_line_total"
+    },
+    {
+      "worksheet_display_name": "Pembayaran",
+      "display_header": "Referensi Pesanan Sumber",
+      "canonical_field": "source_transaction_ref",
+      "existing_technical_header_alias": "source_transaction_ref"
+    },
+    {
+      "worksheet_display_name": "Pembayaran",
+      "display_header": "Referensi Pembayaran Asal",
+      "canonical_field": "source_payment_ref",
+      "existing_technical_header_alias": "source_payment_ref"
+    },
+    {
+      "worksheet_display_name": "Pembayaran",
+      "display_header": "Jenis Pembayaran",
+      "canonical_field": "event_type",
+      "existing_technical_header_alias": "event_type"
+    },
+    {
+      "worksheet_display_name": "Pembayaran",
+      "display_header": "Metode Pembayaran",
+      "canonical_field": "payment_method",
+      "existing_technical_header_alias": "payment_method"
+    },
+    {
+      "worksheet_display_name": "Pembayaran",
+      "display_header": "Nominal yang Dilaporkan",
+      "canonical_field": "amount",
+      "existing_technical_header_alias": "amount"
+    },
+    {
+      "worksheet_display_name": "Pembayaran",
+      "display_header": "Tanggal Pembayaran di Sumber",
+      "canonical_field": "declared_event_date",
+      "existing_technical_header_alias": "declared_event_date"
+    },
+    {
+      "worksheet_display_name": "Pembayaran",
+      "display_header": "Bukti Pembayaran (lampirkan di aplikasi)",
+      "canonical_field": "evidence_ref",
+      "existing_technical_header_alias": "evidence_ref"
+    },
+    {
+      "worksheet_display_name": "Pembayaran",
+      "display_header": "Status Pembayaran di Sumber",
+      "canonical_field": "source_event_status",
+      "existing_technical_header_alias": "source_event_status"
+    }
+  ]
+}

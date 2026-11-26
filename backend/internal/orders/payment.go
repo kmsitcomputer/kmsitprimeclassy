@@ -424,16 +424,27 @@ func (s *Service) applyPaymentToOrder(ctx context.Context, tx *sql.Tx, order *pa
 
 // SubmitBankTransferProofInput is POST /orders/{order}/payment/proof.
 type SubmitBankTransferProofInput struct {
-	OrderID   int64
-	ActorID   int64
-	ActorRole string
-	PaidBy    string
-	Proof     media.Upload
+	OrderID                int64
+	PaymentTransactionID   int64
+	ImportSourcePaymentRef string
+	ActorID                int64
+	ActorRole              string
+	PaidBy                 string
+	Proof                  media.Upload
 }
 
 // SubmitBankTransferProof is PaymentService::submitBankTransferProof.
 func (s *Service) SubmitBankTransferProof(ctx context.Context, in SubmitBankTransferProofInput) (*PaymentTransaction, error) {
-	transaction, err := s.latestManualTransaction(ctx, in.OrderID)
+	var transaction *PaymentTransaction
+	var err error
+	if in.PaymentTransactionID > 0 {
+		transaction, err = s.LoadTransactionResource(ctx, in.PaymentTransactionID, false, false)
+		if err == nil && transaction.OrderID != in.OrderID {
+			return nil, ErrOrderNotFound
+		}
+	} else {
+		transaction, err = s.latestManualTransaction(ctx, in.OrderID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -456,6 +467,12 @@ func (s *Service) SubmitBankTransferProof(ctx context.Context, in SubmitBankTran
 		if err != nil {
 			return err
 		}
+		if in.PaymentTransactionID > 0 {
+			sourceRef, _ := rawString(current.Instructions, "import_source_payment_ref")
+			if strings.TrimSpace(in.ImportSourcePaymentRef) == "" || sourceRef != in.ImportSourcePaymentRef {
+				return ErrOrderNotFound
+			}
+		}
 		order, err := s.lockOrderForPayment(ctx, tx, current.OrderID)
 		if err != nil {
 			return err
@@ -466,6 +483,9 @@ func (s *Service) SubmitBankTransferProof(ctx context.Context, in SubmitBankTran
 		methodCode, err := paymentMethodCode(ctx, tx, current.PaymentMethodID)
 		if err != nil {
 			return err
+		}
+		if in.PaymentTransactionID > 0 && methodCode != "bank_transfer" && methodCode != "down_payment" {
+			return &Problem{Status: 422, Message: s.Messages("payment.method_invalid")}
 		}
 
 		onBehalf := order.KonsumenID == nil || *order.KonsumenID != in.ActorID
@@ -1232,17 +1252,97 @@ func (s *Service) paidTransactions(ctx context.Context, tx *sql.Tx, orderID int6
 
 // SubmitCodProofInput is POST /orders/{order}/payment/cod-proof.
 type SubmitCodProofInput struct {
-	OrderID   int64
-	ActorID   int64
-	ActorRole string
-	PaidBy    string
-	Amount    *float64
-	Proof     media.Upload
+	OrderID                int64
+	PaymentTransactionID   int64
+	ImportSourcePaymentRef string
+	ActorID                int64
+	ActorRole              string
+	PaidBy                 string
+	Amount                 *float64
+	Proof                  media.Upload
+}
+
+// RequestImportedCODCollection creates one ordinary, pending canonical COD
+// payment transaction for a declared collection event. It never records money
+// received; the existing proof and Finance confirmation flow owns that step.
+func (s *Service) RequestImportedCODCollection(ctx context.Context, orderID, actorID int64, actorRole, sourceRef string, amount float64) (*PaymentTransaction, error) {
+	if orderID <= 0 || actorID <= 0 || strings.TrimSpace(sourceRef) == "" || len(sourceRef) > 120 || amount <= 0 || (actorRole != "super_admin" && actorRole != "agen" && actorRole != "admin") {
+		return nil, ErrOrderNotFound
+	}
+	var result *PaymentTransaction
+	err := s.Database.Tx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		order, err := s.lockOrderForPayment(ctx, tx, orderID)
+		if err != nil {
+			return err
+		}
+		var role, status string
+		var agentID sql.NullInt64
+		if err := tx.QueryRowContext(ctx, `SELECT r.slug,u.status,u.agent_id FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.deleted_at IS NULL`, actorID).Scan(&role, &status, &agentID); err != nil {
+			return ErrOrderNotFound
+		}
+		if role != actorRole || status != "active" || role != "super_admin" && (!agentID.Valid || agentID.Int64 != order.AgentID) {
+			return ErrOrderNotFound
+		}
+		if order.PaymentType == nil || *order.PaymentType != "cod" || order.Status == "dibatalkan" || order.PaymentStatus == "paid" {
+			return &Problem{Status: 422, Message: s.Messages("payment.order_not_cod")}
+		}
+		var existingID int64
+		err = tx.QueryRowContext(ctx, `SELECT id FROM payment_transactions WHERE order_id=? AND JSON_UNQUOTE(JSON_EXTRACT(raw_payload,'$.import_source_payment_ref'))=? ORDER BY id DESC LIMIT 1 FOR UPDATE`, orderID, strings.TrimSpace(sourceRef)).Scan(&existingID)
+		if err == nil {
+			result, err = s.loadPaymentTransaction(ctx, tx, existingID, false)
+			return err
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		var priorPending int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM payment_transactions WHERE order_id=? AND status IN ('pending','processing') AND JSON_UNQUOTE(JSON_EXTRACT(raw_payload,'$.import_source_payment_ref')) IS NOT NULL`, orderID).Scan(&priorPending); err != nil {
+			return err
+		}
+		if priorPending > 0 {
+			return &Problem{Status: 422, Message: s.Messages("payment.already_processed")}
+		}
+		open, err := s.regularRemaining(ctx, tx, order)
+		if err != nil {
+			return err
+		}
+		amount = money.Round2(amount)
+		if amount <= 0 || amount > open {
+			return &Problem{Status: 422, Message: s.Messages("payment.installment_amount_invalid")}
+		}
+		if err := s.assertPaymentAllowed(ctx, tx, order, amount, false); err != nil {
+			return err
+		}
+		if order.PaymentMethodID == nil {
+			return &Problem{Status: 422, Message: s.Messages("payment.order_not_cod")}
+		}
+		payload, _ := json.Marshal(map[string]any{"note": "cash_on_delivery", "import_source_payment_ref": strings.TrimSpace(sourceRef)})
+		res, err := tx.ExecContext(ctx, `INSERT INTO payment_transactions (order_id,payment_method_id,type,amount,status,raw_payload,created_at,updated_at) VALUES (?,?,'payment',?,'pending',?,UTC_TIMESTAMP(),UTC_TIMESTAMP())`, orderID, *order.PaymentMethodID, money.String(amount), string(payload))
+		if err != nil {
+			return err
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			return err
+		}
+		result, err = s.loadPaymentTransaction(ctx, tx, id, false)
+		return err
+	})
+	return result, err
 }
 
 // SubmitCodPaymentProof is PaymentService::submitCodPaymentProof.
 func (s *Service) SubmitCodPaymentProof(ctx context.Context, in SubmitCodProofInput) (*PaymentTransaction, error) {
-	transaction, err := s.latestCodTransaction(ctx, in.OrderID)
+	var transaction *PaymentTransaction
+	var err error
+	if in.PaymentTransactionID > 0 {
+		transaction, err = s.LoadTransactionResource(ctx, in.PaymentTransactionID, false, false)
+		if err == nil && transaction.OrderID != in.OrderID {
+			return nil, ErrOrderNotFound
+		}
+	} else {
+		transaction, err = s.latestCodTransaction(ctx, in.OrderID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1262,6 +1362,19 @@ func (s *Service) SubmitCodPaymentProof(ctx context.Context, in SubmitCodProofIn
 		order, err := s.lockOrderForPayment(ctx, tx, transaction.OrderID)
 		if err != nil {
 			return err
+		}
+		if in.PaymentTransactionID > 0 {
+			current, loadErr := s.loadPaymentTransaction(ctx, tx, transaction.ID, false)
+			if loadErr != nil {
+				return loadErr
+			}
+			sourceRef, _ := rawString(current.Instructions, "import_source_payment_ref")
+			if strings.TrimSpace(in.ImportSourcePaymentRef) == "" || sourceRef != in.ImportSourcePaymentRef {
+				return ErrOrderNotFound
+			}
+		}
+		if order.PaymentType == nil || *order.PaymentType != "cod" {
+			return &Problem{Status: 422, Message: s.Messages("payment.order_not_cod")}
 		}
 		if order.Status == "dibatalkan" || order.PaymentStatus == "paid" ||
 			(existingID > 0 && existingStatus == "confirmed") {
@@ -1571,15 +1684,16 @@ func (s *Service) pendingSettlementFor(ctx context.Context, tx *sql.Tx, orderID 
 
 // InstallmentInput is POST /orders/{order}/payment/installment.
 type InstallmentInput struct {
-	OrderID          int64
-	ActorID          int64
-	ActorRole        string
-	Amount           float64
-	Channel          string
-	ReceivedByUserID *int64
-	ReceivedAt       *string
-	ReceiptReference *string
-	ReceiptPhoto     *media.Upload
+	OrderID                int64
+	ActorID                int64
+	ActorRole              string
+	Amount                 float64
+	Channel                string
+	ReceivedByUserID       *int64
+	ReceivedAt             *string
+	ReceiptReference       *string
+	ReceiptPhoto           *media.Upload
+	ImportSourcePaymentRef string
 }
 
 // RequestInstallment is PaymentService::requestInstallment.
@@ -1597,6 +1711,21 @@ func (s *Service) RequestInstallment(ctx context.Context, in InstallmentInput) (
 		order, err := s.lockOrderForPayment(ctx, tx, in.OrderID)
 		if err != nil {
 			return err
+		}
+		if strings.TrimSpace(in.ImportSourcePaymentRef) != "" {
+			var existingID int64
+			err := tx.QueryRowContext(ctx, `SELECT id FROM payment_transactions WHERE order_id=? AND JSON_UNQUOTE(JSON_EXTRACT(raw_payload,'$.import_source_payment_ref'))=? ORDER BY id DESC LIMIT 1 FOR UPDATE`, order.ID, strings.TrimSpace(in.ImportSourcePaymentRef)).Scan(&existingID)
+			if err == nil {
+				result, err = s.loadPaymentTransaction(ctx, tx, existingID, false)
+				if err != nil {
+					return err
+				}
+				replay = true
+				return nil
+			}
+			if !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
 		}
 		receivedByID := in.ActorID
 		if in.ReceivedByUserID != nil && *in.ReceivedByUserID > 0 {
@@ -1681,13 +1810,14 @@ func (s *Service) RequestInstallment(ctx context.Context, in InstallmentInput) (
 			}
 		}
 		payload, err := json.Marshal(map[string]any{
-			"bank_name":      config["bank_name"],
-			"account_name":   config["account_name"],
-			"account_number": config["account_number"],
-			"note":           "installment",
-			"channel":        channel,
-			"requested_by":   in.ActorID,
-			"cash":           cashPayload,
+			"bank_name":                 config["bank_name"],
+			"account_name":              config["account_name"],
+			"account_number":            config["account_number"],
+			"note":                      "installment",
+			"channel":                   channel,
+			"requested_by":              in.ActorID,
+			"cash":                      cashPayload,
+			"import_source_payment_ref": strings.TrimSpace(in.ImportSourcePaymentRef),
 		})
 		if err != nil {
 			return err

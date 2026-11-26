@@ -245,44 +245,133 @@ func (s *Service) mirrorItemStatus(ctx context.Context, tx *sql.Tx, orderID int6
 	return nil
 }
 
-// assertDispatchReady is the REM-003 guard: an unpaid expedition shipment or an unassigned one cannot be
-// dispatched by the office bulk override. The Kurir Toko acceptance check needs the courier dispatch service
-// (later checkpoint) — recorded as an explicit gap, not silently skipped.
+// assertDispatchReady mirrors the canonical courier dispatch invariants for the office-level order status
+// endpoint. Import calls this same transition, so it cannot mark an order sent without local-courier assignment
+// and accepted stock, or bypass the full expedition handover gates.
 func (s *Service) assertDispatchReady(ctx context.Context, tx *sql.Tx, orderID int64) error {
-	var (
-		paymentStatus string
-		paymentType   sql.NullString
-	)
-	if err := tx.QueryRowContext(ctx, `SELECT o.payment_status, pm.type FROM orders o
-		LEFT JOIN payment_methods pm ON pm.id = o.payment_method_id WHERE o.id = ?`, orderID).
-		Scan(&paymentStatus, &paymentType); err != nil {
+	var paymentStatus string
+	if err := tx.QueryRowContext(ctx, `SELECT payment_status FROM orders WHERE id = ?`, orderID).
+		Scan(&paymentStatus); err != nil {
 		return err
 	}
-	if paymentType.Valid && paymentType.String == "cod" {
+	// The order is already locked by UpdateStatus. Lock shipment rows as current
+	// reads too: earlier authority reads may have established a REPEATABLE READ
+	// snapshot before the order lock was taken.
+	shipments, err := tx.QueryContext(ctx, `SELECT id,COALESCE(shipping_provider_code,''),delivery_mode,courier_id
+		FROM shipments WHERE order_id=? ORDER BY id FOR UPDATE`, orderID)
+	if err != nil {
+		return err
+	}
+	var localShipmentIDs, expeditionShipmentIDs []int64
+	for shipments.Next() {
+		var id int64
+		var provider, deliveryMode string
+		var courierID sql.NullInt64
+		if err := shipments.Scan(&id, &provider, &deliveryMode, &courierID); err != nil {
+			shipments.Close()
+			return err
+		}
+		if (provider == "" || provider == "standard" || provider == "openroute") && deliveryMode != "self_sub" {
+			localShipmentIDs = append(localShipmentIDs, id)
+			if !courierID.Valid {
+				shipments.Close()
+				return &Problem{Status: 422, Message: "Kurir Toko hanya dapat dikirim setelah ditugaskan oleh Koordinator."}
+			}
+		}
+		if provider == "rajaongkir" || provider == "expedition" {
+			expeditionShipmentIDs = append(expeditionShipmentIDs, id)
+		}
+	}
+	if err := shipments.Err(); err != nil {
+		shipments.Close()
+		return err
+	}
+	shipments.Close()
+	if len(localShipmentIDs) > 0 {
+		var unacceptedItemID int64
+		err := tx.QueryRowContext(ctx, `SELECT i.id FROM order_items i
+		JOIN shipments sh ON sh.id = i.shipment_id
+		LEFT JOIN stock_requests sr ON sr.order_id = i.order_id
+		LEFT JOIN stock_request_items sri ON sri.stock_request_id = sr.id AND sri.order_item_id = i.id
+		WHERE i.order_id = ? AND sh.id IN (`+placeholders(len(localShipmentIDs))+`)
+		AND i.stock_source <> 'sub'
+		AND i.status IN ('diterima','diproses')
+		AND COALESCE(sri.fulfilled_qty,0) < i.fulfilled_quantity
+		ORDER BY i.id LIMIT 1 FOR UPDATE`, append([]any{orderID}, int64Args(localShipmentIDs)...)...).Scan(&unacceptedItemID)
+		if err == nil {
+			return &Problem{Status: 422, Message: "Barang belum diterima valid oleh Koordinator; penugasan kurir ditolak."}
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+	}
+	if len(expeditionShipmentIDs) == 0 {
 		return nil
 	}
 	if paymentStatus != "paid" {
 		return &Problem{Status: 422, Message: s.Messages("order.payment_not_verified")}
 	}
-
-	var unassigned int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM shipments
-		WHERE order_id = ? AND shipping_provider_code = 'rajaongkir' AND courier_id IS NULL`, orderID).
-		Scan(&unassigned); err != nil {
+	if len(expeditionShipmentIDs) != 1 {
+		return &Problem{Status: 422, Message: "Pengiriman ekspedisi tidak boleh parsial; seluruh barang order harus dalam satu pengiriman."}
+	}
+	var itemOutsideShipmentID int64
+	err = tx.QueryRowContext(ctx, `SELECT id FROM order_items WHERE order_id = ?
+		AND status <> 'dibatalkan' AND (shipment_id IS NULL OR shipment_id <> ?) LIMIT 1 FOR UPDATE`,
+		orderID, expeditionShipmentIDs[0]).Scan(&itemOutsideShipmentID)
+	if errors.Is(err, sql.ErrNoRows) {
+	} else if err == nil {
+		return &Problem{Status: 422, Message: "Pengiriman ekspedisi tidak boleh parsial; seluruh barang order harus dalam satu pengiriman."}
+	} else {
 		return err
 	}
-	if unassigned > 0 {
-		return &Problem{Status: 422, Message: "Ekspedisi belum memiliki kurir yang ditugaskan."}
+	var incompleteRequestItemID int64
+	err = tx.QueryRowContext(ctx, `SELECT sri.id FROM stock_requests sr JOIN stock_request_items sri
+		ON sri.stock_request_id = sr.id WHERE sr.order_id = ?
+		AND (sri.remaining_qty > 0 OR sr.status IN ('pending','partial')) ORDER BY sri.id LIMIT 1 FOR UPDATE`, orderID).
+		Scan(&incompleteRequestItemID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if err == nil {
+		return &Problem{Status: 422, Message: "Barang belum lengkap diterima Koordinator; pengiriman ekspedisi ditahan."}
+	}
+	var tracking, mediaID string
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(tracking_number,''),
+		COALESCE(JSON_UNQUOTE(JSON_EXTRACT(provider_meta,'$.handover.media_id')),'')
+		FROM shipments WHERE id = ? FOR UPDATE`, expeditionShipmentIDs[0]).Scan(&tracking, &mediaID); err != nil {
+		return err
+	}
+	if tracking == "" || mediaID == "" {
+		return &Problem{Status: 422, Message: "Catat resi dan bukti serah terima ke ekspedisi sebelum status dikirim."}
 	}
 	return nil
 }
 
+func placeholders(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	return strings.TrimSuffix(strings.Repeat("?,", n), ",")
+}
+
+func int64Args(values []int64) []any {
+	args := make([]any, len(values))
+	for i, value := range values {
+		args[i] = value
+	}
+	return args
+}
+
 // assertNoOpenRefusals is the F02 guard for terkirim: refused goods are still in custody.
 func (s *Service) assertNoOpenRefusals(ctx context.Context, tx *sql.Tx, orderID int64) error {
+	placeholders, statusArgs := openDeliveryRefusalStatusArgs()
 	var open int
-	err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM order_items oi
-		JOIN delivery_refusals dr ON dr.order_item_id = oi.id AND dr.resolved_at IS NULL
-		WHERE oi.order_id = ? AND oi.status = 'dikirim'`, orderID).Scan(&open)
+	query := `SELECT COUNT(*) FROM order_items oi
+		JOIN delivery_refusals dr ON dr.order_item_id = oi.id
+			AND dr.status IN (` + placeholders + `)
+		WHERE oi.order_id = ? AND oi.status = 'dikirim'`
+	args := append(statusArgs, orderID)
+	err := tx.QueryRowContext(ctx, query, args...).Scan(&open)
 	if err != nil {
 		if strings.Contains(err.Error(), "doesn't exist") {
 			return nil
@@ -293,6 +382,15 @@ func (s *Service) assertNoOpenRefusals(ctx context.Context, tx *sql.Tx, orderID 
 		return &Problem{Status: 422, Message: s.Messages("refusal.open_blocks_delivery")}
 	}
 	return nil
+}
+
+func openDeliveryRefusalStatusArgs() (string, []any) {
+	statuses := []string{"with_courier", "handed_back", "received"}
+	args := make([]any, len(statuses))
+	for i, status := range statuses {
+		args[i] = status
+	}
+	return strings.TrimSuffix(strings.Repeat("?,", len(statuses)), ","), args
 }
 
 // CancelInput is the POST /orders/{order}/cancel request.

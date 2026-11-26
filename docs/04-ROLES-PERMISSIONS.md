@@ -42,6 +42,7 @@ Format: aksi → role yang diizinkan route+policy (evidence route di `api_v1.php
 |---|---|---|
 | Membuat order | `konsumen`, `agen`, `korsal`, `sales`, `sales-kurir-sub` | `OrderPolicy::create` mempersempit ke jaringan sendiri |
 | Membuat order atas nama CRM | `agen`, `korsal`, `sales`, `sales-kurir-sub` | `CrmAccess::canPlaceOrder` |
+| Import Transaksi (XLSX/Google Sheets) | **`super_admin`, `agen`, `admin` saja** (Owner decision 2026-11-25) | Fitur khusus import memakai canonical order service; Super Admin mengikuti cabang yang diotorisasi, Agen cabangnya, Admin cabang penugasan. Tidak mengubah permission checkout biasa atau payment verification. |
 | Melihat order | semua role ter-autentikasi (scope berbeda) | scope di `OrderController`/`OrderPolicy::view`: super_admin semua; agen/admin/keuangan/koordinator-kurir cabang; korsal downline; sales/SKS milik; konsumen milik sendiri; gudang hanya antrian diproses |
 | Menaikkan status order | `super_admin`, `agen`, `admin` | office-only |
 | Membatalkan order | `super_admin`; `agen`/`admin` cabang; `korsal`/`sales`/`sales-kurir-sub`/`konsumen` milik sendiri | aturan jendela §14 [05-BUSINESS-RULES](05-BUSINESS-RULES.md) |
@@ -84,6 +85,7 @@ Format: aksi → role yang diizinkan route+policy (evidence route di `api_v1.php
 | Komisi (index/summary) | 9 role terbatas scope masing-masing | `CommissionController::allowedBeneficiaryRoles` |
 | KPI dashboard | `agen`, `korsal`, `sales`, `sales-kurir-sub`, `gudang`, `kurir` | `DashboardKpiController` |
 | Google Sheets | `super_admin`, `agen`, `admin` (admin tidak menyentuh `financial_summary`) | `SheetsConfigPolicy` |
+| Namespace Import Transaksi | Buat: `super_admin` global untuk cabang Agen aktif; `agen` hanya cabangnya sendiri. Kelola/update: `super_admin` saja. Gunakan namespace: `super_admin`, `agen`, `admin` sesuai scope cabang masing-masing. | Route dan `NamespaceService`; cabang diturunkan/divalidasi dari user dan Agen aktif kanonis. Admin tetap use-only. XLSX tidak memerlukan aktivasi Google. |
 | CMS/media library/bahasa/website settings/audit log/global toggle gateway/shipping/region import | `super_admin` | |
 | Konfigurasi payment method cabang, Google Auth cabang | `agen`, `admin` (cabang sendiri) | `AgentPaymentMethodController` |
 | Konfigurasi shipping provider/tarif/store profile | `agen` | `role:agen` |
