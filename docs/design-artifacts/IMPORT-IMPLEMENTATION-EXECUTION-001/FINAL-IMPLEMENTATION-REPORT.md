@@ -87,5 +87,5 @@ Earlier report iterations recorded lower checkpoint counts, unavailable browser/
 
 ## Final delivery record
 
-- Core Import Transaksi implementation commit: `f06b4d803acac1a8e0d5dc394122e620d29f3c78` (`feat(import): complete transaction import workflow`). The 2026-11-28 Google locale/range fix and final UAT reconciliation are delivered in the follow-up commits recorded in Git history; both were selectively staged, excluding Sub-stock and unrelated work.
+- Core Import Transaksi implementation commit: `f06b4d803acac1a8e0d5dc394122e620d29f3c78` (`feat(import): complete transaction import workflow`). The 2026-11-28 Google locale/range fix and final UAT reconciliation are in follow-up commit `8505d31b38d86045a12a5a2ade1976e9ca20955b` (`fix(import): complete local Google Sheets UAT`), selectively staged with 11 Import files. Sub-stock and unrelated work were excluded.
 - Review package: `PrimeClassy-IMPORT-IMPLEMENTATION-EXECUTION-001-Review-Package.zip` at repository root. The package is refreshed with this report, current tracker/evidence, latest SPA build, and current visual captures.
