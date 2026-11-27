@@ -240,7 +240,7 @@ func TestGoogleReaderUsesTwoBoundedReadOnlyObservations(t *testing.T) {
 		if r.Header.Get("Authorization") != "Bearer readonly-test-token" {
 			t.Error("missing scoped bearer token")
 		}
-		wantRanges := []string{"'Orders'!A1:AC100", "'Lines'!A1:G100", "'Payments'!A1:H100"}
+		wantRanges := []string{"'Guide'!A1:A100", "'Orders'!A1:AC100", "'Lines'!A1:G100", "'Payments'!A1:H100"}
 		if gotRanges := r.URL.Query()["ranges"]; !slices.Equal(gotRanges, wantRanges) {
 			t.Errorf("ranges=%v, want %v", gotRanges, wantRanges)
 		}
@@ -267,6 +267,24 @@ func TestGoogleReaderRequiresStableReadOnlyGrantAndCredential(t *testing.T) {
 	}
 	if _, err := resolveGoogleGrant(context.Background(), nil, nil, "ns", "grant-12345678"); !errors.Is(err, ErrGoogleSheetsDisabled) {
 		t.Fatalf("missing actor/database grant resolver did not fail closed: %v", err)
+	}
+}
+
+func TestGoogleReaderAcceptsGoogleSheetsIndonesianLocale(t *testing.T) {
+	for _, locale := range []string{"id_ID", "in_ID"} {
+		t.Run(locale, func(t *testing.T) {
+			grant := testGoogleGrant()
+			client := &http.Client{Timeout: time.Second, Transport: googleRoundTripFunc(func(request *http.Request) (*http.Response, error) {
+				response := googleFixture(grant.Grant, false)
+				response.Properties.Locale = locale
+				encoded, _ := json.Marshal(response)
+				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(bytes.NewReader(encoded)), Request: request}, nil
+			})}
+			reader := GoogleSheetsReader{HTTPClient: client, BaseURL: "https://sheets.googleapis.com", Timeout: time.Second, MaxRows: 100, MaxResponseBytes: 1 << 20, Enabled: true}
+			if _, err := reader.readObservation(context.Background(), "readonly-test-token", grant); err != nil {
+				t.Fatalf("valid Indonesian Google locale was rejected: %v", err)
+			}
+		})
 	}
 }
 

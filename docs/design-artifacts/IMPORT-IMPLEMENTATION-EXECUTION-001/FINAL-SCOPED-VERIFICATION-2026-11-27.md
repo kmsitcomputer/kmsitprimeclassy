@@ -1,3 +1,5 @@
+> Historical snapshot dated 2026-11-27. Its Google activation and retention “pending” statements are superseded by the authorized 2026-11-28 UAT and Owner decision in [the 2026-11-28 verification addendum](FINAL-SCOPED-VERIFICATION-2026-11-28.md). Other evidence remains historical evidence for the tests and builds run on that date.
+
 # Import Transaksi — final scoped verification
 
 **Date:** 2026-11-27

@@ -236,9 +236,6 @@ func (r *GoogleSheetsReader) readObservation(ctx context.Context, token string, 
 	endpoint := base + "/v4/spreadsheets/" + url.PathEscape(grant.Grant.SpreadsheetID) + "?includeGridData=true"
 	query := url.Values{}
 	for _, role := range grant.Grant.Roles {
-		if role == "guidance" {
-			continue
-		}
 		if a1, ok := grant.Ranges[role]; ok {
 			query.Add("ranges", a1)
 		}
@@ -282,7 +279,10 @@ func (r *GoogleSheetsReader) readObservation(ctx context.Context, token string, 
 	if err := decoder.Decode(&result); err != nil {
 		return googleResponse{}, ErrGoogleSheetsUnavailable
 	}
-	if result.Properties.Locale != "id_ID" || result.Properties.TimeZone != "Asia/Jakarta" || result.Properties.Title == "" {
+	// Google Sheets currently reports Indonesia as in_ID (the legacy ISO 639
+	// language code); existing snapshots may still carry id_ID. Both identify
+	// the approved Indonesian locale.
+	if !isIndonesianGoogleLocale(result.Properties.Locale) || result.Properties.TimeZone != "Asia/Jakarta" || result.Properties.Title == "" {
 		return googleResponse{}, ErrGoogleSheetsDisabled
 	}
 	if len(result.Sheets) != 4 {
@@ -329,6 +329,10 @@ func (r *GoogleSheetsReader) readObservation(ctx context.Context, token string, 
 		return googleResponse{}, ErrGoogleSheetsChanged
 	}
 	return result, nil
+}
+
+func isIndonesianGoogleLocale(locale string) bool {
+	return locale == "id_ID" || locale == "in_ID"
 }
 
 func (r *GoogleSheetsReader) CaptureWithProvenance(ctx context.Context, credentials GoogleSheetsCredentialSource, request GoogleCaptureRequest) (SourceWorkbook, GoogleSourceGrant, []byte, error) {
