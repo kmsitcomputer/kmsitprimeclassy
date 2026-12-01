@@ -2,6 +2,7 @@ package inventory
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
@@ -151,4 +152,203 @@ func TestHistoricalDeductionLedgerAndRestoreAreTransactional(t *testing.T) {
 	if restoredOnHand < 26 {
 		t.Fatalf("legacy on-hand was not restored in the transaction: %d", restoredOnHand)
 	}
+}
+
+func TestHistoricalRestoreIsPartialAndDoesNotRepeat(t *testing.T) {
+	database := openTestingDatabase(t)
+	defer database.Close()
+	ctx := context.Background()
+	tx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	const agentID, actorID, productID int64 = 10, 10, 3
+	itemID := time.Now().UnixNano()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO stock_movements
+		(agent_id, product_id, product_variation_id, type, quantity, stock_type, reference_type,
+		 reference_id, note, created_by, created_at)
+		VALUES (?, ?, NULL, 'adjustment', -4, 'legacy', ?, ?, 'partial restore fixture', ?, UTC_TIMESTAMP())`,
+		agentID, productID, HistoricalDeductionRef, itemID, actorID); err != nil {
+		t.Fatalf("insert deduction: %v", err)
+	}
+	var before int
+	if err := tx.QueryRowContext(ctx, `SELECT quantity_on_hand FROM product_stocks WHERE agent_id=? AND product_id=?`,
+		agentID, productID).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	target := ProductTarget(productID)
+	restored, err := RestoreHistoricalDeduction(ctx, tx, actorID, agentID, itemID, target.ProductID, target.VariationID, 1, "partial")
+	if err != nil || restored != 1 {
+		t.Fatalf("partial restore = (%d, %v), want (1, nil)", restored, err)
+	}
+	restored, err = RestoreHistoricalDeduction(ctx, tx, actorID, agentID, itemID, target.ProductID, target.VariationID, 10, "remainder")
+	if err != nil || restored != 3 {
+		t.Fatalf("capped restore = (%d, %v), want (3, nil)", restored, err)
+	}
+	restored, err = RestoreHistoricalDeduction(ctx, tx, actorID, agentID, itemID, target.ProductID, target.VariationID, 1, "repeat")
+	if err != nil || restored != 0 {
+		t.Fatalf("repeated restore = (%d, %v), want (0, nil)", restored, err)
+	}
+	remaining, _, err := HistoricalDeductionRemaining(ctx, tx, agentID, itemID, target)
+	if err != nil || remaining != 0 {
+		t.Fatalf("remaining after full restore = (%d, %v), want (0, nil)", remaining, err)
+	}
+	var after int
+	if err := tx.QueryRowContext(ctx, `SELECT quantity_on_hand FROM product_stocks WHERE agent_id=? AND product_id=?`,
+		agentID, productID).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if after != before+4 {
+		t.Fatalf("legacy on-hand delta = %d, want 4", after-before)
+	}
+}
+
+func TestHistoricalConsumeDoesNotDeductAgain(t *testing.T) {
+	database := openTestingDatabase(t)
+	defer database.Close()
+	ctx := context.Background()
+	tx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	const agentID, actorID, productID int64 = 10, 10, 3
+	itemID := time.Now().UnixNano()
+	target := ProductTarget(productID)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO stock_movements
+		(agent_id, product_id, product_variation_id, type, quantity, stock_type, reference_type,
+		 reference_id, note, created_by, created_at)
+		VALUES (?, ?, NULL, 'adjustment', -5, 'legacy', ?, ?, 'consume fixture', ?, UTC_TIMESTAMP())`,
+		agentID, productID, HistoricalDeductionRef, itemID, actorID); err != nil {
+		t.Fatalf("insert deduction: %v", err)
+	}
+	var before int
+	if err := tx.QueryRowContext(ctx, `SELECT quantity_on_hand FROM product_stocks WHERE agent_id=? AND product_id=?`,
+		agentID, productID).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordHistoricalLifecycle(ctx, tx, actorID, agentID, itemID, target.ProductID, target.VariationID,
+		"legacy", HistoricalConsumedRef, 2, "receipt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordHistoricalLifecycle(ctx, tx, actorID, agentID, itemID, target.ProductID, target.VariationID,
+		"legacy", HistoricalConsumedRef, 3, "second receipt"); err != nil {
+		t.Fatal(err)
+	}
+	var after int
+	if err := tx.QueryRowContext(ctx, `SELECT quantity_on_hand FROM product_stocks WHERE agent_id=? AND product_id=?`,
+		agentID, productID).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if after != before {
+		t.Fatalf("consumption changed on-hand by %d", after-before)
+	}
+	remaining, _, err := HistoricalDeductionRemaining(ctx, tx, agentID, itemID, target)
+	if err != nil || remaining != 0 {
+		t.Fatalf("remaining after two receipts = (%d, %v), want (0, nil)", remaining, err)
+	}
+}
+
+func TestHistoricalVariationRestoreAndConcurrentLock(t *testing.T) {
+	database := openTestingDatabase(t)
+	defer database.Close()
+	ctx := context.Background()
+	tx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var variationID int64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM product_variations ORDER BY id LIMIT 1`).Scan(&variationID); err != nil {
+		t.Skipf("testing database has no product variation: %v", err)
+	}
+	const agentID, actorID int64 = 10, 10
+	itemID := time.Now().UnixNano()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO stock_movements
+		(agent_id, product_id, product_variation_id, type, quantity, stock_type, reference_type,
+		 reference_id, note, created_by, created_at)
+		VALUES (?, NULL, ?, 'adjustment', -3, 'transit', ?, ?, 'variation fixture', ?, UTC_TIMESTAMP())`,
+		agentID, variationID, HistoricalDeductionRef, itemID, actorID); err != nil {
+		t.Fatalf("insert variation deduction: %v", err)
+	}
+	var before int
+	err = tx.QueryRowContext(ctx, `SELECT quantity FROM warehouse_stocks
+		WHERE agent_id=? AND stock_type='transit' AND sub_location_id IS NULL AND product_id IS NULL AND product_variation_id=?`,
+		agentID, variationID).Scan(&before)
+	if err == sql.ErrNoRows {
+		before = 0
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	target := VariationTarget(variationID)
+	restored, err := RestoreHistoricalDeduction(ctx, tx, actorID, agentID, itemID, target.ProductID, target.VariationID, 3, "variation")
+	if err != nil || restored != 3 {
+		t.Fatalf("variation restore = (%d, %v), want (3, nil)", restored, err)
+	}
+	restored, err = RestoreHistoricalDeduction(ctx, tx, actorID, agentID, itemID, target.ProductID, target.VariationID, 1, "variation repeat")
+	if err != nil || restored != 0 {
+		t.Fatalf("repeated variation restore = (%d, %v), want (0, nil)", restored, err)
+	}
+	var after int
+	if err := tx.QueryRowContext(ctx, `SELECT quantity FROM warehouse_stocks
+		WHERE agent_id=? AND stock_type='transit' AND sub_location_id IS NULL AND product_id IS NULL AND product_variation_id=?`,
+		agentID, variationID).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if after != before+3 {
+		t.Fatalf("variation transit delta = %d, want 3", after-before)
+	}
+
+	// A second transaction must wait on the warehouse row while this restore transaction is open.
+	held := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		tx2, err := database.BeginTx(ctx, nil)
+		if err != nil {
+			done <- err
+			return
+		}
+		defer func() { _ = tx2.Rollback() }()
+		if _, err := tx2.ExecContext(ctx, `SET innodb_lock_wait_timeout=1`); err != nil {
+			done <- err
+			return
+		}
+		close(held)
+		_, err = tx2.ExecContext(ctx, `UPDATE warehouse_stocks SET quantity=quantity
+			WHERE agent_id=? AND stock_type='transit' AND sub_location_id IS NULL AND product_id IS NULL AND product_variation_id=?`,
+			agentID, variationID)
+		done <- err
+	}()
+	<-held
+	err = <-done
+	if err == nil {
+		t.Fatal("concurrent warehouse update did not wait on the open restore transaction")
+	}
+}
+
+func openTestingDatabase(t *testing.T) *db.DB {
+	t.Helper()
+	envPath := os.Getenv("GO_ENV_FILE")
+	if envPath == "" {
+		envPath = filepath.Join("..", "..", ".env")
+	}
+	if _, err := os.Stat(envPath); err != nil {
+		t.Skipf("no %s; isolated test database unavailable", envPath)
+	}
+	cfg, err := config.Load(config.FileGetter(envPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Env != config.EnvTesting || !config.IsTestingDatabase(cfg.DB.Database) {
+		t.Fatalf("refusing non-testing database %q", cfg.DB.Database)
+	}
+	database, err := db.Open(context.Background(), cfg.DB)
+	if err != nil {
+		t.Skipf("isolated test database unavailable: %v", err)
+	}
+	return database
 }

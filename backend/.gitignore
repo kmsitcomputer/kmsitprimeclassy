@@ -4,3 +4,4 @@ internal/api/*
 !internal/api/handlers_transaction_import.go
 !internal/api/transaction_import_routes.go
 !internal/api/handlers_transaction_import_test.go
+!internal/api/glm_google_handlers_test.go

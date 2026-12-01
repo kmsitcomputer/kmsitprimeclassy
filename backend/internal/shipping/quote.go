@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -244,7 +245,9 @@ func (s *Service) providerConfig(ctx context.Context, agentID, providerID int64)
 	}
 	decoded, derr := decrypt(raw.String)
 	if derr != nil {
-		return nil, &QuoteError{Message: "provider configuration cannot be decrypted (APP_KEY changed?)", Err: derr}
+		// A rotated APP_KEY must not abort Kurir Toko before the KMSIT or
+		// haversine fallback. The provider is treated as unconfigured.
+		return map[string]any{}, nil
 	}
 	return decoded, nil
 }
@@ -828,9 +831,38 @@ func (s *Service) openRouteDistance(ctx context.Context, c Context, row Provider
 		return distanceResult{}, err
 	}
 	if eligible {
-		return s.kmsitRoute(ctx, c)
+		result, kerr := s.kmsitRoute(ctx, c)
+		if kerr == nil {
+			return result, nil
+		}
+	}
+	if s.haversineDistanceEnabled(ctx) {
+		return haversineDistance(c), nil
 	}
 	return distanceResult{}, &QuoteError{Message: "no routing source is available for Kurir Toko"}
+}
+
+func (s *Service) haversineDistanceEnabled(ctx context.Context) bool {
+	var value string
+	err := s.DB.QueryRowContext(ctx, "SELECT value FROM settings WHERE `key` = 'shipping.distance_provider' LIMIT 1").Scan(&value)
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(value), "haversine")
+}
+
+func haversineDistance(c Context) distanceResult {
+	km := haversineKm(c.OriginLat, c.OriginLng, c.DestLat, c.DestLng)
+	return distanceResult{Meters: km * 1000, Km: money.Round2(km), Source: "haversine"}
+}
+
+func haversineKm(lat1, lon1, lat2, lon2 float64) float64 {
+	const earthKm = 6371.0
+	rad := math.Pi / 180
+	dLat := (lat2 - lat1) * rad
+	dLon := (lon2 - lon1) * rad
+	a := math.Sin(dLat/2)*math.Sin(dLat/2) + math.Cos(lat1*rad)*math.Cos(lat2*rad)*math.Sin(dLon/2)*math.Sin(dLon/2)
+	return 2 * earthKm * math.Asin(math.Sqrt(a))
 }
 
 func (s *Service) orsRoute(ctx context.Context, c Context, apiKey, profile string) (distanceResult, error) {
