@@ -468,6 +468,9 @@ func settleProposal(ctx context.Context, d *db.DB, actorID, agentID, proposalID 
 		proposalItem proposalItemRow
 		key          string
 		target       Target
+		orderItemID  int64
+		covered      int
+		stockType    string
 	}
 	var moves []moveLine
 	for _, item := range proposalItems {
@@ -484,9 +487,17 @@ func settleProposal(ctx context.Context, d *db.DB, actorID, agentID, proposalID 
 		} else {
 			target = ProductTarget(*dl.ProductID)
 		}
+		covered, historicalStockType, err := HistoricalDeductionRemaining(ctx, tx, agentID, dl.OrderItemID, target)
+		if err != nil {
+			return nil, err
+		}
+		if covered > accepted[item.ID] {
+			covered = accepted[item.ID]
+		}
 		moves = append(moves, moveLine{
 			proposalItem: item,
 			key:          targetKey(target.ProductID, target.VariationID), target: target,
+			orderItemID: dl.OrderItemID, covered: covered, stockType: historicalStockType,
 		})
 	}
 
@@ -505,15 +516,29 @@ func settleProposal(ctx context.Context, d *db.DB, actorID, agentID, proposalID 
 
 	// Aggregate accepted totals per target and validate the physical/reservation coverage.
 	totals := map[string]int{}
+	transitDebits := map[string]int{}
+	reservationDebits := map[string]int{}
 	for _, m := range moves {
-		totals[m.key] += accepted[m.proposalItem.ID]
+		qty := accepted[m.proposalItem.ID]
+		totals[m.key] += qty
+		transitDebit, reservationDebit := settlementDebits(qty, m.covered)
+		transitDebits[m.key] += transitDebit
+		reservationDebits[m.key] += reservationDebit
 	}
-	for key, total := range totals {
+	for key := range totals {
 		var target Target
+		legacySource := false
 		for _, m := range moves {
 			if m.key == key {
 				target = m.target
-				break
+			}
+			if m.key == key && m.covered > 0 && m.stockType == "legacy" {
+				legacySource = true
+			}
+		}
+		if legacySource {
+			if err := migrateLegacySourceToTransit(ctx, tx, agentID, target, actorID, requestID); err != nil {
+				return nil, err
 			}
 		}
 		var transitQuantity int
@@ -521,14 +546,14 @@ func settleProposal(ctx context.Context, d *db.DB, actorID, agentID, proposalID 
 			nullableInt(target.ProductID), nullableInt(target.VariationID)).Scan(&transitQuantity); err != nil {
 			return nil, err
 		}
-		if transitQuantity < total {
+		if transitQuantity < transitDebits[key] {
 			return nil, requestProblem(422, "Stok fisik Transit tidak mencukupi.")
 		}
 		reserved, err := reservedForQuery(ctx, tx, agentID, target)
 		if err != nil {
 			return nil, err
 		}
-		if reserved < total {
+		if reserved < reservationDebits[key] {
 			return nil, requestProblem(422, "Reservasi tidak mencukupi untuk fulfillment.")
 		}
 	}
@@ -556,10 +581,12 @@ func settleProposal(ctx context.Context, d *db.DB, actorID, agentID, proposalID 
 				break
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE warehouse_stocks SET quantity = quantity - ?, updated_at = UTC_TIMESTAMP()
-			WHERE agent_id = ? AND stock_type = 'transit' AND sub_location_id IS NULL AND `+targetClauseRaw(target),
-			targetMutationArgs(total, agentID, target)...); err != nil {
-			return nil, err
+		if transitDebits[key] > 0 {
+			if _, err := tx.ExecContext(ctx, `UPDATE warehouse_stocks SET quantity = quantity - ?, updated_at = UTC_TIMESTAMP()
+				WHERE agent_id = ? AND stock_type = 'transit' AND sub_location_id IS NULL AND `+targetClauseRaw(target),
+				targetMutationArgs(transitDebits[key], agentID, target)...); err != nil {
+				return nil, err
+			}
 		}
 		// The shipping bucket may not exist yet — insert-or-increment in one statement (the row is protected by
 		// the same target lock taken above).
@@ -575,8 +602,10 @@ func settleProposal(ctx context.Context, d *db.DB, actorID, agentID, proposalID 
 			targetMutationArgs(total, agentID, target)...); err != nil {
 			return nil, err
 		}
-		if _, err := tx.ExecContext(ctx, decrementReservation(target), targetMutationArgs(total, agentID, target)...); err != nil {
-			return nil, err
+		if reservationDebits[key] > 0 {
+			if _, err := tx.ExecContext(ctx, decrementReservation(target), targetMutationArgs(reservationDebits[key], agentID, target)...); err != nil {
+				return nil, err
+			}
 		}
 
 		note := fmt.Sprintf("fulfillment_operation=%d;proposal=%d", operationID, proposalID)
@@ -585,10 +614,13 @@ func settleProposal(ctx context.Context, d *db.DB, actorID, agentID, proposalID 
 			quantity    int
 			counterpart string
 		}{
-			{"transit", -total, "shipping"},
+			{"transit", -transitDebits[key], "shipping"},
 			{"shipping", total, "transit"},
 		}
 		for _, movementType := range movements {
+			if movementType.quantity == 0 {
+				continue
+			}
 			productID, variationID := stockMovementTarget(target)
 			if _, err := tx.ExecContext(ctx, `INSERT INTO stock_movements
 				(agent_id, product_id, product_variation_id, type, quantity, stock_type, sub_location_id,
@@ -599,6 +631,17 @@ func settleProposal(ctx context.Context, d *db.DB, actorID, agentID, proposalID 
 				requestID, note, actorID); err != nil {
 				return nil, err
 			}
+		}
+	}
+	// Close historical coverage only after its units have entered Shipping through this real receipt.
+	for _, m := range moves {
+		if m.covered == 0 {
+			continue
+		}
+		if err := RecordHistoricalLifecycle(ctx, tx, actorID, agentID, m.orderItemID,
+			m.target.ProductID, m.target.VariationID, m.stockType, HistoricalConsumedRef,
+			m.covered, fmt.Sprintf("proposal=%d;receipt_operation=%d", proposalID, operationID)); err != nil {
+			return nil, err
 		}
 	}
 
@@ -678,6 +721,66 @@ func settleProposal(ctx context.Context, d *db.DB, actorID, agentID, proposalID 
 		return nil, err
 	}
 	return LoadProposal(ctx, d, agentID, proposalID)
+}
+
+// migrateLegacySourceToTransit preserves the canonical sellable amount when a warehouse bucket is
+// first introduced for a legacy-only target. Once any warehouse row exists, sellable.go deliberately
+// stops reading quantity_on_hand, so the remainder must move atomically under the existing target lock.
+func migrateLegacySourceToTransit(ctx context.Context, tx *sql.Tx, agentID int64, target Target, actorID, requestID int64) error {
+	table, idColumn, id := "product_stocks", "product_id", target.ProductID
+	if target.VariationID != nil {
+		table, idColumn, id = "product_variation_stocks", "product_variation_id", target.VariationID
+	}
+	if id == nil {
+		return errors.New("ODL-36 legacy target is missing")
+	}
+	var onHand int
+	query := fmt.Sprintf("SELECT quantity_on_hand FROM %s WHERE agent_id = ? AND %s = ? FOR UPDATE", table, idColumn)
+	if err := tx.QueryRowContext(ctx, query, agentID, *id).Scan(&onHand); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return err
+	}
+	if onHand <= 0 {
+		return nil
+	}
+	var warehouseBacked bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM warehouse_stocks
+		WHERE agent_id = ? AND sub_location_id IS NULL AND `+targetClauseRaw(target)+`)`,
+		targetMutationArgs(0, agentID, target)[1:]...).Scan(&warehouseBacked); err != nil {
+		return err
+	}
+	if warehouseBacked {
+		return fmt.Errorf("cannot safely backfill legacy on-hand while warehouse buckets already exist for %s", targetKey(target.ProductID, target.VariationID))
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO warehouse_stocks
+		(agent_id, product_id, product_variation_id, stock_type, quantity, created_at, updated_at)
+		VALUES (?, ?, ?, 'transit', 0, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+		ON DUPLICATE KEY UPDATE updated_at = VALUES(updated_at)`,
+		agentID, nullableInt(target.ProductID), nullableInt(target.VariationID)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE warehouse_stocks SET quantity = quantity + ?, updated_at = UTC_TIMESTAMP()
+		WHERE agent_id = ? AND stock_type = 'transit' AND sub_location_id IS NULL AND `+targetClauseRaw(target),
+		targetMutationArgs(onHand, agentID, target)...); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, queryUpdateLegacyOnHand(table, idColumn), agentID, *id); err != nil {
+		return err
+	}
+	product, variation := stockMovementTarget(target)
+	_, err := tx.ExecContext(ctx, `INSERT INTO stock_movements
+		(agent_id, product_id, product_variation_id, type, quantity, stock_type, reference_type, reference_id,
+		 created_by, note, created_at, updated_at)
+		VALUES (?, ?, ?, 'legacy_backfill', ?, 'transit', 'pc_odl36_legacy_backfill', ?, ?,
+		 'Preserved legacy on-hand while opening warehouse lifecycle', UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
+		agentID, product, variation, onHand, requestID, actorID)
+	return err
+}
+
+func queryUpdateLegacyOnHand(table, idColumn string) string {
+	return fmt.Sprintf("UPDATE %s SET quantity_on_hand = 0, updated_at = UTC_TIMESTAMP() WHERE agent_id = ? AND %s = ?", table, idColumn)
 }
 
 // RejectProposal is StockRequestProposalService::reject.

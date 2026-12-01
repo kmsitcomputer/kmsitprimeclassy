@@ -407,6 +407,7 @@ func renderSubRequestItems(items []inventory.SubRequestItem) []any {
 			"product_variation_id":    nullableInt(item.VariationID),
 			"quantity":                item.Quantity,
 			"admin_approved_quantity": item.ApprovedQuantity,
+			"executed_quantity":       item.ExecutedQuantity,
 			"created_at":              item.CreatedAt.UTC().Format("2006-01-02T15:04:05.000000Z"),
 			"updated_at":              item.UpdatedAt.UTC().Format("2006-01-02T15:04:05.000000Z"),
 			"product":                 product,

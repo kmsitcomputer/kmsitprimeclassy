@@ -695,14 +695,22 @@ func (s *Service) reverseItem(ctx context.Context, tx *sql.Tx, agentID, orderID,
 		}
 	}
 	if released > 0 {
-		ref := inventory.ReservationReference{Type: "order_cancellation", ID: orderID, CreatedBy: &actorID}
-		if item.VariationID != nil {
-			if err := inventory.ReleaseForVariation(ctx, tx, agentID, *item.VariationID, released, ref); err != nil {
-				return err
-			}
-		} else if item.ProductID != nil {
-			if err := inventory.ReleaseForProduct(ctx, tx, agentID, *item.ProductID, released, ref); err != nil {
-				return err
+		restored, err := inventory.RestoreHistoricalDeduction(ctx, tx, actorID, agentID, item.ID,
+			item.ProductID, item.VariationID, released, "order_cancellation_before_receipt")
+		if err != nil {
+			return err
+		}
+		ordinaryReservation := released - restored
+		if ordinaryReservation > 0 {
+			ref := inventory.ReservationReference{Type: "order_cancellation", ID: orderID, CreatedBy: &actorID}
+			if item.VariationID != nil {
+				if err := inventory.ReleaseForVariation(ctx, tx, agentID, *item.VariationID, ordinaryReservation, ref); err != nil {
+					return err
+				}
+			} else if item.ProductID != nil {
+				if err := inventory.ReleaseForProduct(ctx, tx, agentID, *item.ProductID, ordinaryReservation, ref); err != nil {
+					return err
+				}
 			}
 		}
 	}

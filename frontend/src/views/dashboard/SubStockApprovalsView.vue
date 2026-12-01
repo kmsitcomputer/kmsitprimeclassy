@@ -117,7 +117,7 @@ onMounted(() => load())
         <ul class="mb-2 grid gap-2 text-sm text-stone-600">
           <li v-for="item in request.items" :key="item.id" class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-stone-50 px-3 py-2">
             <span>{{ itemName(item) }} · {{ skuLabel(item.product?.sku ?? item.variation?.sku ?? null) }}</span>
-            <span class="flex items-center gap-2 text-xs">
+            <span class="flex flex-wrap items-center gap-2 text-xs">
               <span>Diminta {{ item.quantity }}</span>
               <label class="flex items-center gap-1">
                 <span>Disetujui</span>
@@ -134,6 +134,7 @@ onMounted(() => load())
                 />
                 <strong v-else>{{ item.admin_approved_quantity ?? 0 }}</strong>
               </label>
+              <span v-if="typeof item.executed_quantity === 'number'">{{ request.direction === 'replenish' && request.status === 'received' ? 'Diterima' : 'Dieksekusi' }} {{ item.executed_quantity }}</span>
             </span>
           </li>
         </ul>

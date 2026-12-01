@@ -16,8 +16,8 @@ const request = {
   sub_location: { id: 3, code: 'S-3', name: 'Sub Tiga' },
   requester: { id: 7, name: 'SKS' },
   items: [
-    { id: 100, product_id: 1, product_variation_id: null, quantity: 8, admin_approved_quantity: null, product: { name: 'Produk A', sku: 'A' }, variation: null },
-    { id: 101, product_id: 2, product_variation_id: null, quantity: 5, admin_approved_quantity: null, product: { name: 'Produk B', sku: 'B' }, variation: null },
+    { id: 100, product_id: 1, product_variation_id: null, quantity: 8, admin_approved_quantity: null, executed_quantity: null, product: { name: 'Produk A', sku: 'A' }, variation: null },
+    { id: 101, product_id: 2, product_variation_id: null, quantity: 5, admin_approved_quantity: null, executed_quantity: null, product: { name: 'Produk B', sku: 'B' }, variation: null },
   ],
 }
 

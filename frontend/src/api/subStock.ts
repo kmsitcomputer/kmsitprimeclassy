@@ -22,6 +22,8 @@ export interface SubStockRequestItem {
   product_variation_id: number | null
   quantity: number
   admin_approved_quantity: number | null
+  /** Actual quantity posted to the canonical stock transfer; null until warehouse execution. */
+  executed_quantity: number | null
   product?: SubStockProductRef | null
   variation?: SubStockVariationRef | null
 }

@@ -97,7 +97,7 @@ onMounted(() => load())
         </div>
         <ul class="mb-2 grid gap-1 text-xs text-stone-600">
           <li v-for="item in request.items" :key="item.id">
-            {{ itemName(item) }} · {{ skuLabel(item.product?.sku ?? item.variation?.sku ?? null) }} · Diminta {{ item.quantity }} · Disetujui {{ item.admin_approved_quantity ?? 0 }}
+            {{ itemName(item) }} · {{ skuLabel(item.product?.sku ?? item.variation?.sku ?? null) }} · Diminta {{ item.quantity }} · Disetujui {{ item.admin_approved_quantity ?? 0 }}<template v-if="typeof item.executed_quantity === 'number'"> · Dieksekusi {{ item.executed_quantity }}</template>
           </li>
         </ul>
         <button v-if="request.status === 'approved' && hasApprovedItems(request)" type="button" :disabled="executing === request.id" class="rounded-xl bg-brand-600 px-4 py-2 font-semibold text-white disabled:opacity-40" @click="execute(request.id)">Eksekusi jumlah disetujui</button>

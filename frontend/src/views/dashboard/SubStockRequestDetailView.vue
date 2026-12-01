@@ -299,13 +299,15 @@ function goBack() {
         <h2 class="mb-3 font-display text-xl font-semibold">Item Permintaan</h2>
         <div v-if="!request.items.length" class="text-sm text-stone-400">Tidak ada item pada permintaan ini.</div>
         <div v-else class="overflow-x-auto">
-          <table class="w-full min-w-[32rem] text-left text-sm">
+          <table class="w-full min-w-[42rem] text-left text-sm">
             <thead class="text-xs uppercase tracking-wide text-stone-400">
               <tr class="border-b border-stone-200">
                 <th class="py-2 pr-3 font-medium">Produk</th>
                 <th class="py-2 pr-3 font-medium">Varian</th>
                 <th class="py-2 pr-3 font-medium">SKU</th>
-                <th class="py-2 pr-3 text-right font-medium">Jumlah</th>
+                <th class="py-2 pr-3 text-right font-medium">Diminta</th>
+                <th class="py-2 pr-3 text-right font-medium">Disetujui</th>
+                <th class="py-2 pr-3 text-right font-medium">{{ request.direction === 'replenish' && request.status === 'received' ? 'Diterima' : 'Dieksekusi' }}</th>
               </tr>
             </thead>
             <tbody>
@@ -314,6 +316,8 @@ function goBack() {
                 <td class="py-2 pr-3 text-stone-500">{{ item.variation?.sku ?? '-' }}</td>
                 <td class="py-2 pr-3 text-xs text-stone-400">{{ itemSku(item) }}</td>
                 <td class="py-2 pr-3 text-right font-medium">{{ item.quantity }}</td>
+                <td class="py-2 pr-3 text-right font-medium">{{ item.admin_approved_quantity ?? 'Belum diputuskan' }}</td>
+                <td class="py-2 pr-3 text-right font-medium">{{ item.executed_quantity ?? '—' }}</td>
               </tr>
             </tbody>
           </table>

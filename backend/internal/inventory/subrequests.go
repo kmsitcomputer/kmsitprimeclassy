@@ -72,6 +72,7 @@ type SubRequestItem struct {
 	VariationID      *int64
 	Quantity         int
 	ApprovedQuantity *int
+	ExecutedQuantity *int
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 	Product          *map[string]any
@@ -880,8 +881,17 @@ func LoadSubRequest(ctx context.Context, d *db.DB, requestID int64) (*SubRequest
 
 	// items.product:id,name,sku + items.variation
 	rows, err := d.QueryContext(ctx, `SELECT i.id, i.sub_stock_request_id, i.product_id, i.product_variation_id,
-		i.quantity, i.admin_approved_quantity, i.created_at, i.updated_at
-		FROM sub_stock_request_items i WHERE i.sub_stock_request_id = ? ORDER BY i.id`, requestID)
+		i.quantity, i.admin_approved_quantity,
+		CASE WHEN sr.stock_transfer_id IS NULL THEN NULL ELSE COALESCE((
+			SELECT SUM(sti.quantity) FROM stock_transfer_items sti
+			WHERE sti.stock_transfer_id = sr.stock_transfer_id
+				AND sti.product_id <=> i.product_id
+				AND sti.product_variation_id <=> i.product_variation_id
+		), 0) END AS executed_quantity,
+		i.created_at, i.updated_at
+		FROM sub_stock_request_items i
+		JOIN sub_stock_requests sr ON sr.id = i.sub_stock_request_id
+		WHERE i.sub_stock_request_id = ? ORDER BY i.id`, requestID)
 	if err != nil {
 		return nil, err
 	}
@@ -890,8 +900,9 @@ func LoadSubRequest(ctx context.Context, d *db.DB, requestID int64) (*SubRequest
 			it                     SubRequestItem
 			productID, variationID sql.NullInt64
 			approvedQuantity       sql.NullInt64
+			executedQuantity       sql.NullInt64
 		)
-		if err := rows.Scan(&it.ID, &it.RequestID, &productID, &variationID, &it.Quantity, &approvedQuantity, &it.CreatedAt, &it.UpdatedAt); err != nil {
+		if err := rows.Scan(&it.ID, &it.RequestID, &productID, &variationID, &it.Quantity, &approvedQuantity, &executedQuantity, &it.CreatedAt, &it.UpdatedAt); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -900,6 +911,10 @@ func LoadSubRequest(ctx context.Context, d *db.DB, requestID int64) (*SubRequest
 		if approvedQuantity.Valid {
 			quantity := int(approvedQuantity.Int64)
 			it.ApprovedQuantity = &quantity
+		}
+		if executedQuantity.Valid {
+			quantity := int(executedQuantity.Int64)
+			it.ExecutedQuantity = &quantity
 		}
 		if productID.Valid {
 			product, perr := serializeProductColumns(ctx, d, productID.Int64)
@@ -1244,11 +1259,19 @@ func subStockRequestItems(ctx context.Context, d *db.DB, requestIDs []int64) (ma
 	for _, id := range requestIDs {
 		args = append(args, id)
 	}
-	rows, err := d.QueryContext(ctx, `SELECT id, sub_stock_request_id, product_id, product_variation_id, quantity,
-			admin_approved_quantity,
-			CAST(created_at AS CHAR), CAST(updated_at AS CHAR)
-		FROM sub_stock_request_items WHERE sub_stock_request_id IN (`+placeholders(len(requestIDs))+`)
-		ORDER BY id ASC`, args...)
+	rows, err := d.QueryContext(ctx, `SELECT i.id, i.sub_stock_request_id, i.product_id, i.product_variation_id, i.quantity,
+			i.admin_approved_quantity,
+			CASE WHEN sr.stock_transfer_id IS NULL THEN NULL ELSE COALESCE((
+				SELECT SUM(sti.quantity) FROM stock_transfer_items sti
+				WHERE sti.stock_transfer_id = sr.stock_transfer_id
+					AND sti.product_id <=> i.product_id
+					AND sti.product_variation_id <=> i.product_variation_id
+			), 0) END AS executed_quantity,
+			CAST(i.created_at AS CHAR), CAST(i.updated_at AS CHAR)
+		FROM sub_stock_request_items i
+		JOIN sub_stock_requests sr ON sr.id = i.sub_stock_request_id
+		WHERE i.sub_stock_request_id IN (`+placeholders(len(requestIDs))+`)
+		ORDER BY i.id ASC`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -1258,6 +1281,7 @@ func subStockRequestItems(ctx context.Context, d *db.DB, requestIDs []int64) (ma
 		id, requestID        int64
 		productID, varID     sql.NullInt64
 		approvedQuantity     sql.NullInt64
+		executedQuantity     sql.NullInt64
 		quantity             int
 		createdAt, updatedAt sql.NullString
 	}
@@ -1265,7 +1289,7 @@ func subStockRequestItems(ctx context.Context, d *db.DB, requestIDs []int64) (ma
 	var productIDs, variationIDs []int64
 	for rows.Next() {
 		var r itemRow
-		if err := rows.Scan(&r.id, &r.requestID, &r.productID, &r.varID, &r.quantity, &r.approvedQuantity, &r.createdAt, &r.updatedAt); err != nil {
+		if err := rows.Scan(&r.id, &r.requestID, &r.productID, &r.varID, &r.quantity, &r.approvedQuantity, &r.executedQuantity, &r.createdAt, &r.updatedAt); err != nil {
 			return nil, err
 		}
 		list = append(list, r)
@@ -1309,6 +1333,7 @@ func subStockRequestItems(ctx context.Context, d *db.DB, requestIDs []int64) (ma
 			"product_variation_id":    nullIntPtr(r.varID),
 			"quantity":                r.quantity,
 			"admin_approved_quantity": nullIntPtr(r.approvedQuantity),
+			"executed_quantity":       nullIntPtr(r.executedQuantity),
 			"created_at":              formatMySQLString(r.createdAt),
 			"updated_at":              formatMySQLString(r.updatedAt),
 			"product":                 product,

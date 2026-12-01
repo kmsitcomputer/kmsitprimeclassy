@@ -112,6 +112,9 @@ func TestSubRequestApprovesAndExecutesPerItemQuantity(t *testing.T) {
 		request.Items[1].ApprovedQuantity == nil || *request.Items[1].ApprovedQuantity != 0 {
 		t.Fatalf("unexpected first approval projection: status=%s items=%+v", request.Status, request.Items)
 	}
+	if request.Items[0].ExecutedQuantity != nil || request.Items[1].ExecutedQuantity != nil {
+		t.Fatalf("unexecuted request reported physical movement: %+v", request.Items)
+	}
 
 	adjusted := []inventory.SubRequestItemApproval{
 		{ItemID: firstItemID, Quantity: 3}, {ItemID: secondItemID, Quantity: 0},
@@ -166,6 +169,40 @@ func TestSubRequestApprovesAndExecutesPerItemQuantity(t *testing.T) {
 	}
 	if _, err := inventory.ApproveSubRequest(ctx, database, adminID, agentID, requestID, adjusted); err == nil {
 		t.Fatal("approval unexpectedly allowed after execution")
+	}
+	request, err = inventory.LoadSubRequest(ctx, database, requestID)
+	if err != nil {
+		t.Fatalf("reload executed request detail: %v", err)
+	}
+	if request.Items[0].Quantity != 4 || request.Items[0].ApprovedQuantity == nil || *request.Items[0].ApprovedQuantity != 3 ||
+		request.Items[0].ExecutedQuantity == nil || *request.Items[0].ExecutedQuantity != 3 ||
+		request.Items[1].Quantity != 5 || request.Items[1].ApprovedQuantity == nil || *request.Items[1].ApprovedQuantity != 0 ||
+		request.Items[1].ExecutedQuantity == nil || *request.Items[1].ExecutedQuantity != 0 {
+		t.Fatalf("detail must distinguish requested, approved, and physically executed quantities: %+v", request.Items)
+	}
+	listed, _, err := inventory.ListSubStockRequests(ctx, database, agentID, inventory.SubStockRequestFilter{
+		Status: "executed", Page: 1, PerPage: 100,
+	})
+	if err != nil {
+		t.Fatalf("load executed request list: %v", err)
+	}
+	foundListItem := false
+	for _, listedRequest := range listed {
+		if listedRequest["id"] != requestID {
+			continue
+		}
+		lines, ok := listedRequest["items"].([]map[string]any)
+		if !ok {
+			t.Fatalf("list request items have unexpected type: %T", listedRequest["items"])
+		}
+		if len(lines) != 2 || lines[0]["admin_approved_quantity"] != int64(3) || lines[0]["executed_quantity"] != int64(3) ||
+			lines[1]["admin_approved_quantity"] != int64(0) || lines[1]["executed_quantity"] != int64(0) {
+			t.Fatalf("list request must agree with detail quantities: %+v", lines)
+		}
+		foundListItem = true
+	}
+	if !foundListItem {
+		t.Fatalf("executed request %d not found in list projection", requestID)
 	}
 
 	if _, err := inventory.ReceiveSubRequest(ctx, database, subID+1, agentID, requestID); err == nil {

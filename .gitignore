@@ -63,4 +63,6 @@ deploy/output/
 
 # Python bytecode from the parity tooling.
 __pycache__/
+frontend/src/**/*.vue.js
+frontend/src/**/*.ts.js
 backend/api

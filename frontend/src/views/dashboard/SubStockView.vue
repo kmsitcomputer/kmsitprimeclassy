@@ -233,7 +233,12 @@ onMounted(async () => {
             <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="statusClass(request.status)">{{ statusLabel(request.status) }}</span>
           </div>
           <ul class="grid gap-1 text-xs text-stone-500">
-            <li v-for="item in request.items" :key="item.id">{{ itemName(item) }} · {{ item.quantity }}</li>
+            <li v-for="item in request.items" :key="item.id" class="flex flex-wrap gap-x-3">
+              <span>{{ itemName(item) }}</span>
+              <span>Diminta {{ item.quantity }}</span>
+              <span>Disetujui {{ item.admin_approved_quantity ?? 'Menunggu keputusan' }}</span>
+              <span v-if="typeof item.executed_quantity === 'number'">{{ request.direction === 'replenish' && request.status === 'received' ? 'Diterima' : 'Dieksekusi' }} {{ item.executed_quantity }}</span>
+            </li>
           </ul>
           <p v-if="request.status === 'rejected' && request.rejection_reason" class="mt-1 text-xs text-red-600">Alasan: {{ request.rejection_reason }}</p>
           <div class="mt-2 flex gap-2">
