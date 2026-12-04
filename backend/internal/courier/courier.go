@@ -150,8 +150,10 @@ func (s *Service) Orders(ctx context.Context, a Actor, q map[string][]string) (m
 		if len(runes) > 100 {
 			recipientName = string(runes[:100])
 		}
-		where += ` AND o.recipient_name_snapshot LIKE ?`
-		allArgs = append(allArgs, "%"+recipientName+"%")
+		where += ` AND (o.recipient_name_snapshot LIKE ? OR
+			((o.recipient_name_snapshot IS NULL OR o.recipient_name_snapshot = '') AND o.buyer_name_snapshot LIKE ?))`
+		pattern := "%" + recipientName + "%"
+		allArgs = append(allArgs, pattern, pattern)
 	}
 
 	var total int

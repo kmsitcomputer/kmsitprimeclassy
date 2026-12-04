@@ -260,11 +260,17 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 		want bool
 	}{
 		{name: "recipient match", want: true},
+		{name: "buyer fallback match", want: true},
 		{name: "recipient nonmatch", want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			search := "Courier reassignment test"
-			if !tc.want {
+			if tc.name == "buyer fallback match" {
+				if _, err := database.ExecContext(ctx, `UPDATE orders SET recipient_name_snapshot=NULL WHERE id=?`, orderID); err != nil {
+					t.Fatal(err)
+				}
+				search = "Courier reassignment customer"
+			} else if !tc.want {
 				search = "Different recipient"
 			}
 			filtered, err := courierdashboard.New(database).Orders(ctx,
@@ -286,6 +292,11 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 			}
 			if found != tc.want {
 				t.Fatalf("recipient_name=%q fixture found=%v, want %v", search, found, tc.want)
+			}
+			if tc.name == "buyer fallback match" {
+				if _, err := database.ExecContext(ctx, `UPDATE orders SET recipient_name_snapshot='Courier reassignment test' WHERE id=?`, orderID); err != nil {
+					t.Fatal(err)
+				}
 			}
 		})
 	}
