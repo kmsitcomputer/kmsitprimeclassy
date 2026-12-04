@@ -53,6 +53,12 @@ describe('KurirDashboardView GAP-A KPI', () => {
     expect(courierApi.courierReturnPickupsToday).not.toHaveBeenCalled()
   })
 
+  it('keeps diproses work in Dispatch and only loads dispatched orders for the coordinator', async () => {
+    auth.user = { id: 3, role: 'koordinator-kurir' }
+    await mountView()
+    expect(courierApi.listCourierOrders).toHaveBeenCalledWith(1, 'dikirim')
+  })
+
   it('renders the zero state and silently survives a failed KPI read', async () => {
     courierApi.courierReturnPickupsToday.mockRejectedValue(new Error('network'))
     const wrapper = await mountView()

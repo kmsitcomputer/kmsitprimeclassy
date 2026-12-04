@@ -270,10 +270,10 @@ const shipmentGroups = computed(() => {
   if (!order.value) return []
   const groups = new Map<
     number,
-    { shipmentId: number; status: string; productNames: string[]; courierUserId: number | null; deliveryMode: string | null; selfDeliveredByUserId: number | null }
+    { shipmentId: number; status: string; productNames: string[]; courierUserId: number | null; courierName: string | null; deliveryMode: string | null; selfDeliveredByUserId: number | null }
   >()
   for (const item of order.value.items ?? []) {
-    if (!item.shipment_id || !['diproses', 'dikirim'].includes(item.status)) continue
+    if (!item.shipment_id || !['diterima', 'diproses', 'dikirim'].includes(item.status)) continue
     const existing = groups.get(item.shipment_id)
     if (existing) {
       existing.productNames.push(item.product_name)
@@ -283,6 +283,7 @@ const shipmentGroups = computed(() => {
         status: item.status,
         productNames: [item.product_name],
         courierUserId: item.courier?.user_id ?? null,
+        courierName: item.courier?.name ?? null,
         deliveryMode: item.delivery_mode ?? null,
         selfDeliveredByUserId: item.self_delivered_by_user_id ?? null,
       })
@@ -548,13 +549,13 @@ function eligibleCandidateKey(c: EligibleCourier): string {
 }
 
 async function loadAssignableCouriers(seq: number = orderLoadSeq) {
-  if (!isOfficeRole.value || !order.value) return
+  if (!isOfficeRole.value || !order.value || !['diterima', 'diproses'].includes(order.value.status)) return
   // One fetch per standard, actionable shipment group — an already-loaded
   // shipment is never refetched (same-order refreshes keep their lists), and a
   // late response for a previous order is discarded via the load sequence.
   const targets = new Set<number>()
   for (const item of order.value.items ?? []) {
-    if (!item.shipment_id || item.status !== 'diproses') continue
+    if (!item.shipment_id || !['diterima', 'diproses'].includes(item.status)) continue
     if ((item.delivery_mode ?? null) === 'self_sub') continue
     if (!eligibleCouriersLoaded[item.shipment_id]) targets.add(item.shipment_id)
   }
@@ -798,7 +799,7 @@ async function onShortageCancel(orderItemId: number) {
 }
 
 const reschedulingItemId = ref<number | null>(null)
-const rescheduleForm = reactive({ requested_delivery_date: '', reason: '', quantity: 1 })
+const rescheduleForm = reactive({ requested_delivery_date: '', reason: '', quantity: null as number | null })
 const rescheduling = ref(false)
 const rescheduleError = ref<string | null>(null)
 
@@ -806,7 +807,9 @@ function openRescheduleForm(item: OrderItem) {
   reschedulingItemId.value = item.id
   rescheduleForm.requested_delivery_date = item.requested_delivery_date ?? ''
   rescheduleForm.reason = ''
-  rescheduleForm.quantity = item.fulfilled_quantity
+  // Historical admitted lines can be active processing lines while their fulfillment counter is 0.
+  // Omit quantity in that case so the backend reschedules the whole line without inventing fulfillment.
+  rescheduleForm.quantity = item.fulfilled_quantity > 0 ? item.fulfilled_quantity : null
   rescheduleError.value = null
 }
 
@@ -814,7 +817,7 @@ async function submitReschedule(item: OrderItem) {
   rescheduling.value = true
   rescheduleError.value = null
   try {
-    await rescheduleOrderItem(props.id, item.id, rescheduleForm.requested_delivery_date, rescheduleForm.reason, rescheduleForm.quantity)
+    await rescheduleOrderItem(props.id, item.id, rescheduleForm.requested_delivery_date, rescheduleForm.reason, rescheduleForm.quantity ?? undefined)
     reschedulingItemId.value = null
     await load()
   } catch (e) {
@@ -1229,14 +1232,14 @@ async function submitReturn(item: OrderItem) {
                   />
                   <span class="text-[11px] text-stone-400">/ {{ item.fulfilled_quantity }}</span>
                 </div>
-                <p v-if="item.fulfilled_quantity > 1 && rescheduleForm.quantity < item.fulfilled_quantity" class="text-[11px] text-stone-400">
+                <p v-if="item.fulfilled_quantity > 1 && rescheduleForm.quantity !== null && rescheduleForm.quantity < item.fulfilled_quantity" class="text-[11px] text-stone-400">
                   {{ t('orders.rescheduleSplitNote') }}
                 </p>
-                <input v-model="rescheduleForm.reason" type="text" :placeholder="t('orders.reason')" class="w-full rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-950" />
+                <input v-model="rescheduleForm.reason" :data-testid="`reschedule-reason-${item.id}`" type="text" :placeholder="t('orders.reason')" class="w-full rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-950" />
                 <div class="flex gap-2">
                   <AppButton
                     size="sm"
-                    :disabled="!rescheduleForm.reason || !rescheduleForm.requested_delivery_date || rescheduleForm.quantity < 1 || rescheduleForm.quantity > item.fulfilled_quantity || rescheduling"
+                    :disabled="!rescheduleForm.reason || !rescheduleForm.requested_delivery_date || (rescheduleForm.quantity !== null && (rescheduleForm.quantity < 1 || rescheduleForm.quantity > item.fulfilled_quantity)) || rescheduling"
                     @click="submitReschedule(item)"
                   >
                     {{ t('orders.save') }}
@@ -1398,15 +1401,16 @@ async function submitReturn(item: OrderItem) {
         <div v-for="group in shipmentGroups" :key="group.shipmentId" class="mb-2 rounded-lg bg-stone-50 p-3 last:mb-0 dark:bg-stone-800/60">
           <p class="text-xs text-stone-500 dark:text-stone-400">{{ group.productNames.join(', ') }}</p>
 
-          <div v-if="group.status === 'diproses'" class="mt-2 space-y-2">
-            <AppButton v-if="canOperateShipmentGroup(group)" size="sm" :disabled="shipmentBusy === group.shipmentId" @click="pickupShipment(group.shipmentId)">
+          <div v-if="['diterima', 'diproses'].includes(group.status)" class="mt-2 space-y-2">
+            <AppButton v-if="group.status === 'diproses' && canOperateShipmentGroup(group)" size="sm" :disabled="shipmentBusy === group.shipmentId" @click="pickupShipment(group.shipmentId)">
               {{ t('orders.pickupAndDeliver') }}
             </AppButton>
 
             <!-- R-03: a self_sub shipment is never handed to a normal Kurir — no Assign Courier. -->
-            <div v-if="isOfficeRole && !isSelfSubGroup(group)" class="flex flex-wrap items-center gap-2">
+            <div v-if="isOfficeRole && ['diterima', 'diproses'].includes(order.status) && !isSelfSubGroup(group)" class="flex flex-wrap items-center gap-2">
               <p v-if="assignCourierError" class="w-full text-xs text-red-600">{{ assignCourierError }}</p>
               <p v-if="courierListError && !eligibleCouriersFor(group.shipmentId).length" class="w-full text-xs text-amber-600">{{ courierListError }}</p>
+              <p v-if="group.courierName" class="w-full text-[11px] text-stone-500 dark:text-stone-400">{{ t('orders.currentCourier') }}: {{ group.courierName }}</p>
               <label class="text-[11px] font-medium text-stone-500 dark:text-stone-400">{{ t('orders.assignCourierLabel') }}</label>
               <select v-model="assignTargets[group.shipmentId]" :disabled="!eligibleCouriersFor(group.shipmentId).length" class="rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-950">
                 <option :value="null">{{ t('orders.chooseCourier') }}</option>
@@ -1418,7 +1422,7 @@ async function submitReturn(item: OrderItem) {
                 :disabled="!assignTargets[group.shipmentId] || assigningCourierId === group.shipmentId"
                 @click="submitAssignCourier(group.shipmentId)"
               >
-                {{ t('orders.assignCourierButton') }}
+                {{ group.courierName ? t('orders.changeCourierButton') : t('orders.assignCourierButton') }}
               </AppButton>
             </div>
           </div>

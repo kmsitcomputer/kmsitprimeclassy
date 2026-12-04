@@ -68,7 +68,7 @@ export async function rescheduleOrderItem(orderId: number, itemId: number, reque
   const { data } = await http.patch<ApiEnvelope<OrderItem>>(`/orders/${orderId}/items/${itemId}/reschedule`, {
     requested_delivery_date: requestedDeliveryDate,
     reason,
-    quantity,
+    ...(quantity === undefined ? {} : { quantity }),
   })
   return data.data
 }

@@ -78,7 +78,9 @@ async function loadOrders(page = ordersPage.value) {
   loading.value = true
   errorMessage.value = ''
   try {
-    const { orders: rows, meta } = await listCourierOrders(page)
+    // Orders still being processed belong to the Coordinator's Dispatch queue;
+    // keep only already-dispatched work in Pengiriman Saya.
+    const { orders: rows, meta } = await listCourierOrders(page, isKoordinator.value ? 'dikirim' : undefined)
     orders.value = rows
     ordersPage.value = meta.current_page
     ordersLastPage.value = meta.last_page

@@ -1,0 +1,211 @@
+package dispatch
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/kmsitcomputer/primeclassy-go/internal/config"
+	"github.com/kmsitcomputer/primeclassy-go/internal/db"
+)
+
+func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
+	envPath := os.Getenv("GO_ENV_FILE")
+	if envPath == "" {
+		envPath = filepath.Join("..", "..", ".env")
+	}
+	if _, err := os.Stat(envPath); err != nil {
+		t.Skipf("no %s; isolated test database unavailable", envPath)
+	}
+	cfg, err := config.Load(config.FileGetter(envPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Env != config.EnvTesting || !config.IsTestingDatabase(cfg.DB.Database) {
+		t.Fatalf("refusing non-testing database %q", cfg.DB.Database)
+	}
+	database, err := db.Open(context.Background(), cfg.DB)
+	if err != nil {
+		t.Skipf("isolated test database unavailable: %v", err)
+	}
+	defer database.Close()
+	ctx := context.Background()
+
+	lockConn, err := database.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lockConn.Close()
+	lockName := "primeclassy:testrun:" + cfg.DB.Database
+	var acquired sql.NullInt64
+	if err := lockConn.QueryRowContext(ctx, "SELECT GET_LOCK(?,0)", lockName).Scan(&acquired); err != nil {
+		t.Fatal(err)
+	}
+	if !acquired.Valid || acquired.Int64 != 1 {
+		t.Fatal("test database is already owned by another runner")
+	}
+	defer func() { _, _ = lockConn.ExecContext(ctx, "SELECT RELEASE_LOCK(?)", lockName) }()
+
+	var agentID, coordinatorID int64
+	if err := database.QueryRowContext(ctx, `SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id
+		WHERE r.slug='agen' AND u.status='active' ORDER BY u.id LIMIT 1`).Scan(&agentID); err != nil {
+		t.Skipf("no active test agent: %v", err)
+	}
+	if err := database.QueryRowContext(ctx, `SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id
+		WHERE r.slug='koordinator-kurir' AND u.agent_id=? AND u.status='active' ORDER BY u.id LIMIT 1`, agentID).
+		Scan(&coordinatorID); err != nil {
+		t.Skipf("no active coordinator fixture: %v", err)
+	}
+	var productID int64
+	if err := database.QueryRowContext(ctx, `SELECT id FROM products WHERE deleted_at IS NULL ORDER BY id LIMIT 1`).Scan(&productID); err != nil {
+		t.Skipf("no product fixture for Dispatch queue regression: %v", err)
+	}
+
+	orderNo := fmt.Sprintf("CR-%x", time.Now().UTC().UnixNano())
+	tx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO orders
+		(order_no,agent_id,konsumen_id,status,payment_status,subtotal_amount,total_amount,recipient_name_snapshot,
+		recipient_phone_snapshot,address_snapshot,created_at,updated_at)
+		VALUES (?,?,NULL,'diproses','unpaid',0,0,'Courier reassignment test','081234567890','Test fixture',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`,
+		orderNo, agentID)
+	if err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	orderID, err := res.LastInsertId()
+	if err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	createCourier := func(name string) int64 {
+		t.Helper()
+		row, err := tx.ExecContext(ctx, `INSERT INTO couriers (type,agent_id,name,is_active,created_at,updated_at)
+			VALUES ('internal',?,?,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`, agentID, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := row.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	oldCourierID := createCourier("Courier reassignment old")
+	newCourierID := createCourier("Courier reassignment new")
+	res, err = tx.ExecContext(ctx, `INSERT INTO shipments
+		(order_id,courier_id,shipping_provider_code,status,delivery_mode,provider_meta,created_at,updated_at)
+		VALUES (?,?, 'openroute','pending','standard','{}',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`,
+		orderID, oldCourierID)
+	if err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	shipmentID, err := res.LastInsertId()
+	if err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	res, err = tx.ExecContext(ctx, `INSERT INTO order_items
+		(order_id,shipment_id,product_id,product_name_snapshot,unit_price_snapshot,subtotal_snapshot,
+		original_quantity,fulfilled_quantity,status,created_at,updated_at)
+		VALUES (?,?,?,'Courier queue test',0,0,1,1,'diproses',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`,
+		orderID, shipmentID, productID)
+	if err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	orderItemID, err := res.LastInsertId()
+	if err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cleanup, err := database.BeginTx(context.Background(), nil)
+		if err != nil {
+			return
+		}
+		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM activity_logs
+			WHERE subject_type='App\\Models\\Shipment' AND subject_id=?`, shipmentID)
+		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM order_items WHERE id=?`, orderItemID)
+		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM shipments WHERE id=?`, shipmentID)
+		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM orders WHERE id=?`, orderID)
+		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM couriers WHERE id IN (?,?)`, oldCourierID, newCourierID)
+		_ = cleanup.Commit()
+	})
+
+	actor := Actor{ID: coordinatorID, Role: "koordinator-kurir", AgentID: agentID, Status: "active"}
+	service := &Service{database: database}
+	eligible, err := service.EligibleCouriers(ctx, actor, shipmentID)
+	if err != nil {
+		t.Fatalf("eligible courier read failed for an already assigned pending shipment: %v", err)
+	}
+	candidates, ok := eligible.([]map[string]any)
+	if !ok || len(candidates) == 0 {
+		t.Fatal("eligible courier read returned an empty branch roster for a pending order with no linked customer")
+	}
+	queue, err := service.Queue(ctx, actor, url.Values{})
+	if err != nil {
+		t.Fatalf("coordinator dispatch queue read failed: %v", err)
+	}
+	queueRows, ok := queue["data"].([]map[string]any)
+	if !ok || len(queueRows) != 1 || queueRows[0]["shipment_id"] != shipmentID {
+		t.Fatalf("assigned diproses shipment missing from coordinator Dispatch queue: %#v", queue["data"])
+	}
+	adminQueue, err := service.Queue(ctx, Actor{ID: agentID, Role: "admin", AgentID: agentID, Status: "active"}, url.Values{})
+	if err != nil {
+		t.Fatalf("admin dispatch queue read failed: %v", err)
+	}
+	adminRows, ok := adminQueue["data"].([]map[string]any)
+	if !ok {
+		t.Fatalf("admin dispatch queue returned unexpected data type: %T", adminQueue["data"])
+	}
+	for _, row := range adminRows {
+		if row["shipment_id"] == shipmentID {
+			t.Fatal("assigned diproses shipment leaked into the non-coordinator dispatch queue")
+		}
+	}
+	if got, err := service.AssignCourier(ctx, actor, shipmentID, newCourierID, 0); err != nil || got != orderID {
+		t.Fatalf("coordinator reassign = (%d, %v), want order %d and no error", got, err, orderID)
+	}
+	var assigned int64
+	if err := database.QueryRowContext(ctx, `SELECT courier_id FROM shipments WHERE id=?`, shipmentID).Scan(&assigned); err != nil {
+		t.Fatal(err)
+	}
+	if assigned != newCourierID {
+		t.Fatalf("shipment courier=%d, want replacement %d", assigned, newCourierID)
+	}
+	var auditCount int
+	if err := database.QueryRowContext(ctx, `SELECT COUNT(*) FROM activity_logs WHERE subject_id=?
+		AND event='shipment.courier_reassigned'`, shipmentID).Scan(&auditCount); err != nil {
+		t.Fatal(err)
+	}
+	if auditCount != 1 {
+		t.Fatalf("reassignment audit rows=%d, want 1", auditCount)
+	}
+
+	for _, status := range []string{"dikirim", "terkirim"} {
+		if _, err := database.ExecContext(ctx, `UPDATE orders SET status=? WHERE id=?`, status, orderID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := service.AssignCourier(ctx, actor, shipmentID, oldCourierID, 0); err == nil {
+			t.Fatalf("courier reassignment unexpectedly succeeded after order status %s", status)
+		}
+		if err := database.QueryRowContext(ctx, `SELECT courier_id FROM shipments WHERE id=?`, shipmentID).Scan(&assigned); err != nil {
+			t.Fatal(err)
+		}
+		if assigned != newCourierID {
+			t.Fatalf("rejected reassignment changed courier to %d", assigned)
+		}
+	}
+}

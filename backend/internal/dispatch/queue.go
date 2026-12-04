@@ -6,8 +6,9 @@ import (
 	"net/url"
 )
 
-// Queue is DispatchController::index + DispatchShipmentResource. It projects one row per
-// unassigned standard pending shipment, with shipment-owned items and operational readiness only.
+// Queue is DispatchController::index + DispatchShipmentResource. It projects standard pending
+// shipments with shipment-owned items and operational readiness only. The Koordinator also sees
+// assigned shipments for diproses orders so they can manage/reassign every in-progress order in Dispatch.
 func (s *Service) Queue(ctx context.Context, a Actor, q url.Values) (map[string]any, error) {
 	agentID, err := resolveAgentID(ctx, s.database, a, q)
 	if err != nil {
@@ -15,10 +16,16 @@ func (s *Service) Queue(ctx context.Context, a Actor, q url.Values) (map[string]
 	}
 	orderFilter, orderArgs := dispatchEligibleOrders(q, agentID)
 	where := `sh.order_id IN (SELECT o.id FROM orders o WHERE ` + orderFilter + `)
-		AND sh.delivery_mode='standard' AND sh.status='pending' AND sh.courier_id IS NULL
+		AND sh.delivery_mode='standard' AND sh.status='pending'
 		AND sh.self_delivered_by_user_id IS NULL
 		AND EXISTS(SELECT 1 FROM order_items i WHERE i.shipment_id=sh.id AND i.status<>'dibatalkan')
 		AND (sh.shipping_provider_code IS NULL OR sh.shipping_provider_code NOT IN ('rajaongkir','expedition','pickup'))`
+	if a.Role != "koordinator-kurir" {
+		where += ` AND sh.courier_id IS NULL`
+	} else {
+		where += ` AND (sh.courier_id IS NULL OR EXISTS(
+			SELECT 1 FROM orders assigned_order WHERE assigned_order.id=sh.order_id AND assigned_order.status='diproses'))`
+	}
 	args := append([]any(nil), orderArgs...)
 	if date := q.Get("delivery_date"); date != "" {
 		where += ` AND EXISTS(SELECT 1 FROM order_items i WHERE i.shipment_id=sh.id AND DATE(i.requested_delivery_date)=?)`
@@ -74,7 +81,7 @@ func (s *Service) Queue(ctx context.Context, a Actor, q url.Values) (map[string]
 		data = append(data, map[string]any{
 			"id": shipmentID, "shipment_id": shipmentID, "order_id": orderID, "order_no": nullStr(orderNo),
 			"status": nullStr(status), "delivery_mode": mode, "self_delivered_by_user_id": nullIntPtr(selfID),
-			"courier_id": nullIntPtr(courierID), "self_assignable": mode != "self_sub", "courier": courier,
+			"courier_id": nullIntPtr(courierID), "self_assignable": mode != "self_sub" && !courierID.Valid, "courier": courier,
 			"recipient_name": nullStr(recipient), "recipient_phone": nullStr(phone), "address_line": nullStr(address),
 			"village_name": nullStr(village), "district_name": nullStr(district), "regency_name": nullStr(regency), "province_name": nullStr(province),
 			"province_id": nullStr(provinceID), "regency_id": nullStr(regencyID), "district_id": nullStr(districtID), "village_id": nullStr(villageID),

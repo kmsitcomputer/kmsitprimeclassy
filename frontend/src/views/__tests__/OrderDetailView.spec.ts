@@ -260,6 +260,10 @@ function assignButton(wrapper: VueWrapper) {
   return wrapper.findAll('button').find((b) => b.text() === 'orders.assignCourierButton')
 }
 
+function changeCourierButton(wrapper: VueWrapper) {
+  return wrapper.findAll('button').find((b) => b.text() === 'orders.changeCourierButton')
+}
+
 /* ------------------------------------------------------------------ */
 /* Tests                                                               */
 /* ------------------------------------------------------------------ */
@@ -394,6 +398,45 @@ describe('OrderDetailView courier assignment (FIX-COURIER-ASSIGNMENT-422 + SKS-D
       expect(courierOptions(wrapper)).toContain('Kurir Cabang')
     },
   )
+
+  it('offers courier replacement for an assigned pending shipment while the order is still processing', async () => {
+    authState.user = { id: 11, role: 'koordinator-kurir', agent_id: 10 }
+    api.getOrder.mockResolvedValue(orderFixture({
+      status: 'diproses',
+      agent_id: 10,
+      items: [stdItem({ courier: { name: 'Kurir Lama', phone: null, user_id: 22 } })],
+    }))
+    api.listEligibleCouriers.mockResolvedValue([{ courier_id: 33, user_id: 44, name: 'Kurir Baru' }])
+    api.assignCourier.mockResolvedValue(orderFixture({
+      status: 'diproses',
+      agent_id: 10,
+      items: [stdItem({ courier: { name: 'Kurir Baru', phone: null, user_id: 44 } })],
+    }))
+
+    const wrapper = mountDetail(1)
+    await flushPromises()
+    expect(wrapper.text()).toContain('orders.currentCourier: Kurir Lama')
+    expect(courierOptions(wrapper)).toContain('Kurir Baru')
+    expect(changeCourierButton(wrapper)).toBeTruthy()
+    await courierSelect(wrapper)!.setValue('c:33')
+    await changeCourierButton(wrapper)!.trigger('click')
+    await flushPromises()
+    expect(api.assignCourier).toHaveBeenCalledWith(12, { courier_id: 33 })
+    expect(wrapper.text()).toContain('orders.currentCourier: Kurir Baru')
+  })
+
+  it.each(['dikirim', 'terkirim'])('does not offer courier replacement after order status %s', async (status) => {
+    authState.user = { id: 11, role: 'koordinator-kurir', agent_id: 10 }
+    api.getOrder.mockResolvedValue(orderFixture({
+      status,
+      agent_id: 10,
+      items: [stdItem({ courier: { name: 'Kurir Lama', phone: null, user_id: 22 } })],
+    }))
+    const wrapper = mountDetail(1)
+    await flushPromises()
+    expect(api.listEligibleCouriers).not.toHaveBeenCalled()
+    expect(changeCourierButton(wrapper)).toBeUndefined()
+  })
 
   it('keeps the order detail with an empty dropdown when the eligible list fails', async () => {
     api.getOrder.mockResolvedValue(orderFixture())
@@ -597,6 +640,24 @@ describe('OrderDetailView PEMENUHAN KURANG', () => {
     await flushPromises()
     expect(w.find('[data-testid="reschedule-date-102"]').exists()).toBe(true)
     expect(w.find('[data-testid="reschedule-date-101"]').exists()).toBe(false)
+  })
+
+  it('allows an Admin to reschedule a past-dated historical line with zero fulfilled quantity without claiming fulfillment', async () => {
+    api.getOrder.mockResolvedValue(orderFixture({
+      reschedule_allowed: true,
+      items: [stdItem({ fulfilled_quantity: 0, original_quantity: 1, requested_delivery_date: '2026-11-30' })],
+    }))
+    api.rescheduleOrderItem.mockResolvedValue(stdItem({ fulfilled_quantity: 0, requested_delivery_date: '2026-12-10' }))
+    const w = mountDetail(1)
+    await flushPromises()
+    await rescheduleButtons(w)[0].trigger('click')
+    await w.get('[data-testid="reschedule-date-101"]').setValue('2026-12-10')
+    await w.get('[data-testid="reschedule-reason-101"]').setValue('Jadwal pengiriman baru')
+    const save = w.findAll('button').find((button) => button.text() === 'orders.save')
+    expect(save?.attributes('disabled')).toBeUndefined()
+    await save?.trigger('click')
+    await flushPromises()
+    expect(api.rescheduleOrderItem).toHaveBeenCalledWith(1, 101, '2026-12-10', 'Jadwal pengiriman baru', undefined)
   })
 
   it('keeps the original window for an order that shipped without a reported shortage', async () => {
