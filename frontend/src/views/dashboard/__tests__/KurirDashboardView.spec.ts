@@ -63,6 +63,17 @@ describe('KurirDashboardView GAP-A KPI', () => {
     expect(courierApi.listCourierOrders).toHaveBeenCalledWith(1)
   })
 
+  it.each(['kurir', 'koordinator-kurir'])('searches Pengiriman Saya by recipient for %s', async (role) => {
+    auth.user = { id: 3, role }
+    courierApi.courierReturnPickupsToday.mockResolvedValue({ date: '2026-10-30', count: 0 })
+    courierApi.listCourierOrders.mockResolvedValue({ orders: [], meta: emptyMeta })
+    const wrapper = await mountView()
+    await wrapper.get('[data-testid="courier-recipient-search"]').setValue('Dewi Lestari')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(courierApi.listCourierOrders).toHaveBeenLastCalledWith(1, undefined, 'Dewi Lestari')
+  })
+
   it('renders the zero state and silently survives a failed KPI read', async () => {
     courierApi.courierReturnPickupsToday.mockRejectedValue(new Error('network'))
     const wrapper = await mountView()

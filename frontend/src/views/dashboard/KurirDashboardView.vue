@@ -46,6 +46,7 @@ async function copyReferralLink() {
 
 const loading = ref(false)
 const orders = ref<CourierOrder[]>([])
+const recipientNameSearch = ref('')
 const returns = ref<CourierReturn[]>([])
 const delivered = ref<CourierOrder[]>([])
 const ordersPage = ref(1)
@@ -81,7 +82,10 @@ async function loadOrders(page = ordersPage.value) {
     // Assigned diproses items must appear here too: after Dispatch assigns a courier,
     // the responsible courier (including a coordinator taking the work themselves)
     // can start the handoff from this queue.
-    const { orders: rows, meta } = await listCourierOrders(page)
+    const search = recipientNameSearch.value.trim()
+    const { orders: rows, meta } = search
+      ? await listCourierOrders(page, undefined, search)
+      : await listCourierOrders(page)
     orders.value = rows
     ordersPage.value = meta.current_page
     ordersLastPage.value = meta.last_page
@@ -357,6 +361,17 @@ onMounted(() => {
       </button>
     </div>
 
+    <form v-if="tab === 'orders'" class="mb-4 flex flex-wrap items-end gap-2" @submit.prevent="loadOrders(1)">
+      <label class="flex min-w-56 flex-1 flex-col gap-1 text-xs text-stone-500 dark:text-stone-400">
+        Cari nama penerima
+        <input v-model="recipientNameSearch" data-testid="courier-recipient-search" type="search" maxlength="100"
+          placeholder="Masukkan nama penerima" class="rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950" />
+      </label>
+      <button type="submit" class="rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200 dark:hover:bg-stone-800">
+        Cari
+      </button>
+    </form>
+
     <p v-if="errorMessage" class="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
       {{ errorMessage }}
     </p>
@@ -365,7 +380,7 @@ onMounted(() => {
 
     <template v-else-if="tab === 'orders'">
       <p v-if="orders.length === 0" class="text-sm text-stone-500 dark:text-stone-400">
-        Tidak ada order saat ini.
+        {{ recipientNameSearch.trim() ? 'Tidak ada pengiriman dengan nama penerima tersebut.' : 'Tidak ada order saat ini.' }}
         <template v-if="isKoordinator">
           Pengiriman yang Anda ambil di
           <RouterLink :to="{ name: 'dispatch' }" class="font-medium text-brand-700 hover:underline dark:text-brand-300">Dispatch</RouterLink>

@@ -255,6 +255,40 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 	if !foundOwnAssignment {
 		t.Fatalf("coordinator's assigned diproses order %d is missing from Pengiriman Saya: %#v", orderID, myDeliveryRows)
 	}
+	for _, tc := range []struct {
+		name string
+		want bool
+	}{
+		{name: "recipient match", want: true},
+		{name: "recipient nonmatch", want: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			search := "Courier reassignment test"
+			if !tc.want {
+				search = "Different recipient"
+			}
+			filtered, err := courierdashboard.New(database).Orders(ctx,
+				courierdashboard.Actor{ID: coordinatorID, Role: "koordinator-kurir", AgentID: agentID},
+				map[string][]string{"recipient_name": {search}})
+			if err != nil {
+				t.Fatalf("recipient-name filter failed: %v", err)
+			}
+			rows, ok := filtered["data"].([]map[string]any)
+			if !ok {
+				t.Fatalf("recipient-filtered queue returned unexpected data type: %T", filtered["data"])
+			}
+			found := false
+			for _, row := range rows {
+				if row["id"] == orderID {
+					found = true
+					break
+				}
+			}
+			if found != tc.want {
+				t.Fatalf("recipient_name=%q fixture found=%v, want %v", search, found, tc.want)
+			}
+		})
+	}
 
 	for _, status := range []string{"dikirim", "terkirim"} {
 		if _, err := database.ExecContext(ctx, `UPDATE orders SET status=? WHERE id=?`, status, orderID); err != nil {
