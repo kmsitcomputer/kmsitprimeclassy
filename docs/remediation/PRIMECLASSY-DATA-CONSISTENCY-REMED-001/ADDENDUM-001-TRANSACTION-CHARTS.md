@@ -1,6 +1,6 @@
 # Addendum 001 — Granularitas Tanggal Grafik Transaksi
 
-Status: implemented and verified locally/DEV; production deployment and data-parity acceptance are pending because production is unreachable.
+Status: implemented and deployed to DEV and production on 2026-12-04. Infrastructure smoke and aggregate preservation passed. Authenticated role-by-role reconciliation and historical source-date acceptance remain unverified.
 
 ## Implementation
 
@@ -18,8 +18,17 @@ Status: implemented and verified locally/DEV; production deployment and data-par
 - DEV API and SPA recreated from the build. `/dashboard` = 200, `/up` = 200, unauthenticated series endpoint = 401. API container healthy.
 - No database migration or transaction mutation was performed.
 
-## Production status and remaining acceptance
+## Production deployment and verification
 
-At 2026-12-04 20:45 WIB, SSH alias `kmsit` repeatedly timed out connecting to `103.119.237.51:1210`; public `https://primeccookies.com/` and `/up` returned HTTP 523. Production preflight could not be completed; backup and deployment were not attempted. No production files, containers, database, or data were changed by this addendum.
+- SSH `kmsit`; Compose project `primeclassy-go-prod` at `/opt/primeclassy-go/deploy/compose.yaml`.
+- Production backup before deployment: `/opt/primeclassy-go/private/backups/primeclassy_go_prod-pre-20261204-chart-001.sql.gz`; `gzip -t` passed; SHA-256 `b0297599a79f91e84a919799eabf7b5b24ea7e83532576652e7748412c31d354`; mode `0600`. Compose and protected API env copies are beside it. Compose backup SHA-256 `2c2e2a6dbe3bb9c94062c76af21962311ce2248bbb439fc7ff50a5b4f6be6854`.
+- API image `primeclassy-go-prod-api:charts-20261204`, image ID `sha256:cc86cfd3ec15cac9af4bfb6c871d410b7fc16b8bca35b00c58231f3c6bb8746b`. SPA image `primeclassy-go-prod-spa:charts-20261204`, image ID `sha256:accdeb63083cd06540787b0760e719e56175df3960238cc1114249501bbfc5d8`.
+- Recreated only API and SPA. API is healthy with zero restarts. Worker, Nuxt, MariaDB, Redis, persistent storage, and Laravel fallback were not changed.
+- Public smoke: `/`, `/products`, `/dashboard`, `/up` = 200; unauthenticated `GET /api/v1/reports/network-transaction-series` = 401.
+- DB aggregate before and after deployment: 580 orders; value Rp75.680.000; paid Rp29.369.000; outstanding Rp46.611.000. No migration or transaction mutation was performed.
 
-Production image deployment, post-deployment smoke, authenticated role-by-role chart reconciliation, and variance-zero evidence remain pending recovery of the VPS/network. No production acceptance gate is marked PASS without that evidence.
+## Remaining acceptance
+
+- No authorized authenticated browser sessions were available to compare each role's chart against Transaksi Jaringan. The role-by-role variance-zero acceptance is therefore unverified; public smoke does not prove authenticated chart data.
+- Live `orders` has no separate business/transaction-date column. The active business contract and Transaksi Jaringan use `orders.created_at`; source transaction dates from import remain provenance. The chart follows that canonical report date in WIB. This establishes parity with the current contract, but does not prove each historical imported order's `created_at` is its original source transaction date. No date data was rewritten.
+- The last known good image tags remain available for rollback. Restore the backed-up Compose file and recreate only `api` and `spa` if rollback is required.
