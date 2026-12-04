@@ -80,6 +80,7 @@ export interface EligibleCourier {
 }
 
 export interface DispatchFilters {
+  customer_name?: string
   delivery_date?: string
   province_id?: string
   regency_id?: string
@@ -102,6 +103,7 @@ export interface DispatchRegionOptions {
 }
 
 export interface RegionOptionFilters {
+  customer_name?: string
   delivery_date?: string
   paid?: 'paid' | 'unpaid'
   province_id?: string

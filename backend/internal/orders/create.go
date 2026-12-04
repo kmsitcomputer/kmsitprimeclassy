@@ -192,6 +192,7 @@ type Item struct {
 	Status             string
 	RequestedDate      *string
 	ShipmentID         *int64
+	RescheduleAllowed  bool
 	DeliveryMode       *string
 	SelfDeliveredBy    *int64
 }

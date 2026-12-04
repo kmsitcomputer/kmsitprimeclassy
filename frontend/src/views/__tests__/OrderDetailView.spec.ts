@@ -600,7 +600,7 @@ describe('OrderDetailView PEMENUHAN KURANG', () => {
   const shippedOrder = (withShortage: boolean) => orderFixture({
     status: 'dikirim',
     reschedule_allowed: true,
-    items: [stdItem({ id: 101, status: 'dikirim', fulfilled_quantity: 2 }), stdItem({ id: 102, status: 'diproses', fulfilled_quantity: 2, shipment_id: 13 })],
+    items: [stdItem({ id: 101, status: 'dikirim', fulfilled_quantity: 2 }), stdItem({ id: 102, status: 'diproses', fulfilled_quantity: 2, shipment_id: 13, reschedule_allowed: true })],
     ...(withShortage ? { fulfillment_shortage: shortage } : {}),
   })
 
@@ -645,7 +645,7 @@ describe('OrderDetailView PEMENUHAN KURANG', () => {
   it('allows an Admin to reschedule a past-dated historical line with zero fulfilled quantity without claiming fulfillment', async () => {
     api.getOrder.mockResolvedValue(orderFixture({
       reschedule_allowed: true,
-      items: [stdItem({ fulfilled_quantity: 0, original_quantity: 1, requested_delivery_date: '2026-11-30' })],
+      items: [stdItem({ fulfilled_quantity: 0, original_quantity: 1, requested_delivery_date: '2026-11-30', reschedule_allowed: true })],
     }))
     api.rescheduleOrderItem.mockResolvedValue(stdItem({ fulfilled_quantity: 0, requested_delivery_date: '2026-12-10' }))
     const w = mountDetail(1)
@@ -658,6 +658,22 @@ describe('OrderDetailView PEMENUHAN KURANG', () => {
     await save?.trigger('click')
     await flushPromises()
     expect(api.rescheduleOrderItem).toHaveBeenCalledWith(1, 101, '2026-12-10', 'Jadwal pengiriman baru', undefined)
+  })
+
+  it('gates rescheduling per item so an ineligible shipment does not block an eligible line', async () => {
+    api.getOrder.mockResolvedValue(orderFixture({
+      reschedule_allowed: false,
+      items: [
+        stdItem({ id: 101, reschedule_allowed: false }),
+        stdItem({ id: 102, shipment_id: 13, reschedule_allowed: true }),
+      ],
+    }))
+    const w = mountDetail(1)
+    await flushPromises()
+    expect(rescheduleButtons(w)).toHaveLength(1)
+    await rescheduleButtons(w)[0].trigger('click')
+    expect(w.find('[data-testid="reschedule-date-102"]').exists()).toBe(true)
+    expect(w.find('[data-testid="reschedule-date-101"]').exists()).toBe(false)
   })
 
   it('keeps the original window for an order that shipped without a reported shortage', async () => {

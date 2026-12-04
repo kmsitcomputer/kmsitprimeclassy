@@ -147,7 +147,8 @@ func (s *Service) loadItems(ctx context.Context, orderID int64) ([]Item, error) 
 			CAST(i.courier_fee_amount AS CHAR), CAST(i.subtotal_snapshot AS CHAR),
 			i.original_quantity, i.fulfilled_quantity, i.cancelled_quantity, i.returned_quantity, i.refund_quantity,
 			i.additional_quantity, i.status, CAST(i.requested_delivery_date AS CHAR), i.shipment_id,
-			sh.delivery_mode, sh.self_delivered_by_user_id
+			sh.delivery_mode, sh.self_delivered_by_user_id,
+			(sh.delivery_mode = 'self_sub' OR sh.shipping_provider_code = 'openroute')
 		FROM order_items i
 		LEFT JOIN shipments sh ON sh.id = i.shipment_id
 		WHERE i.order_id = ? ORDER BY i.id`, orderID)
@@ -167,16 +168,18 @@ func (s *Service) loadItems(ctx context.Context, orderID int64) ([]Item, error) 
 			shipmentID                sql.NullInt64
 			deliveryMode              sql.NullString
 			selfDeliveredBy           sql.NullInt64
+			rescheduleAllowed         bool
 		)
 		if err := rows.Scan(&it.ID, &it.ProductID, &variation, &it.StockSource, &subLocation,
 			&it.ProductName, &label, &sku, &unit, &agentFee, &salesFee, &courierFee, &subtotal,
 			&it.OriginalQuantity, &it.FulfilledQuantity, &it.CancelledQuantity, &it.ReturnedQuantity, &it.RefundQuantity,
 			&it.AdditionalQuantity, &it.Status, &requestedDate, &shipmentID,
-			&deliveryMode, &selfDeliveredBy); err != nil {
+			&deliveryMode, &selfDeliveredBy, &rescheduleAllowed); err != nil {
 			return nil, err
 		}
 		it.DeliveryMode = nullStringPtr(deliveryMode)
 		it.SelfDeliveredBy = nullIntPtr(selfDeliveredBy)
+		it.RescheduleAllowed = rescheduleAllowed
 		it.ProductVariationID = nullIntPtr(variation)
 		it.SubLocationID = nullIntPtr(subLocation)
 		it.VariationLabel = nullStringPtr(label)

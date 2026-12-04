@@ -72,9 +72,9 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO orders
-		(order_no,agent_id,konsumen_id,status,payment_status,subtotal_amount,total_amount,recipient_name_snapshot,
+		(order_no,agent_id,konsumen_id,status,payment_status,subtotal_amount,total_amount,buyer_name_snapshot,recipient_name_snapshot,
 		recipient_phone_snapshot,address_snapshot,created_at,updated_at)
-		VALUES (?,?,NULL,'diproses','unpaid',0,0,'Courier reassignment test','081234567890','Test fixture',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`,
+		VALUES (?,?,NULL,'diproses','unpaid',0,0,'Courier reassignment customer','Courier reassignment test','081234567890','Test fixture',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`,
 		orderNo, agentID)
 	if err != nil {
 		_ = tx.Rollback()
@@ -161,6 +161,32 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 	queueRows, ok := queue["data"].([]map[string]any)
 	if !ok || len(queueRows) != 1 || queueRows[0]["shipment_id"] != shipmentID {
 		t.Fatalf("assigned diproses shipment missing from coordinator Dispatch queue: %#v", queue["data"])
+	}
+	for _, tc := range []struct {
+		name string
+		want bool
+	}{
+		{name: "snapshot match", want: true},
+		{name: "nonmatch", want: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			name := "Courier reassignment customer"
+			if !tc.want {
+				name = "unmatched customer"
+			}
+			filtered, err := service.Queue(ctx, actor, url.Values{"customer_name": []string{name}})
+			if err != nil {
+				t.Fatalf("coordinator customer-name filter failed: %v", err)
+			}
+			filteredRows, ok := filtered["data"].([]map[string]any)
+			if !ok {
+				t.Fatalf("filtered queue returned unexpected data type: %T", filtered["data"])
+			}
+			got := len(filteredRows) > 0 && filteredRows[0]["shipment_id"] == shipmentID
+			if got != tc.want {
+				t.Fatalf("customer_name=%q contains fixture=%v, want %v", name, got, tc.want)
+			}
+		})
 	}
 	adminQueue, err := service.Queue(ctx, Actor{ID: agentID, Role: "admin", AgentID: agentID, Status: "active"}, url.Values{})
 	if err != nil {

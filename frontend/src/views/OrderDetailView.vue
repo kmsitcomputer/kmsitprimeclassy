@@ -1209,7 +1209,7 @@ async function submitReturn(item: OrderItem) {
                  Convenience only: OrderFulfillmentService::rescheduleItemDeliveryDate is
                  authoritative and refuses forbidden methods server-side too. -->
             <div
-              v-if="(order.status === 'diproses' || (order.status === 'dikirim' && shortageLineIds.has(item.id))) && auth.can('orders.manage.fulfillment') && order.reschedule_allowed"
+              v-if="(order.status === 'diproses' || (order.status === 'dikirim' && shortageLineIds.has(item.id))) && auth.can('orders.manage.fulfillment') && item.reschedule_allowed"
               class="mt-1.5"
             >
               <button v-if="reschedulingItemId !== item.id" type="button" class="text-xs font-medium text-brand-600 dark:text-brand-400" @click="openRescheduleForm(item)">

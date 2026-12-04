@@ -55,6 +55,7 @@ const errorMessage = ref('')
 const successMessage = ref('')
 
 const filters = ref({
+  customer_name: '',
   delivery_date: '',
   province_id: '',
   regency_id: '',
@@ -83,6 +84,7 @@ async function loadRegions() {
   regionsLoading.value = true
   try {
     regionOptions.value = await listDispatchRegionOptions({
+      customer_name: filters.value.customer_name.trim() || undefined,
       delivery_date: filters.value.delivery_date || undefined,
       paid: filters.value.paid || undefined,
       province_id: filters.value.province_id || undefined,
@@ -227,6 +229,7 @@ async function load(page = 1) {
   errorMessage.value = ''
   try {
     const { rows: r, meta: m } = await listDispatchQueue(page, {
+      customer_name: filters.value.customer_name.trim() || undefined,
       delivery_date: filters.value.delivery_date || undefined,
       province_id: filters.value.province_id || undefined,
       regency_id: filters.value.regency_id || undefined,
@@ -497,6 +500,12 @@ onMounted(() => {
          a specific value, and changing a parent resets all deeper selections. -->
     <div class="mb-4 flex flex-wrap items-end gap-3 rounded-2xl border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-900">
       <AgentPicker v-if="isSuperAdmin" v-model="agentId" :allow-all="false" label="Agen" @update:model-value="onAgentChange" />
+      <label v-if="isKoordinator" class="flex flex-col gap-1 text-xs text-stone-500">
+        Nama konsumen
+        <input v-model="filters.customer_name" data-testid="dispatch-customer-search" type="search" maxlength="100"
+          placeholder="Cari nama konsumen" @keyup.enter="applyFilters"
+          class="rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-sm dark:border-stone-700 dark:bg-stone-950" />
+      </label>
       <label class="flex flex-col gap-1 text-xs text-stone-500">
         Tanggal kirim
         <input v-model="filters.delivery_date" type="date"
