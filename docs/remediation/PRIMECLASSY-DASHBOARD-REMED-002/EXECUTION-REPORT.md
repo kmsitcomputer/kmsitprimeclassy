@@ -1,6 +1,6 @@
 # PRIMECLASSY-DASHBOARD-REMED-002 — Execution Report
 
-Status: source remediation and scoped build/test pass. DEV/production deployment and final authenticated role-by-role acceptance remain in progress/unverified.
+Status: source remediation, scoped verification, DEV deployment and production deployment complete. Authenticated role-by-role acceptance remains unverified because no role sessions were supplied.
 
 ## Scope and recon
 
@@ -40,10 +40,19 @@ No transaction, payment, refund, commission, stock, shipment, CRM ownership, or 
 
 Completed scoped checks:
 
-- `go test ./internal/crm` — PASS.
+- `go test ./internal/reporting ./internal/crm` — PASS.
 - Focused Vitest specs for Dashboard and CRM — 20 tests PASS (11 Dashboard, 9 CRM).
 - `npm run type-check` — PASS.
 - `npm run build-only` — PASS; existing large RichTextEditor chunk warning remains.
-- `git diff --check` — PASS.
+- `git diff --cached --check` — PASS before commit.
 
-The production pre-deployment backup is complete and `gzip -t` passed. Its SHA-256 is `a09f7cee1091ec14ea55dfada1c7c30562f94ff996734958d813155dd4a5f6fc`; protected compose, gateway and environment copies are stored beside it under `/opt/primeclassy-go/private/backups/` with mode `0600`. DEV deployment, production image release, smoke checks and post-deployment reconciliation remain to be recorded below. Do not treat an unauthenticated HTTP smoke as authenticated role acceptance. Record any roles without a legitimate authenticated session as unverified.
+The production pre-deployment backup is complete and `gzip -t` passed. Its SHA-256 is `a09f7cee1091ec14ea55dfada1c7c30562f94ff996734958d813155dd4a5f6fc`; protected compose, gateway and environment copies are stored beside it under `/opt/primeclassy-go/private/backups/` with mode `0600`. ### Release record — 2026-12-04
+
+- Commit `c73f6f5860ec0151c8d4cab9874eb2915fcd3581` pushed to `origin/main`.
+- Built API image `primeclassy-go-api:dashboard-remed-002` (image ID `sha256:bfb97dafde5795904104a6b1253f10de5c0695d66a8240b638165a8036a28f28`) and SPA image `primeclassy-go-spa:dashboard-remed-002` (image ID `sha256:85d3d5de80af129d3dcd6d1d0618962b0a7b5a99a199834a7e1a6157ef496239`) from the committed source.
+- DEV API and SPA now use `dev-dashboard-remed-002`; `/`, `/products`, `/dashboard`, `/up` returned 200 and unauthenticated `/api/v1/auth/me` returned 401.
+- Production API and SPA now use the same two image IDs. API is healthy; Nuxt, worker, MariaDB, Redis, gateway, production `.env`, storage, DNS, and Laravel fallback were left intact. No migration was run.
+- Public domain smoke at `https://primeccookies.com`: `/`, `/products`, `/dashboard`, `/up` returned 200; unauthenticated `/api/v1/auth/me` returned 401.
+- Read-only production reconciliation after deployment: orders 580; total order value Rp75,680,000; fully paid order value Rp27,491,000; collected `paid_amount` Rp29,369,000; canonical outstanding Rp46,611,000; CRM customers 565; warehouse stock rows 52 / total quantity 2,960; commissions 2,036 / Rp13,768,700 (pending). Values match the captured pre-deployment baseline; no business rows were changed by this deployment.
+- Backup: `/opt/primeclassy-go/private/backups/primeclassy_go_prod-pre-dashboard-remed-002-20261204.sql.gz`, SHA-256 `a09f7cee1091ec14ea55dfada1c7c30562f94ff996734958d813155dd4a5f6fc`, `gzip -t` passed. Protected compose, gateway and environment backups remain alongside it.
+- Authenticated browser/API acceptance for each role and permission variant was not run because no valid role sessions were available; do not infer it from the public unauthenticated smoke.
