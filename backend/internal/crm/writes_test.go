@@ -1,6 +1,20 @@
 package crm
 
-import "testing"
+import (
+	"database/sql"
+	"testing"
+)
+
+func TestCrmOwnerDoesNotInventMissingOwner(t *testing.T) {
+	if owner := crmOwner(278, sql.NullString{}); owner != nil {
+		t.Fatalf("missing owner = %#v, want nil", owner)
+	}
+	owner := crmOwner(278, sql.NullString{String: "Sales Utama", Valid: true})
+	got, ok := owner.(map[string]any)
+	if !ok || got["id"] != int64(278) || got["name"] != "Sales Utama" {
+		t.Fatalf("owner = %#v, want id and current name", owner)
+	}
+}
 
 func TestCanEditCustomerOwnerEnforcesRoleAndBranchScope(t *testing.T) {
 	agentID := int64(10)

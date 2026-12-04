@@ -7,6 +7,7 @@ import { formatApiError } from '@/utils/apiError'
 import {
   listCrmCustomers,
   createCrmCustomer,
+  updateCrmCustomer,
   downloadCrmCustomersXlsx,
   PROSPECT_PERCENTS,
   type CrmCustomer,
@@ -15,8 +16,14 @@ import {
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
-// Only the owning Sales/SKS may write (BUSINESS-RULES §27); agen/admin/korsal are read-only (OD-01).
-const canWrite = computed(() => ['sales', 'sales-kurir-sub', 'korsal'].includes(auth.user?.role ?? ''))
+// Create and edit controls are UI hints; API ownership, downline, and branch checks remain authoritative.
+const canCreate = computed(() => ['sales', 'sales-kurir-sub', 'korsal'].includes(auth.user?.role ?? ''))
+const canEdit = (c: CrmCustomer) => {
+  const role = auth.user?.role ?? ''
+  if (role === 'sales' || role === 'sales-kurir-sub') return c.owner_user_id === auth.user?.id
+  if (role === 'korsal') return true // backend limits Korsal to own/downline records in the same branch
+  return false
+}
 const showOwner = computed(() => !['sales', 'sales-kurir-sub'].includes(auth.user?.role ?? ''))
 
 const items = ref<CrmCustomer[]>([])
@@ -69,11 +76,47 @@ const blank = (): CrmCustomerPayload => ({
   name: '', phone: '', email: '', customer_type: '', relation: '', address: '', prospect_percent: null, note: '',
 })
 const form = ref<CrmCustomerPayload>(blank())
+const editing = ref<CrmCustomer | null>(null)
+const successMessage = ref('')
 
 function openCreate() {
+  editing.value = null
+  successMessage.value = ''
   form.value = blank()
   formError.value = ''
   showCreate.value = true
+}
+
+function openEdit(customer: CrmCustomer) {
+  editing.value = customer
+  successMessage.value = ''
+  formError.value = ''
+  form.value = {
+    name: customer.name,
+    phone: customer.phone ?? '',
+    email: customer.email ?? '',
+    customer_type: customer.customer_type ?? '',
+    relation: customer.relation ?? '',
+    address: customer.address ?? '',
+    prospect_percent: customer.prospect_percent,
+    note: customer.note ?? '',
+  }
+}
+
+async function submitEdit() {
+  if (!editing.value) return
+  saving.value = true
+  formError.value = ''
+  try {
+    const updated = await updateCrmCustomer(editing.value.id, form.value)
+    items.value = items.value.map((customer) => customer.id === updated.id ? { ...customer, ...updated } : customer)
+    editing.value = null
+    successMessage.value = 'Perubahan pelanggan berhasil disimpan.'
+  } catch (e) {
+    formError.value = e instanceof ApiError ? formatApiError(e) : 'Gagal memperbarui pelanggan. Data edit tetap tersedia.'
+  } finally {
+    saving.value = false
+  }
 }
 
 async function submitCreate() {
@@ -104,7 +147,7 @@ const inputClass =
         </p>
       </div>
       <button
-        v-if="canWrite"
+        v-if="canCreate"
         type="button"
         class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
         @click="openCreate"
@@ -148,6 +191,8 @@ const inputClass =
       </button>
     </div>
 
+    <p v-if="successMessage" class="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">{{ successMessage }}</p>
+
     <p v-if="errorMessage" class="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
       {{ errorMessage }}
       <button type="button" class="ml-2 underline" @click="load(currentPage)">Coba lagi</button>
@@ -164,6 +209,7 @@ const inputClass =
             <th class="px-4 py-2">Tipe</th>
             <th class="px-4 py-2">Prospek</th>
             <th v-if="showOwner" class="px-4 py-2">Pemilik</th>
+            <th v-if="canCreate" class="px-4 py-2">Aksi</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-stone-100 dark:divide-stone-800">
@@ -176,7 +222,11 @@ const inputClass =
             <td class="px-4 py-2">{{ c.phone ?? '-' }}</td>
             <td class="px-4 py-2">{{ c.customer_type ?? '-' }}</td>
             <td class="px-4 py-2">{{ c.prospect_percent !== null ? c.prospect_percent + '%' : '-' }}</td>
-            <td v-if="showOwner" class="px-4 py-2">#{{ c.owner_user_id }}</td>
+            <td v-if="showOwner" class="px-4 py-2">{{ c.owner?.name || 'Pemilik tidak tersedia' }}</td>
+            <td v-if="canCreate" class="px-4 py-2">
+              <button v-if="canEdit(c)" type="button" class="rounded-lg border border-brand-600 px-3 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-stone-800" @click="openEdit(c)">Edit</button>
+              <span v-else class="text-xs text-stone-400">—</span>
+            </td>
           </tr>
         </tbody>
       </table>
@@ -195,11 +245,11 @@ const inputClass =
       </button>
     </div>
 
-    <div v-if="showCreate" class="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" @click.self="showCreate = false">
+    <div v-if="showCreate || editing" class="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" @click.self="showCreate = false; editing = null">
       <div class="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-5 sm:rounded-2xl dark:bg-stone-900">
-        <h2 class="mb-4 font-display text-lg font-semibold text-stone-800 dark:text-stone-100">Pelanggan CRM Baru</h2>
+        <h2 class="mb-4 font-display text-lg font-semibold text-stone-800 dark:text-stone-100">{{ editing ? 'Edit Pelanggan CRM' : 'Pelanggan CRM Baru' }}</h2>
         <p v-if="formError" class="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{{ formError }}</p>
-        <form class="space-y-3" @submit.prevent="submitCreate">
+        <form class="space-y-3" @submit.prevent="editing ? submitEdit() : submitCreate()">
           <label class="block text-sm text-stone-600 dark:text-stone-300">Nama
             <input v-model="form.name" type="text" required maxlength="255" :class="inputClass" />
           </label>
@@ -230,9 +280,9 @@ const inputClass =
             <textarea v-model="form.note" rows="2" maxlength="2000" :class="inputClass" />
           </label>
           <div class="flex justify-end gap-2 pt-2">
-            <button type="button" class="rounded-lg px-3 py-2 text-sm text-stone-500 dark:text-stone-400" @click="showCreate = false">Batal</button>
+            <button type="button" :disabled="saving" class="rounded-lg px-3 py-2 text-sm text-stone-500 disabled:opacity-50 dark:text-stone-400" @click="showCreate = false; editing = null">Batal</button>
             <button type="submit" :disabled="saving" class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
-              {{ saving ? 'Menyimpan...' : 'Simpan' }}
+              {{ saving ? 'Menyimpan...' : (editing ? 'Simpan Perubahan' : 'Simpan') }}
             </button>
           </div>
         </form>

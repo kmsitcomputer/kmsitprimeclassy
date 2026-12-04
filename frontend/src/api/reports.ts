@@ -132,6 +132,8 @@ export async function getPaymentStatusReport(filters: ReportFilters = {}) {
 
 export interface FinanceSummary {
   total_orders: number
+  /** Full canonical order value for this role's report scope, all payment states. */
+  total_amount: number
   /** Value of fully-completed ("Lunas") orders only — excludes still-partial DP orders. */
   total_transactions: number
   /** Actual cash collected so far across every payment status, DP included (canonical: Order.paid_amount). */

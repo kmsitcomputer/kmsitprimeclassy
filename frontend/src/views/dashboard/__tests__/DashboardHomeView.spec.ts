@@ -12,7 +12,7 @@ import { useAuthStore } from '@/stores/auth'
 const m = vi.hoisted(() => ({
   reports: {
     getDashboardSummary: vi.fn(), getFinanceOrders: vi.fn(), getFinanceSummary: vi.fn(),
-    getOrdersReport: vi.fn(), getSalesCustomersReport: vi.fn(), getDashboardKpis: vi.fn(), getCrmVisitsReport: vi.fn(),
+    getOrdersReport: vi.fn(), getNetworkTransactions: vi.fn(), getSalesCustomersReport: vi.fn(), getDashboardKpis: vi.fn(), getCrmVisitsReport: vi.fn(),
   },
   returns: { listReturns: vi.fn(), listWarehouseReturns: vi.fn() },
   courier: { listCourierOrders: vi.fn(), listCourierReturns: vi.fn() },
@@ -54,6 +54,7 @@ describe('DashboardHomeView KPI contracts', () => {
     m.commissions.commissionSummary.mockResolvedValue({ breakdown: [] })
     m.networkSeries.readNetworkTransactionFilters.mockReturnValue({})
     m.orders.listOrders.mockResolvedValue({ orders: [], meta: { total: 0 } })
+    m.reports.getNetworkTransactions.mockResolvedValue({ scope: 'cabang sendiri', totals: { order_count: 1, total_amount: 100, paid_amount: 20, outstanding_amount: 80 }, by_status: [{ status: 'diterima', order_count: 1, total_amount: 100 }], by_korsal: null, by_sales: null })
     m.networkSeries.getNetworkTransactionSeries.mockResolvedValue({
       financial: true,
       series: [{ date: '2026-12-01', order_count: 2, total_amount: 300000, paid_amount: 100000, outstanding_amount: 200000 }],
@@ -90,6 +91,15 @@ describe('DashboardHomeView KPI contracts', () => {
     expect(kurir.text()).toMatch(/Retur Pickup[\s\S]{0,80}5/)
   })
 
+  it('removes the duplicate network transaction section and avoids sample-based order distribution', async () => {
+    m.reports.getOrdersReport.mockResolvedValue({ items: [{ order_id: 1, order_status: 'diterima' }], total: 201 })
+    const w = mountAs('agen')
+    await flushPromises()
+    expect(w.text()).not.toContain('Informasi Transaksi Jaringan')
+    expect(w.text()).not.toContain('sampel 200 baris pertama')
+    expect(w.text()).toContain('Total Nilai Transaksi')
+  })
+
   it('Admin never shows an Agent-commission KPI', async () => {
     const w = mountAs('admin')
     await flushPromises()
@@ -103,7 +113,7 @@ describe('DashboardHomeView KPI contracts', () => {
       const w = mountAs(role)
       await flushPromises()
       expect(m.networkSeries.getNetworkTransactionSeries, role).toHaveBeenCalled()
-      expect(w.find('[data-testid="network-transaction-snapshot"]').exists(), role).toBe(true)
+      expect(w.find('[data-testid="network-transaction-snapshot"]').exists(), role).toBe(false)
       w.unmount()
     }
   })
@@ -112,7 +122,7 @@ describe('DashboardHomeView KPI contracts', () => {
     const w = mountAs('agen')
     await flushPromises()
     expect(m.reports.getDashboardKpis).toHaveBeenCalled()
-    expect(w.text()).toMatch(/Komisi Cabang[\s\S]{0,40}1\.500/)
+    expect(w.text()).toMatch(/Komisi Pribadi Agen[\s\S]{0,40}1\.500/)
     expect(w.text()).toContain('reversed tidak dihitung')
   })
 

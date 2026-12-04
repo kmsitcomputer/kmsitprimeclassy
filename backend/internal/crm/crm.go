@@ -86,7 +86,7 @@ func (s *Service) List(ctx context.Context, actor Actor, archived bool, stage, s
 	rows, err := s.database.QueryContext(ctx, `SELECT c.id,c.agent_id,c.owner_user_id,c.name,c.phone,c.email,
 		c.customer_type,c.relation,c.address,c.prospect_percent,c.note,c.archived_at,c.created_at,c.updated_at,
 		c.linked_konsumen_id,u.name
-		FROM crm_customers c JOIN users u ON u.id=c.owner_user_id
+		FROM crm_customers c LEFT JOIN users u ON u.id=c.owner_user_id
 		WHERE `+predicate+` ORDER BY c.id DESC LIMIT ? OFFSET ?`, append(args, perPage, (page-1)*perPage)...)
 	if err != nil {
 		return Page{}, err
@@ -114,7 +114,7 @@ func (s *Service) Show(ctx context.Context, actor Actor, id int64) (map[string]a
 	args = append(args, id)
 	row, err := scanCustomer(s.database.QueryRowContext(ctx, `SELECT c.id,c.agent_id,c.owner_user_id,c.name,c.phone,c.email,
 		c.customer_type,c.relation,c.address,c.prospect_percent,c.note,c.archived_at,c.created_at,c.updated_at,
-		c.linked_konsumen_id,u.name FROM crm_customers c JOIN users u ON u.id=c.owner_user_id
+		c.linked_konsumen_id,u.name FROM crm_customers c LEFT JOIN users u ON u.id=c.owner_user_id
 		WHERE `+predicate+` AND c.id=?`, args...).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -201,7 +201,7 @@ func scanCustomer(scan func(...any) error) (map[string]any, error) {
 	var archived sql.NullTime
 	var prospect, linked sql.NullInt64
 	var created, updated time.Time
-	var ownerName string
+	var ownerName sql.NullString
 	if err := scan(&id, &agentID, &ownerID, &name, &phone, &email, &kind, &relation, &address, &prospect, &note,
 		&archived, &created, &updated, &linked, &ownerName); err != nil {
 		return nil, err
@@ -210,7 +210,14 @@ func scanCustomer(scan func(...any) error) (map[string]any, error) {
 		"phone": nullableString(phone), "email": nullableString(email), "customer_type": nullableString(kind),
 		"relation": nullableString(relation), "address": nullableString(address), "prospect_percent": nullableInt(prospect),
 		"note": nullableString(note), "archived_at": nullTimeMicro(archived), "created_at": isoMicro(created), "updated_at": isoMicro(updated),
-		"linked_konsumen_id": nullableInt(linked), "owner": map[string]any{"id": ownerID, "name": ownerName}}, nil
+		"linked_konsumen_id": nullableInt(linked), "owner": crmOwner(ownerID, ownerName)}, nil
+}
+
+func crmOwner(id int64, name sql.NullString) any {
+	if !name.Valid {
+		return nil
+	}
+	return map[string]any{"id": id, "name": name.String}
 }
 
 func nullableString(v sql.NullString) any {

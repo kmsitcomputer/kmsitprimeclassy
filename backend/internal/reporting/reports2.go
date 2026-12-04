@@ -329,15 +329,11 @@ func (s *Service) FinanceSummary(ctx context.Context, actor Actor, q url.Values)
 	ordersFilter := joinWhere(ordersWhere)
 
 	var totalOrders int
+	var totalAmount float64
 	var totalTransactions, totalReceived, totalOutstanding, totalDpOutstanding float64
 	if err := s.database.QueryRowContext(ctx,
-		`SELECT COUNT(*),
-				COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN total_amount ELSE 0 END), 0),
-				COALESCE(SUM(paid_amount), 0),
-				COALESCE(SUM(`+collectibleSQL("orders")+`), 0),
-				COALESCE(SUM(CASE WHEN payment_status = 'partially_paid' THEN `+collectibleSQL("orders")+` ELSE 0 END), 0)
-		 FROM orders WHERE `+ordersFilter, ordersArgs...).Scan(
-		&totalOrders, &totalTransactions, &totalReceived, &totalOutstanding, &totalDpOutstanding); err != nil {
+		financeSummaryOrderAggregateSQL()+` WHERE `+ordersFilter, ordersArgs...).Scan(
+		&totalOrders, &totalAmount, &totalTransactions, &totalReceived, &totalOutstanding, &totalDpOutstanding); err != nil {
 		return nil, err
 	}
 
@@ -374,12 +370,24 @@ func (s *Service) FinanceSummary(ctx context.Context, actor Actor, q url.Values)
 
 	return map[string]any{
 		"total_orders":         totalOrders,
+		"total_amount":         round2(totalAmount),
 		"total_transactions":   round2(totalTransactions),
 		"total_received":       round2(totalReceived),
 		"total_refunds":        totalAdjustmentRefunds + totalReturnRefunds,
 		"total_outstanding":    round2(totalOutstanding),
 		"total_dp_outstanding": round2(totalDpOutstanding),
 	}, nil
+}
+
+func financeSummaryOrderAggregateSQL() string {
+	collectible := collectibleSQL("orders")
+	return `SELECT COUNT(*),
+		COALESCE(SUM(total_amount), 0),
+		COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN total_amount ELSE 0 END), 0),
+		COALESCE(SUM(paid_amount), 0),
+		COALESCE(SUM(` + collectible + `), 0),
+		COALESCE(SUM(CASE WHEN payment_status = 'partially_paid' THEN ` + collectible + ` ELSE 0 END), 0)
+	FROM orders`
 }
 
 // scopeUsersAgentQualified is scopeUsersAgent with a qualified agent column (orders.agent_id).
@@ -1055,8 +1063,18 @@ func (s *Service) NetworkTransactionSeries(ctx context.Context, actor Actor, q u
 }
 
 func networkTransactionSeriesOrderQuery(actor Actor, q url.Values) (string, []any, bool, error) {
-	if actor.Role != "super_admin" && actor.AgentID == nil {
+	if actor.Role != "super_admin" && actor.Role != "konsumen" && actor.AgentID == nil {
 		return "", nil, false, ErrForbidden
+	}
+	if actor.Role == "konsumen" {
+		where := []string{"o.konsumen_id=?"}
+		args := []any{actor.ID}
+		appendWIBDateFilters(&where, &args, q)
+		if status := q.Get("status"); status != "" {
+			where = append(where, "o.status=?")
+			args = append(args, status)
+		}
+		return `SELECT o.id FROM orders o WHERE ` + joinWhere(where), args, false, nil
 	}
 	if actor.Role == "keuangan" {
 		if actor.AgentID == nil {

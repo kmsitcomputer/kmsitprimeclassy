@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/errors'
 import CrmCustomersView from '@/views/dashboard/CrmCustomersView.vue'
 
-const api = vi.hoisted(() => ({ listCrmCustomers: vi.fn(), createCrmCustomer: vi.fn() }))
+const api = vi.hoisted(() => ({ listCrmCustomers: vi.fn(), createCrmCustomer: vi.fn(), updateCrmCustomer: vi.fn() }))
 vi.mock('@/api/crm', () => ({ ...api, PROSPECT_PERCENTS: [0, 25, 50, 75, 90, 100] }))
 
 const auth = vi.hoisted(() => ({ user: { id: 1, role: 'sales' } as { id: number; role: string } }))
@@ -18,7 +18,7 @@ vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 vi.mock('@/layouts/DashboardLayout.vue', () => ({ default: { template: '<div><slot /></div>' } }))
 
 const row = (over = {}) => ({
-  id: 1, agent_id: 9, owner_user_id: 1, name: 'Ibu Rina', phone: '0812', email: null,
+  id: 1, agent_id: 9, owner_user_id: 1, owner: { id: 1, name: 'Sales A' }, name: 'Ibu Rina', phone: '0812', email: null,
   customer_type: 'reseller', relation: null, address: null, prospect_percent: 50, note: null,
   archived_at: null, created_at: '', ...over,
 })
@@ -45,6 +45,36 @@ describe('CrmCustomersView', () => {
     expect(wrapper.text()).toContain('50%')
     expect(wrapper.text()).toContain('Tambah Pelanggan')
     expect(wrapper.text()).not.toContain('Pemilik')
+  })
+
+  it('owner can edit CRM fields and updated row persists in list without refreshing', async () => {
+    const customer = row()
+    api.listCrmCustomers.mockResolvedValue(page([customer]))
+    api.updateCrmCustomer.mockImplementation(async (_id, payload) => ({ ...customer, ...payload }))
+    const wrapper = await mountView()
+    await wrapper.findAll('button').find((button) => button.text() === 'Edit')!.trigger('click')
+    expect(wrapper.text()).toContain('Edit Pelanggan CRM')
+    expect((wrapper.find('input[type="text"]').element as HTMLInputElement).value).toBe('Ibu Rina')
+    await wrapper.find('input[type="tel"]').setValue('08129999')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(api.updateCrmCustomer).toHaveBeenCalledWith(1, expect.objectContaining({ name: 'Ibu Rina', phone: '08129999' }))
+    expect(wrapper.text()).toContain('Perubahan pelanggan berhasil disimpan.')
+    expect(wrapper.text()).toContain('08129999')
+  })
+
+  it('does not show edit for a different owner to Sales', async () => {
+    api.listCrmCustomers.mockResolvedValue(page([row({ owner_user_id: 22 })]))
+    const wrapper = await mountView()
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Edit')).toBe(false)
+  })
+
+  it('shows owner name and allows Korsal edit action while server remains authority', async () => {
+    auth.user = { id: 2, role: 'korsal' }
+    api.listCrmCustomers.mockResolvedValue(page([row({ owner: { id: 1, name: 'Sales Downline' } })]))
+    const wrapper = await mountView()
+    expect(wrapper.text()).toContain('Sales Downline')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Edit')).toBe(true)
   })
 
   it('is read-only for agen: no create button, owner column shown', async () => {

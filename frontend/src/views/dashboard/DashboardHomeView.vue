@@ -33,6 +33,7 @@ import {
   getFinanceOrders,
   getFinanceSummary,
   getOrdersReport,
+  getNetworkTransactions,
   getSalesCustomersReport,
   type CrmFunnelReport,
   type DashboardKpis,
@@ -41,6 +42,7 @@ import {
   type FinanceSummary,
   type SalesCustomerReportRow,
   type TransactionReportRow,
+  type NetworkTransactionsReport,
 } from '@/api/reports'
 import { getNetworkTransactionSeries, readNetworkTransactionFilters } from '@/api/networkTransactionSeries'
 import { listFulfillmentProposals, listWarehouseDiprosesOrders } from '@/api/warehouseFulfillment'
@@ -96,7 +98,7 @@ type Phase = 'loading' | 'ready' | 'error'
 const summary = ref<DashboardSummary | null>(null)
 const finance = ref<FinanceSummary | null>(null)
 const txRows = ref<TransactionReportRow[]>([])
-const txTotal = ref<number | null>(null)
+const networkTransactions = ref<NetworkTransactionsReport | null>(null)
 const financeRows = ref<FinanceOrderRow[]>([])
 const salesCustomers = ref<SalesCustomerReportRow[]>([])
 const salesCustomersTotal = ref<number | null>(null)
@@ -155,13 +157,10 @@ function chartDateRange() {
 async function loadChart() {
   chartLoading.value = true
   const range = chartDateRange()
-  try {
-    const result = await getNetworkTransactionSeries({ ...range, status: txStatus.value || undefined, agent_id: R.value === 'super_admin' ? txAgentId.value : undefined })
-    series.value = result.series
-    chartFinancial.value = result.financial
-  } catch {
-    series.value = null
-  } finally { chartLoading.value = false }
+  const filters = { ...range, status: txStatus.value || undefined, agent_id: R.value === 'super_admin' ? txAgentId.value : undefined }
+  const jobs: Promise<unknown>[] = [getNetworkTransactionSeries(filters).then((result) => { series.value = result.series; chartFinancial.value = result.financial }).catch(() => { series.value = null })]
+  if (hasTx.value) jobs.push(getNetworkTransactions(filters).then((report) => { networkTransactions.value = report }).catch(() => { networkTransactions.value = null }))
+  try { await Promise.all(jobs) } finally { chartLoading.value = false }
 }
 
 const chartPoints = computed(() => {
@@ -203,6 +202,7 @@ const chartTooltipDates = computed(() => chartPoints.value.map((p) => {
   if (chartPeriod.value === 'yearly') return p.date.slice(0, 4)
   return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })
 }))
+const chartTitle = computed(() => R.value === 'agen' ? 'Tren Transaksi Cabang' : R.value === 'korsal' ? 'Tren Transaksi Tim' : R.value === 'sales' || R.value === 'sales-kurir-sub' ? 'Tren Transaksi Saya' : 'Tren Transaksi')
 const chartDatasets = computed(() => [
   ...(chartFinancial.value ? [
     { label: 'Nilai Transaksi', values: chartPoints.value.map((p) => p.total_amount ?? 0) },
@@ -254,6 +254,13 @@ const commissionByStatus = computed(() => {
   }
   return base
 })
+const commissionScopeTitle = computed(() => {
+  if (R.value === 'super_admin') return 'Komisi Platform'
+  if (R.value === 'agen') return 'Komisi Jaringan Cabang'
+  if (R.value === 'admin' || R.value === 'keuangan') return 'Komisi Jaringan Cabang (Sales/Kurir)'
+  if (R.value === 'korsal') return 'Komisi Tim'
+  return 'Komisi Pribadi'
+})
 
 onMounted(async () => {
   const jobs: Promise<void>[] = []
@@ -267,7 +274,7 @@ onMounted(async () => {
     )
   }
   if (hasTx.value) {
-    jobs.push(safe(getOrdersReport({ from: chartFrom.value, to: chartTo.value, per_page: 200 })).then((v) => { txRows.value = v?.items ?? []; txTotal.value = v?.total ?? null }))
+    jobs.push(safe(getOrdersReport({ from: chartFrom.value, to: chartTo.value, per_page: 20 })).then((v) => { txRows.value = v?.items ?? [] }))
   }
   if (hasSalesCustomers.value) {
     jobs.push(
@@ -353,30 +360,31 @@ const kpiCards = computed<KpiCard[]>(() => {
   switch (R.value) {
     case 'super_admin':
       return [
-        { label: 'Total Penjualan', value: rp(s?.total_revenue), hint: 'Ringkasan dashboard' },
+        { label: 'Total Nilai Transaksi', value: rp(f?.total_amount), hint: 'Nilai seluruh order dalam cakupan akses Anda' },
         { label: 'Total Order', value: num(s?.total_orders), hint: 'Ringkasan dashboard' },
-        { label: 'Pembayaran Diterima', value: rp(f?.total_received), hint: 'Laporan keuangan' },
-        { label: 'Refund', value: rp(f?.total_refunds), hint: 'Laporan keuangan' },
+        { label: 'Total Diterima (Termasuk DP)', value: rp(f?.total_received), hint: 'Pembayaran konsumen yang tercatat' },
+        { label: 'Total Refund', value: rp(f?.total_refunds), hint: 'Refund tercatat pada laporan keuangan' },
       ]
     case 'agen':
       return [
-        { label: 'Penjualan Cabang', value: rp(s?.total_revenue), hint: 'Ringkasan cabang' },
+        { label: 'Total Nilai Transaksi', value: rp(f?.total_amount), hint: 'Nilai seluruh order dalam cakupan cabang' },
         { label: 'Total Order', value: num(s?.total_orders), hint: 'Ringkasan cabang' },
-        { label: 'Sales Aktif', value: num(s?.total_sales), hint: 'Ringkasan cabang' },
-        { label: 'Komisi Cabang', value: rp(kpis.value?.own_fee?.total), hint: 'Fee pribadi Agen: pending + disetujui + dibayar (reversed tidak dihitung)' },
+        { label: 'Jumlah Sales Aktif', value: num(s?.total_sales), hint: 'Jumlah akun Sales aktif di cabang' },
+        { label: 'Komisi Pribadi Agen', value: rp(kpis.value?.own_fee?.total), hint: 'Fee pribadi Agen: pending + disetujui + dibayar (reversed tidak dihitung)' },
       ]
     case 'admin':
       return [
+        { label: 'Total Nilai Transaksi', value: rp(f?.total_amount), hint: 'Nilai seluruh order dalam cakupan cabang' },
         { label: 'Total Order', value: num(s?.total_orders), hint: 'Ringkasan cabang' },
         { label: 'Belum Ditugaskan', value: num(dispatchQueue.value), hint: 'Antrean dispatch' },
         { label: 'Retur Tertunda', value: num(returnsAwaitingReview.value), hint: 'Retur menunggu review Admin' },
       ]
     case 'keuangan':
       return [
-        { label: 'Pembayaran Diterima', value: rp(f?.total_received), hint: 'Laporan keuangan' },
-        { label: 'Outstanding', value: rp(f?.total_outstanding), hint: 'Piutang kanonis (total − dibayar, batal = 0)' },
-        { label: 'DP Outstanding', value: rp(f?.total_dp_outstanding), hint: 'Piutang kanonis order DP sebagian' },
-        { label: 'Refund', value: rp(f?.total_refunds), hint: 'Laporan keuangan' },
+        { label: 'Total Nilai Transaksi', value: rp(f?.total_amount), hint: 'Nilai seluruh order dalam cakupan laporan Keuangan' },
+        { label: 'Total Diterima (Termasuk DP)', value: rp(f?.total_received), hint: 'Pembayaran konsumen yang tercatat' },
+        { label: 'Sisa Pembayaran (Outstanding)', value: rp(f?.total_outstanding), hint: `Piutang kanonis · Termasuk Sisa DP: ${rp(f?.total_dp_outstanding) ?? '—'}` },
+        { label: 'Total Refund', value: rp(f?.total_refunds), hint: 'Refund tercatat pada laporan keuangan' },
       ]
     case 'gudang':
       return [
@@ -401,7 +409,7 @@ const kpiCards = computed<KpiCard[]>(() => {
       ]
     case 'korsal':
       return [
-        { label: 'Penjualan Tim', value: rp(s?.total_revenue), hint: 'Ringkasan tim' },
+        { label: 'Total Transaksi (Lunas)', value: rp(s?.total_revenue), hint: 'Ringkasan tim untuk order berstatus lunas' },
         { label: 'Total Order', value: num(s?.total_orders), hint: 'Ringkasan tim' },
         { label: 'Sales Tim', value: num(s?.total_sales), hint: 'Ringkasan tim' },
         { label: 'Komisi Tim', value: rp(kpis.value?.team_commissions?.totals.total), hint: 'Fee Sales per anggota (rincian di bawah) — bukan fee Korsal' },
@@ -444,115 +452,17 @@ const teamMembers = computed(() => kpis.value?.team_commissions?.members ?? [])
 const KPI_SYMBOLS = ['▥', '◈', '▣', '◇']
 const showArNotice = computed(() => R.value === 'keuangan' || R.value === 'super_admin')
 
-// A consistent transaction snapshot on every role dashboard. Each value comes
-// from an API that already enforces that role's object scope; operational roles
-// receive counts only, while financial values stay with financial audiences.
-const transactionSnapshot = computed(() => {
-  const s = summary.value
-  const f = finance.value
-  switch (R.value) {
-    case 'super_admin':
-    case 'agen':
-    case 'admin':
-    case 'korsal':
-    case 'sales':
-    case 'sales-kurir-sub':
-      return {
-        scope: 'Jaringan sesuai kewenangan Anda',
-        count: s?.total_orders ?? null,
-        amount: s?.total_revenue ?? null,
-        countLabel: 'Total order',
-        amountLabel: 'Nilai transaksi',
-      }
-    case 'keuangan':
-      return {
-        scope: 'Transaksi cabang · data keuangan',
-        count: f?.total_orders ?? null,
-        amount: f?.total_received ?? null,
-        countLabel: 'Total order',
-        amountLabel: 'Pembayaran diterima',
-      }
-    case 'gudang':
-      return {
-        scope: 'Antrean transaksi yang tersedia untuk operasional gudang',
-        count: warehouseQueue.value,
-        amount: null,
-        countLabel: 'Order diproses',
-        amountLabel: '',
-      }
-    case 'kurir':
-      return {
-        scope: 'Tugas transaksi yang ditugaskan kepada Anda',
-        count: courierShipping.value === null || courierDelivered.value === null ? null : courierShipping.value + courierDelivered.value,
-        amount: null,
-        countLabel: 'Tugas pengiriman',
-        amountLabel: '',
-      }
-    case 'koordinator-kurir':
-      return {
-        scope: 'Transaksi cabang pada antrean dispatch',
-        count: dispatchQueue.value,
-        amount: null,
-        countLabel: 'Order menunggu dispatch',
-        amountLabel: '',
-      }
-    case 'konsumen':
-      return {
-        scope: 'Transaksi pada akun Anda',
-        count: consumerOrdersTotal.value,
-        amount: null,
-        countLabel: 'Order saya',
-        amountLabel: '',
-      }
-    default:
-      return null
-  }
-})
-
-/* ------------------------------------------------------------------ */
-/* Distribution panel (mockdesign .progressrow) — real rows only         */
-/* ------------------------------------------------------------------ */
-
-interface Dist {
-  label: string
-  count: number
-  pct: number
-}
-
+interface Dist { label: string; count: number; pct: number }
 function toDist(counts: Map<string, number>): Dist[] {
   const total = [...counts.values()].reduce((a, b) => a + b, 0)
-  if (!total) return []
-  return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 6)
-    .map(([label, count]) => ({ label, count, pct: Math.round((count / total) * 100) }))
+  return total ? [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([label, count]) => ({ label, count, pct: Math.round(count / total * 100) })) : []
 }
 
 const distribution = computed<{ rows: Dist[]; basis: string } | null>(() => {
-  if (R.value === 'keuangan' || (hasFinance.value && !hasTx.value && financeRows.value.length)) {
-    const m = new Map<string, number>()
-    for (const o of financeRows.value) {
-      const k = paymentStatusLabel(o.payment_status)
-      m.set(k, (m.get(k) ?? 0) + 1)
-    }
-    const rows = toDist(m)
-    return rows.length ? { rows, basis: `Status pembayaran · ${financeRows.value.length} order (14 hari)` } : null
-  }
-  if (hasTx.value && txRows.value.length) {
-    const byOrder = new Map<number, string>()
-    for (const r of txRows.value) byOrder.set(r.order_id, r.order_status)
-    const m = new Map<string, number>()
-    for (const st of byOrder.values()) {
-      const k = orderStatusLabel(st)
-      m.set(k, (m.get(k) ?? 0) + 1)
-    }
-    const truncated = txTotal.value !== null && txTotal.value > txRows.value.length
-    return {
-      rows: toDist(m),
-      basis: `Status order · ${byOrder.size} order (14 hari)${truncated ? ' · sampel 200 baris pertama' : ''}`,
-    }
-  }
-  return null
+  if (!hasTx.value || !networkTransactions.value) return null
+  const rows = toDist(new Map(networkTransactions.value.by_status.map((item) => [orderStatusLabel(item.status), item.order_count])))
+  const total = networkTransactions.value.totals.order_count
+  return rows.length ? { rows, basis: `Distribusi status order · ${total} order · agregasi Transaksi Jaringan` } : null
 })
 
 /* ------------------------------------------------------------------ */
@@ -669,27 +579,9 @@ const loadingKpis = computed(() => phase.value === 'loading')
 
     <p v-if="showArNotice && !loadingKpis" class="pc-notice">
       Outstanding/DP memakai piutang kanonis (total − dibayar, order batal = 0) — sama dengan Laporan Keuangan.
-      Seri grafik berasal dari baris laporan yang tersedia.
+      Nilai transaksi, pembayaran, dan outstanding mengikuti kontrak laporan kanonis; seri grafik mengikuti filter Transaksi Jaringan.
     </p>
 
-    <section v-if="transactionSnapshot" class="mb-4 rounded-xl border border-brand-200 bg-brand-50 p-4 dark:border-brand-900 dark:bg-brand-950" aria-label="Informasi transaksi jaringan" data-testid="network-transaction-snapshot">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 class="font-display text-base font-semibold text-stone-800 dark:text-stone-100">Informasi Transaksi Jaringan</h2>
-          <p class="text-xs text-stone-500 dark:text-stone-400">{{ transactionSnapshot.scope }}</p>
-        </div>
-        <div class="flex flex-wrap gap-6">
-          <div>
-            <p class="text-[10px] font-semibold uppercase tracking-wide text-stone-500">{{ transactionSnapshot.countLabel }}</p>
-            <p class="font-display text-lg font-semibold text-stone-900 dark:text-stone-50">{{ transactionSnapshot.count ?? '—' }}</p>
-          </div>
-          <div v-if="transactionSnapshot.amountLabel">
-            <p class="text-[10px] font-semibold uppercase tracking-wide text-stone-500">{{ transactionSnapshot.amountLabel }}</p>
-            <p class="font-display text-lg font-semibold text-stone-900 dark:text-stone-50">{{ transactionSnapshot.amount === null ? '—' : formatRupiah(transactionSnapshot.amount) }}</p>
-          </div>
-        </div>
-      </div>
-    </section>
 
     <!-- Korsal: CRM Tim + Komisi Tim per anggota. Fee hanya Sales fee tiap penerima; tidak ada fee peran Korsal. -->
     <template v-if="R === 'korsal'">
@@ -745,34 +637,37 @@ const loadingKpis = computed(() => phase.value === 'loading')
 
     <!-- Komisi per status (Pending wajib tampil; Approved/Paid/Reversed
          terpisah — tidak pernah disamakan, settlement tetap eksternal) -->
-    <div v-if="hasCommissionStrip && commissions" class="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <section v-if="hasCommissionStrip && commissions" class="mb-4" aria-label="Ringkasan komisi">
+      <h2 class="mb-2 text-sm font-semibold text-stone-600 dark:text-stone-300">{{ commissionScopeTitle }}</h2>
+      <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <div class="rounded-xl border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-900">
-        <p class="text-[11px] font-medium uppercase tracking-wide text-amber-600">Pending</p>
+        <p class="text-[11px] font-medium uppercase tracking-wide text-amber-600">Komisi Menunggu Persetujuan</p>
         <p class="font-display text-lg font-semibold text-stone-900 dark:text-stone-50">{{ formatRupiah(commissionByStatus.pending.amount) }}</p>
-        <p class="text-[11px] text-stone-400">{{ commissionByStatus.pending.count }} entri</p>
+        <p class="text-[11px] text-stone-400">{{ commissionByStatus.pending.count }} catatan komisi</p>
       </div>
       <div class="rounded-xl border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-900">
-        <p class="text-[11px] font-medium uppercase tracking-wide text-sky-600">Approved</p>
+        <p class="text-[11px] font-medium uppercase tracking-wide text-sky-600">Komisi Disetujui, Belum Dibayar</p>
         <p class="font-display text-lg font-semibold text-stone-900 dark:text-stone-50">{{ formatRupiah(commissionByStatus.approved.amount) }}</p>
-        <p class="text-[11px] text-stone-400">{{ commissionByStatus.approved.count }} entri</p>
+        <p class="text-[11px] text-stone-400">{{ commissionByStatus.approved.count }} catatan komisi</p>
       </div>
       <div class="rounded-xl border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-900">
-        <p class="text-[11px] font-medium uppercase tracking-wide text-emerald-600">Paid</p>
+        <p class="text-[11px] font-medium uppercase tracking-wide text-emerald-600">Komisi Sudah Dibayar</p>
         <p class="font-display text-lg font-semibold text-stone-900 dark:text-stone-50">{{ formatRupiah(commissionByStatus.paid.amount) }}</p>
-        <p class="text-[11px] text-stone-400">{{ commissionByStatus.paid.count }} entri</p>
+        <p class="text-[11px] text-stone-400">{{ commissionByStatus.paid.count }} catatan komisi</p>
       </div>
       <div class="rounded-xl border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-900">
-        <p class="text-[11px] font-medium uppercase tracking-wide text-red-600">Reversed</p>
+        <p class="text-[11px] font-medium uppercase tracking-wide text-red-600">Komisi Dibatalkan</p>
         <p class="font-display text-lg font-semibold text-stone-900 dark:text-stone-50">{{ formatRupiah(commissionByStatus.reversed.amount) }}</p>
-        <p class="text-[11px] text-stone-400">{{ commissionByStatus.reversed.count }} entri</p>
+        <p class="text-[11px] text-stone-400">{{ commissionByStatus.reversed.count }} catatan komisi</p>
       </div>
-    </div>
+      </div>
+    </section>
 
     <!-- Panels: chart + distribution -->
     <section class="pc-panels">
       <article class="pc-card">
         <div class="pc-panelhead">
-          <h2>{{ design.sections[0] }} — tren</h2>
+          <h2>{{ chartTitle }}</h2>
           <div class="flex flex-wrap items-center gap-2">
             <select v-model="chartPeriod" class="rounded border border-stone-600 bg-stone-900 px-2 py-1 text-xs text-stone-100" aria-label="Granularitas grafik" @change="loadChart">
               <option value="daily">Harian</option><option value="weekly">Mingguan</option><option value="monthly">Bulanan</option><option value="yearly">Tahunan</option><option value="custom">Rentang custom</option>
@@ -800,7 +695,7 @@ const loadingKpis = computed(() => phase.value === 'loading')
 
       <article class="pc-card">
         <div class="pc-panelhead">
-          <h2>{{ design.sections[1] }}</h2>
+          <h2>{{ hasTx ? 'Distribusi Status Order' : (R === 'keuangan' ? 'Ringkasan Keuangan' : design.sections[1]) }}</h2>
           <span class="pc-tag">Ringkasan</span>
         </div>
         <div v-if="phase === 'loading'" class="pc-empty" aria-busy="true">Memuat…</div>

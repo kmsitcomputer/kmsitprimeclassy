@@ -85,3 +85,17 @@ func TestNetworkTransactionSeriesOrderQueryKeepsOperationalScopesCountOnly(t *te
 		t.Fatalf("courier query=%q financial=%v err=%v", query, financial, err)
 	}
 }
+
+func TestFinanceSummarySeparatesFullOrderValueFromPaidTransactions(t *testing.T) {
+	query := financeSummaryOrderAggregateSQL()
+	for _, want := range []string{
+		"COALESCE(SUM(total_amount), 0)",
+		"SUM(CASE WHEN payment_status = 'paid' THEN total_amount ELSE 0 END)",
+		"SUM(paid_amount)",
+		"SUM(CASE WHEN payment_status = 'partially_paid' THEN",
+	} {
+		if !strings.Contains(query, want) {
+			t.Errorf("Finance summary query missing %q", want)
+		}
+	}
+}
