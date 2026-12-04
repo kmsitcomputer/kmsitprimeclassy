@@ -1024,7 +1024,7 @@ func TestXLSXCapturePersistsPrivateSnapshotAndAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	fixture, err := os.ReadFile("../../../docs/design-artifacts/IMPORT-IMPLEMENTATION-PLAN-001/references/template/PrimeClassy-Import-Template-Example.xlsx")
+	fixture, err := os.ReadFile("approved_example_template.xlsx")
 	if err != nil {
 		t.Fatal(err)
 	}

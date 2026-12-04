@@ -6,13 +6,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestNormalizeApprovedExampleWorkbook(t *testing.T) {
-	path := filepath.Join("..", "..", "..", "docs", "design-artifacts", "IMPORT-IMPLEMENTATION-PLAN-001", "references", "template", "PrimeClassy-Import-Template-Example.xlsx")
+	path := "approved_example_template.xlsx"
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +83,7 @@ func TestNormalizeTargetStateRejectsUnknownAliasesBeforePreview(t *testing.T) {
 }
 
 func TestManualMappingAcceptsRenamedSheetsAndHeaders(t *testing.T) {
-	path := filepath.Join("..", "..", "..", "docs", "design-artifacts", "IMPORT-IMPLEMENTATION-PLAN-001", "references", "template", "PrimeClassy-Import-Template-Example.xlsx")
+	path := "approved_example_template.xlsx"
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -214,7 +213,7 @@ func TestNormalizeWorkbookRejectsNumericTextIdentifier(t *testing.T) {
 }
 
 func TestNormalizeWorkbookRejectsStaleOrTamperedMapping(t *testing.T) {
-	path := filepath.Join("..", "..", "..", "docs", "design-artifacts", "IMPORT-IMPLEMENTATION-PLAN-001", "references", "template", "PrimeClassy-Import-Template-Example.xlsx")
+	path := "approved_example_template.xlsx"
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)

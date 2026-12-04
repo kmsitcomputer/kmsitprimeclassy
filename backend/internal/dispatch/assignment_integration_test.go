@@ -266,7 +266,7 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			search := "Courier reassignment test"
 			if tc.name == "buyer fallback match" {
-				if _, err := database.ExecContext(ctx, `UPDATE orders SET recipient_name_snapshot=NULL WHERE id=?`, orderID); err != nil {
+				if _, err := database.ExecContext(ctx, `UPDATE orders SET recipient_name_snapshot='' WHERE id=?`, orderID); err != nil {
 					t.Fatal(err)
 				}
 				search = "Courier reassignment customer"
