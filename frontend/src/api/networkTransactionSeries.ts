@@ -15,6 +15,7 @@ export function saveNetworkTransactionFilters(filters: NetworkTransactionFilterS
 export interface NetworkTransactionSeriesPoint {
   date: string
   order_count: number
+  quantity_sold: number
   total_amount: number | null
   paid_amount: number | null
   outstanding_amount: number | null

@@ -124,7 +124,7 @@ const courierRows = ref<{ id: number; ref: string; who: string; status: string }
 const phase = ref<Phase>('loading')
 const savedNetworkFilters = readNetworkTransactionFilters()
 
-type ChartPoint = { date: string; order_count: number; total_amount: number | null; paid_amount: number | null; outstanding_amount: number | null }
+type ChartPoint = { date: string; order_count: number; quantity_sold: number; total_amount: number | null; paid_amount: number | null; outstanding_amount: number | null }
 const series = ref<ChartPoint[] | null>(null)
 const chartFinancial = ref(false)
 const chartPeriod = ref<'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom'>('daily')
@@ -173,8 +173,9 @@ const chartPoints = computed(() => {
       key = d.toISOString().slice(0, 10)
     } else if (chartPeriod.value === 'monthly') key = `${point.date.slice(0, 7)}-01`
     else if (chartPeriod.value === 'yearly') key = `${point.date.slice(0, 4)}-01-01`
-    const bucket = grouped.get(key) ?? { date: key, order_count: 0, total_amount: 0, paid_amount: 0, outstanding_amount: 0 }
+    const bucket = grouped.get(key) ?? { date: key, order_count: 0, quantity_sold: 0, total_amount: 0, paid_amount: 0, outstanding_amount: 0 }
     bucket.order_count += point.order_count
+    bucket.quantity_sold += point.quantity_sold
     if (bucket.total_amount !== null && point.total_amount !== null) bucket.total_amount += point.total_amount
     if (bucket.paid_amount !== null && point.paid_amount !== null) bucket.paid_amount += point.paid_amount
     if (bucket.outstanding_amount !== null && point.outstanding_amount !== null) bucket.outstanding_amount += point.outstanding_amount
@@ -211,6 +212,7 @@ const chartDatasets = computed(() => [
   ] : []),
   { label: 'Jumlah Order', values: chartPoints.value.map((p) => p.order_count) },
 ])
+const chartQuantitySold = computed(() => chartPoints.value.reduce((total, point) => total + point.quantity_sold, 0))
 
 const R = computed(() => role.value)
 const hasSummary = computed(() => ['super_admin', 'agen', 'admin', 'korsal', 'sales', 'sales-kurir-sub'].includes(R.value))
@@ -566,6 +568,12 @@ const loadingKpis = computed(() => phase.value === 'loading')
         </article>
       </template>
       <template v-else>
+        <article class="pc-card pc-kpi" data-testid="quantity-sold-kpi">
+          <span class="pc-kpi-symbol" aria-hidden="true">▦</span>
+          <div class="pc-kpi-label">Qty Terjual</div>
+          <strong class="pc-kpi-value">{{ chartLoading || !series ? '—' : chartQuantitySold }}</strong>
+          <small class="pc-kpi-hint">Σ kuantitas item order · mengikuti periode grafik</small>
+        </article>
         <article v-for="(card, i) in kpiCards" :key="card.label" class="pc-card pc-kpi">
           <span class="pc-kpi-symbol" aria-hidden="true">{{ KPI_SYMBOLS[i % 4] }}</span>
           <div class="pc-kpi-label">{{ card.label }}</div>

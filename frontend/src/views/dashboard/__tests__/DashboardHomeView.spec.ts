@@ -57,7 +57,7 @@ describe('DashboardHomeView KPI contracts', () => {
     m.reports.getNetworkTransactions.mockResolvedValue({ scope: 'cabang sendiri', totals: { order_count: 1, total_amount: 100, paid_amount: 20, outstanding_amount: 80 }, by_status: [{ status: 'diterima', order_count: 1, total_amount: 100 }], by_korsal: null, by_sales: null })
     m.networkSeries.getNetworkTransactionSeries.mockResolvedValue({
       financial: true,
-      series: [{ date: '2026-12-01', order_count: 2, total_amount: 300000, paid_amount: 100000, outstanding_amount: 200000 }],
+      series: [{ date: '2026-12-01', order_count: 2, quantity_sold: 7, total_amount: 300000, paid_amount: 100000, outstanding_amount: 200000 }],
     })
   })
 
@@ -98,6 +98,15 @@ describe('DashboardHomeView KPI contracts', () => {
     expect(w.text()).not.toContain('Informasi Transaksi Jaringan')
     expect(w.text()).not.toContain('sampel 200 baris pertama')
     expect(w.text()).toContain('Total Nilai Transaksi')
+  })
+
+  it('shows canonical sold quantity from the selected chart period for every dashboard role', async () => {
+    for (const role of ['super_admin', 'admin', 'agen', 'korsal', 'sales', 'sales-kurir-sub', 'keuangan', 'kurir', 'gudang', 'koordinator-kurir', 'konsumen']) {
+      const w = mountAs(role)
+      await flushPromises()
+      expect(w.find('[data-testid="quantity-sold-kpi"]').text()).toContain('7')
+      w.unmount()
+    }
   })
 
   it('Admin never shows an Agent-commission KPI', async () => {

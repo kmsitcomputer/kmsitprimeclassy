@@ -11,6 +11,7 @@ const auth = useAuthStore()
 const isSuperAdmin = computed(() => auth.user?.role === 'super_admin')
 
 const items = ref<TransactionReportRow[]>([])
+const totalQuantitySold = ref<number | null>(null)
 const loading = ref(true)
 const currentPage = ref(1)
 const lastPage = ref(1)
@@ -40,6 +41,7 @@ async function load(page = 1) {
   loading.value = true
   const result = await getOrdersReport({ ...buildFilters(), page })
   items.value = result.items
+  totalQuantitySold.value = result.totalQuantitySold
   currentPage.value = result.currentPage
   lastPage.value = result.lastPage
   loading.value = false
@@ -106,8 +108,15 @@ function download() {
     </div>
 
     <div v-if="loading" class="text-sm text-stone-500">Memuat...</div>
+    <div v-else class="mb-3 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm dark:border-brand-900 dark:bg-brand-950">
+      <span class="text-stone-600 dark:text-stone-300">Qty Terjual pada filter laporan:</span>
+      <strong class="ml-2">{{ totalQuantitySold ?? '—' }}</strong>
+      <span class="ml-1 text-xs text-stone-500">unit · total seluruh hasil, bukan hanya halaman tabel</span>
+    </div>
 
-    <div v-else class="overflow-x-auto rounded-xl border border-stone-200 dark:border-stone-800">
+    <template v-if="!loading">
+
+    <div class="overflow-x-auto rounded-xl border border-stone-200 dark:border-stone-800">
       <table class="w-full text-left text-sm">
         <thead class="bg-stone-50 text-stone-500 dark:bg-stone-900 dark:text-stone-400">
           <tr>
@@ -158,5 +167,6 @@ function download() {
         Berikutnya
       </button>
     </div>
+    </template>
   </DashboardLayout>
 </template>

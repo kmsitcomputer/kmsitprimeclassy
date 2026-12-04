@@ -1018,13 +1018,15 @@ func (s *Service) NetworkTransactionSeries(ctx context.Context, actor Actor, q u
 	if err != nil {
 		return nil, err
 	}
-	metrics := `0,0,0`
+	metrics := `COALESCE(SUM(COALESCE(iq.quantity_sold, 0)), 0),0,0,0`
 	if financial {
-		metrics = `COALESCE(SUM(o.total_amount),0), COALESCE(SUM(o.paid_amount),0), COALESCE(SUM(` + collectibleSQL("o") + `),0)`
+		metrics = `COALESCE(SUM(COALESCE(iq.quantity_sold, 0)), 0), COALESCE(SUM(o.total_amount),0), COALESCE(SUM(o.paid_amount),0), COALESCE(SUM(` + collectibleSQL("o") + `),0)`
 	}
 	rows, err := s.database.QueryContext(ctx, `SELECT DATE_FORMAT(DATE_ADD(o.created_at, INTERVAL 7 HOUR), '%Y-%m-%d') AS day,
 		COUNT(*), `+metrics+` FROM (`+base+`) scoped
-		JOIN orders o ON o.id=scoped.id GROUP BY DATE(DATE_ADD(o.created_at, INTERVAL 7 HOUR)) ORDER BY DATE(DATE_ADD(o.created_at, INTERVAL 7 HOUR))`, args...)
+		JOIN orders o ON o.id=scoped.id
+		LEFT JOIN (SELECT order_id, SUM(fulfilled_quantity) AS quantity_sold FROM order_items GROUP BY order_id) iq ON iq.order_id=o.id
+		GROUP BY DATE(DATE_ADD(o.created_at, INTERVAL 7 HOUR)) ORDER BY DATE(DATE_ADD(o.created_at, INTERVAL 7 HOUR))`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -1033,11 +1035,11 @@ func (s *Service) NetworkTransactionSeries(ctx context.Context, actor Actor, q u
 	for rows.Next() {
 		var day string
 		var count int
-		var total, paid, outstanding float64
-		if err := rows.Scan(&day, &count, &total, &paid, &outstanding); err != nil {
+		var quantitySold, total, paid, outstanding float64
+		if err := rows.Scan(&day, &count, &quantitySold, &total, &paid, &outstanding); err != nil {
 			return nil, err
 		}
-		point := map[string]any{"date": day, "order_count": count, "total_amount": nil, "paid_amount": nil, "outstanding_amount": nil}
+		point := map[string]any{"date": day, "order_count": count, "quantity_sold": quantitySold, "total_amount": nil, "paid_amount": nil, "outstanding_amount": nil}
 		if financial {
 			point["total_amount"], point["paid_amount"], point["outstanding_amount"] = round2(total), round2(paid), round2(outstanding)
 		}
@@ -1052,7 +1054,7 @@ func (s *Service) NetworkTransactionSeries(ctx context.Context, actor Actor, q u
 		if point := points[key]; point != nil {
 			series = append(series, point)
 		} else {
-			point := map[string]any{"date": key, "order_count": 0, "total_amount": nil, "paid_amount": nil, "outstanding_amount": nil}
+			point := map[string]any{"date": key, "order_count": 0, "quantity_sold": 0, "total_amount": nil, "paid_amount": nil, "outstanding_amount": nil}
 			if financial {
 				point["total_amount"], point["paid_amount"], point["outstanding_amount"] = 0, 0, 0
 			}

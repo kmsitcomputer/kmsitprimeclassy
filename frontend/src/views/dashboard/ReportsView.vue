@@ -7,6 +7,7 @@ import { useAuthStore } from '@/stores/auth'
 import {
   downloadReportXlsx,
   getTransactionsReport,
+  getOrdersReport,
   getSalesKorsalFeeReport,
   getAgentFeeReport,
   getCourierFeeReport,
@@ -70,6 +71,7 @@ function activeFilters(): ReportFilters {
 
 const loading = ref(false)
 const transactions = ref<Awaited<ReturnType<typeof getTransactionsReport>>>([])
+const transactionQuantitySold = ref<number | null>(null)
 const salesKorsal = ref<Awaited<ReturnType<typeof getSalesKorsalFeeReport>>>({ sales: [], korsal: [] })
 const agentFees = ref<Awaited<ReturnType<typeof getAgentFeeReport>>>([])
 const courierFees = ref<Awaited<ReturnType<typeof getCourierFeeReport>>>([])
@@ -84,7 +86,14 @@ async function load() {
   try {
     switch (activeTab.value) {
       case 'transactions':
-        transactions.value = await getTransactionsReport(f)
+        {
+          const [rows, quantity] = await Promise.all([
+            getTransactionsReport(f),
+            getOrdersReport({ ...f, page: 1, per_page: 1 }),
+          ])
+          transactions.value = rows
+          transactionQuantitySold.value = quantity.totalQuantitySold
+        }
         break
       case 'sales-korsal':
         salesKorsal.value = await getSalesKorsalFeeReport(f)
@@ -199,7 +208,14 @@ const paymentStatusGrouped = computed(() => {
 
     <div v-if="loading" class="text-sm text-stone-500">Memuat...</div>
 
-    <div v-else class="overflow-x-auto rounded-xl border border-stone-200 dark:border-stone-800">
+    <div v-else class="overflow-x-auto">
+    <div v-if="activeTab === 'transactions'" class="mb-3 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm dark:border-brand-900 dark:bg-brand-950">
+      <span class="text-stone-600 dark:text-stone-300">Qty Terjual pada filter laporan:</span>
+      <strong class="ml-2">{{ transactionQuantitySold ?? '—' }}</strong>
+      <span class="ml-1 text-xs text-stone-500">unit · total seluruh hasil, bukan hanya halaman tabel</span>
+    </div>
+
+    <div class="overflow-x-auto rounded-xl border border-stone-200 dark:border-stone-800">
       <!-- Transaksi -->
       <table v-if="activeTab === 'transactions'" class="w-full text-left text-sm">
         <thead class="bg-stone-50 text-stone-500 dark:bg-stone-900 dark:text-stone-400">
@@ -365,6 +381,7 @@ const paymentStatusGrouped = computed(() => {
           <tr v-if="paymentStatusGrouped.length === 0"><td colspan="5" class="px-4 py-6 text-center text-stone-400">Tidak ada data.</td></tr>
         </tbody>
       </table>
+    </div>
     </div>
     <p v-if="activeTab === 'payment-status'" class="mt-2 text-xs text-stone-400">
       Status mentah: {{ paymentStatusLabel('paid') }}, {{ paymentStatusLabel('unpaid') }}, dll. — dikelompokkan di sini sebagai Lunas (paid/partially_refunded/refunded) vs Belum Lunas (sisanya).

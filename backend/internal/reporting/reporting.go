@@ -188,10 +188,10 @@ func (s *Service) Transactions(ctx context.Context, actor Actor, q url.Values) (
 		args = append(args, q.Get("sales_id"))
 	}
 	filter := strings.Join(where, " AND ")
-	var total int
-	if err := s.database.QueryRowContext(ctx, `SELECT COUNT(*) FROM order_items i JOIN orders o ON o.id=i.order_id
+	var total, totalQuantity int
+	if err := s.database.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(i.fulfilled_quantity),0) FROM order_items i JOIN orders o ON o.id=i.order_id
 		LEFT JOIN shipments sh ON sh.id=i.shipment_id LEFT JOIN users buyers ON buyers.id=o.konsumen_id
-		LEFT JOIN roles buyer_roles ON buyer_roles.id=buyers.role_id WHERE `+filter, args...).Scan(&total); err != nil {
+		LEFT JOIN roles buyer_roles ON buyer_roles.id=buyers.role_id WHERE `+filter, args...).Scan(&total, &totalQuantity); err != nil {
 		return nil, nil, err
 	}
 	page, perPage := paging(q, 15, 100)
@@ -249,7 +249,11 @@ func (s *Service) Transactions(ctx context.Context, actor Actor, q url.Values) (
 	if err := rows.Err(); err != nil {
 		return nil, nil, err
 	}
-	return data, meta(page, perPage, total), nil
+	pageMeta := map[string]int{"current_page": page, "last_page": (total + perPage - 1) / perPage, "total": total, "total_quantity_sold": totalQuantity}
+	if pageMeta["last_page"] < 1 {
+		pageMeta["last_page"] = 1
+	}
+	return data, pageMeta, nil
 }
 
 func (s *Service) DashboardSummary(ctx context.Context, actor Actor, q url.Values) (map[string]any, error) {

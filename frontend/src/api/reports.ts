@@ -228,6 +228,7 @@ export interface PaginatedReport<T> {
   currentPage: number
   lastPage: number
   total: number
+  totalQuantitySold: number
 }
 
 async function getPaginated<T>(report: ReportKey, filters: ReportFilters): Promise<PaginatedReport<T>> {
@@ -238,6 +239,7 @@ async function getPaginated<T>(report: ReportKey, filters: ReportFilters): Promi
     currentPage: Number(meta.current_page ?? 1),
     lastPage: Number(meta.last_page ?? 1),
     total: Number(meta.total ?? data.data.length),
+    totalQuantitySold: Number(meta.total_quantity_sold ?? 0),
   }
 }
 
@@ -317,6 +319,7 @@ export interface DashboardSummary {
   total_korsal: number
   total_sales: number
   total_kurir: number
+  total_quantity_sold: number
 }
 
 /** Owner-approved KPI contracts — GET /dashboard/kpis (keys are role-shaped; absent = not defined for the caller). */
