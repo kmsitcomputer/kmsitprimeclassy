@@ -148,7 +148,7 @@ func (s *Service) loadItems(ctx context.Context, orderID int64) ([]Item, error) 
 			i.original_quantity, i.fulfilled_quantity, i.cancelled_quantity, i.returned_quantity, i.refund_quantity,
 			i.additional_quantity, i.status, CAST(i.requested_delivery_date AS CHAR), i.shipment_id,
 			sh.delivery_mode, sh.self_delivered_by_user_id,
-			(sh.delivery_mode = 'self_sub' OR sh.shipping_provider_code = 'openroute')
+			(COALESCE(sh.delivery_mode = 'self_sub', FALSE) OR COALESCE(sh.shipping_provider_code = 'openroute', FALSE))
 		FROM order_items i
 		LEFT JOIN shipments sh ON sh.id = i.shipment_id
 		WHERE i.order_id = ? ORDER BY i.id`, orderID)
