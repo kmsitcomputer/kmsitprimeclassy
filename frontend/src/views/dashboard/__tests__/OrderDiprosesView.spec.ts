@@ -59,6 +59,31 @@ describe('OrderDiprosesView handover', () => {
     expect(w.text()).toContain('Koordinator Kurir')
   })
 
+  it('shows a queue error and retries loading the order list', async () => {
+    api.listWarehouseDiprosesOrders
+      .mockRejectedValueOnce(new ApiError('Layanan antrean sedang tidak tersedia', 503))
+      .mockResolvedValueOnce({ orders: [order], meta: { current_page: 1, last_page: 1, total: 1 } })
+    const w = mount(OrderDiprosesView, { global: { stubs } })
+    await flushPromises()
+    expect(w.get('[data-testid="order-queue-error"]').text()).toContain('Layanan antrean sedang tidak tersedia')
+    await w.get('[data-testid="order-queue-error"] button').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="order-queue-error"]').exists()).toBe(false)
+    expect(w.text()).toContain('ORD-7')
+  })
+
+  it('shows proposal detail errors in the drawer and retries the failed request', async () => {
+    api.getWarehouseStockRequestByOrder
+      .mockRejectedValueOnce(new ApiError('Detail order gagal dimuat', 503))
+      .mockResolvedValueOnce(stockRequest)
+    const w = await openDrawer()
+    expect(w.get('[data-testid="proposal-load-error"]').text()).toContain('Detail order gagal dimuat')
+    await w.get('[data-testid="retry-proposal-load"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="proposal-load-error"]').exists()).toBe(false)
+    expect(w.text()).toContain('Kue A')
+  })
+
   it('requires a reason when handing over less than outstanding', async () => {
     const w = await openDrawer()
     await w.get('input[type="number"]').setValue(6)

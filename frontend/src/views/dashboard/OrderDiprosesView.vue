@@ -107,6 +107,11 @@ async function openProposalDrawer(orderId: number, orderItemId: number | null = 
   }
 }
 
+function retryProposalLoad() {
+  if (openRequestId.value === null) return
+  void openProposalDrawer(openRequestId.value, targetOrderItemId.value, targetOrderItemName.value)
+}
+
 function closeProposalDrawer() {
   openRequestId.value = null
   targetOrderItemId.value = null
@@ -217,13 +222,14 @@ onMounted(() => load())
       diserahkan kepada Koordinator Kurir, catat alasan jika kurang, dan lampirkan bukti serah terima.
     </p>
 
-    <p v-if="errorMessage" class="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
+    <p v-if="errorMessage" data-testid="order-queue-error" role="alert" class="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
       {{ errorMessage }}
+      <button type="button" class="ml-2 underline" @click="load(meta.current_page)">Coba lagi</button>
     </p>
     <p v-if="successMessage" class="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
       {{ successMessage }}
     </p>
-    <p v-if="proposalError" class="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
+    <p v-if="proposalError" data-testid="proposal-error" role="alert" class="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
       {{ proposalError }}
     </p>
 
@@ -353,7 +359,11 @@ onMounted(() => load())
               <AppButton size="sm" variant="ghost" type="button" @click="closeProposalDrawer">Batal</AppButton>
             </div>
           </div>
-          <p v-else class="text-sm text-stone-500 dark:text-stone-400">Memuat detail...</p>
+          <p v-else-if="proposalError" data-testid="proposal-load-error" role="alert" class="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
+            {{ proposalError }}
+            <button type="button" data-testid="retry-proposal-load" class="ml-2 underline" @click="retryProposalLoad">Coba lagi</button>
+          </p>
+          <p v-else class="text-sm text-stone-500 dark:text-stone-400" role="status">Memuat detail...</p>
         </div>
       </div>
 
