@@ -64,3 +64,11 @@ On the Owner follow-up, Dashboard now shows `Qty Terjual` for every role that ca
 Production read-only inspection found all 1,018 item rows had `fulfilled_quantity=0`, while active `original_quantity` summed to 1,309; item statuses were `diproses`. The report uses current active ordered quantity so imported/history rows remain countable. No historical rows or stock data were modified.
 
 Scoped verification for this addendum: `go test ./internal/reporting` PASS; Dashboard focused Vitest 12/12 PASS (including all 11 role variants); frontend `npm run type-check` and `npm run build-only` PASS. `go test ./internal/api` was also attempted, but its integration-test safety guard rejected the configured `primeclassy_go_local` database because it is not named `_test`/`_testing`; no integration tests ran against that database and no data was changed. `git diff --check` PASS.
+
+### Qty Terjual production release — 2026-12-04
+
+- Commit `04a4ac767559ef6c6c9077f64d8c39ec6738b948` added the metric; commit `01539169fde2f6608ec73862ae419965f2dd6cd5` corrected it to use active `original_quantity`. Both are pushed to `origin/main`.
+- The production read-only aggregate returns 1,018 order-item rows and `total_quantity_sold=1,309` using the deployed definition. It matches the inspected source data; no rows were changed.
+- DEV runs API image `primeclassy-go-api:dev-qty-remed-002` and SPA `primeclassy-go-spa:dev-qty-remed-001`. Production runs API image `primeclassy-go-api:qty-remed-002` (ID `sha256:680e768828a3c65112cd525c33530649577a07ba3f30abac725e2cfdd8e4571b`) and SPA image `primeclassy-go-spa:qty-remed-001` (ID `sha256:b23ca886376a563761f853fcf1f0ac4e8cd8af0854b66b7b558c5ed94acc939e`).
+- DEV `/`, `/dashboard`, `/products`, `/up` returned 200. Production `https://primeccookies.com/`, `/products`, `/dashboard`, `/up` returned 200 and unauthenticated `/api/v1/auth/me` returned 401. API is healthy.
+- No migration ran. Database, stocks, historical orders, worker, Nuxt, and Laravel fallback were not changed. Authenticated visual acceptance remains unverified without user role sessions.
