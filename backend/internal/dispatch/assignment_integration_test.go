@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kmsitcomputer/primeclassy-go/internal/config"
+	courierdashboard "github.com/kmsitcomputer/primeclassy-go/internal/courier"
 	"github.com/kmsitcomputer/primeclassy-go/internal/db"
 )
 
@@ -100,6 +101,11 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 	}
 	oldCourierID := createCourier("Courier reassignment old")
 	newCourierID := createCourier("Courier reassignment new")
+	var existingSelfCourierID sql.NullInt64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM couriers WHERE user_id=?`, coordinatorID).Scan(&existingSelfCourierID); err != nil && err != sql.ErrNoRows {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
 	res, err = tx.ExecContext(ctx, `INSERT INTO shipments
 		(order_id,courier_id,shipping_provider_code,status,delivery_mode,provider_meta,created_at,updated_at)
 		VALUES (?,?, 'openroute','pending','standard','{}',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`,
@@ -130,6 +136,8 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
+	var selfCourierID int64
+	cleanupSelfCourier := !existingSelfCourierID.Valid
 	t.Cleanup(func() {
 		cleanup, err := database.BeginTx(context.Background(), nil)
 		if err != nil {
@@ -140,6 +148,9 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM order_items WHERE id=?`, orderItemID)
 		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM shipments WHERE id=?`, shipmentID)
 		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM orders WHERE id=?`, orderID)
+		if cleanupSelfCourier && selfCourierID > 0 {
+			_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM couriers WHERE id=? AND user_id=?`, selfCourierID, coordinatorID)
+		}
 		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM couriers WHERE id IN (?,?)`, oldCourierID, newCourierID)
 		_ = cleanup.Commit()
 	})
@@ -219,6 +230,31 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 	if auditCount != 1 {
 		t.Fatalf("reassignment audit rows=%d, want 1", auditCount)
 	}
+	if got, err := service.AssignCourier(ctx, actor, shipmentID, 0, 0); err != nil || got != orderID {
+		t.Fatalf("coordinator self-assignment = (%d, %v), want order %d and no error", got, err, orderID)
+	}
+	if err := database.QueryRowContext(ctx, `SELECT id FROM couriers WHERE user_id=?`, coordinatorID).Scan(&selfCourierID); err != nil {
+		t.Fatal(err)
+	}
+	myDeliveries, err := courierdashboard.New(database).Orders(ctx,
+		courierdashboard.Actor{ID: coordinatorID, Role: "koordinator-kurir", AgentID: agentID}, nil)
+	if err != nil {
+		t.Fatalf("coordinator Pengiriman Saya queue failed: %v", err)
+	}
+	myDeliveryRows, ok := myDeliveries["data"].([]map[string]any)
+	if !ok {
+		t.Fatalf("coordinator Pengiriman Saya returned unexpected data type: %T", myDeliveries["data"])
+	}
+	foundOwnAssignment := false
+	for _, row := range myDeliveryRows {
+		if row["id"] == orderID {
+			foundOwnAssignment = true
+			break
+		}
+	}
+	if !foundOwnAssignment {
+		t.Fatalf("coordinator's assigned diproses order %d is missing from Pengiriman Saya: %#v", orderID, myDeliveryRows)
+	}
 
 	for _, status := range []string{"dikirim", "terkirim"} {
 		if _, err := database.ExecContext(ctx, `UPDATE orders SET status=? WHERE id=?`, status, orderID); err != nil {
@@ -230,7 +266,7 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 		if err := database.QueryRowContext(ctx, `SELECT courier_id FROM shipments WHERE id=?`, shipmentID).Scan(&assigned); err != nil {
 			t.Fatal(err)
 		}
-		if assigned != newCourierID {
+		if assigned != selfCourierID {
 			t.Fatalf("rejected reassignment changed courier to %d", assigned)
 		}
 	}

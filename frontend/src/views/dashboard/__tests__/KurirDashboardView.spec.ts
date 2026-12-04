@@ -53,10 +53,14 @@ describe('KurirDashboardView GAP-A KPI', () => {
     expect(courierApi.courierReturnPickupsToday).not.toHaveBeenCalled()
   })
 
-  it('keeps diproses work in Dispatch and only loads dispatched orders for the coordinator', async () => {
+  it('loads assigned in-progress orders for the coordinator in Pengiriman Saya', async () => {
     auth.user = { id: 3, role: 'koordinator-kurir' }
+    courierApi.listCourierOrders.mockResolvedValue({
+      orders: [{ id: 77, order_no: 'ORD-77', status: 'diproses', items: [], created_at: '' }],
+      meta: { current_page: 1, last_page: 1, total: 1 },
+    })
     await mountView()
-    expect(courierApi.listCourierOrders).toHaveBeenCalledWith(1, 'dikirim')
+    expect(courierApi.listCourierOrders).toHaveBeenCalledWith(1)
   })
 
   it('renders the zero state and silently survives a failed KPI read', async () => {

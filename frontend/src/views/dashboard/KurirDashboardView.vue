@@ -78,9 +78,10 @@ async function loadOrders(page = ordersPage.value) {
   loading.value = true
   errorMessage.value = ''
   try {
-    // Orders still being processed belong to the Coordinator's Dispatch queue;
-    // keep only already-dispatched work in Pengiriman Saya.
-    const { orders: rows, meta } = await listCourierOrders(page, isKoordinator.value ? 'dikirim' : undefined)
+    // Assigned diproses items must appear here too: after Dispatch assigns a courier,
+    // the responsible courier (including a coordinator taking the work themselves)
+    // can start the handoff from this queue.
+    const { orders: rows, meta } = await listCourierOrders(page)
     orders.value = rows
     ordersPage.value = meta.current_page
     ordersLastPage.value = meta.last_page
