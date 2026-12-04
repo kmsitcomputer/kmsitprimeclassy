@@ -189,7 +189,7 @@ func (s *Service) Transactions(ctx context.Context, actor Actor, q url.Values) (
 	}
 	filter := strings.Join(where, " AND ")
 	var total, totalQuantity int
-	if err := s.database.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(i.fulfilled_quantity),0) FROM order_items i JOIN orders o ON o.id=i.order_id
+	if err := s.database.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(CASE WHEN i.status='dibatalkan' THEN 0 ELSE i.original_quantity END),0) FROM order_items i JOIN orders o ON o.id=i.order_id
 		LEFT JOIN shipments sh ON sh.id=i.shipment_id LEFT JOIN users buyers ON buyers.id=o.konsumen_id
 		LEFT JOIN roles buyer_roles ON buyer_roles.id=buyers.role_id WHERE `+filter, args...).Scan(&total, &totalQuantity); err != nil {
 		return nil, nil, err
@@ -199,7 +199,7 @@ func (s *Service) Transactions(ctx context.Context, actor Actor, q url.Values) (
 	rows, err := s.database.QueryContext(ctx, `SELECT o.id,i.id,o.order_no,DATE_FORMAT(o.created_at,'%d/%m/%Y'),
 		COALESCE(NULLIF(i.sku_snapshot,''),'-'),
 		CASE WHEN COALESCE(i.variation_label_snapshot,'')='' THEN i.product_name_snapshot ELSE CONCAT(i.product_name_snapshot,' - ',i.variation_label_snapshot) END,
-		i.unit_price_snapshot+0,i.fulfilled_quantity+0,i.status,i.subtotal_snapshot+0,
+		i.unit_price_snapshot+0,i.original_quantity+0,i.status,i.subtotal_snapshot+0,
 		COALESCE(NULLIF(o.recipient_name_snapshot,''),buyers.name,'-'),
 		COALESCE(DATE_FORMAT(i.requested_delivery_date,'%d/%m/%Y'),'-'),
 		COALESCE(NULLIF(CASE WHEN sh.delivery_mode='self_sub' THEN self_user.name ELSE courier.name END,''),'-'),

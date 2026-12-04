@@ -1025,7 +1025,7 @@ func (s *Service) NetworkTransactionSeries(ctx context.Context, actor Actor, q u
 	rows, err := s.database.QueryContext(ctx, `SELECT DATE_FORMAT(DATE_ADD(o.created_at, INTERVAL 7 HOUR), '%Y-%m-%d') AS day,
 		COUNT(*), `+metrics+` FROM (`+base+`) scoped
 		JOIN orders o ON o.id=scoped.id
-		LEFT JOIN (SELECT order_id, SUM(fulfilled_quantity) AS quantity_sold FROM order_items GROUP BY order_id) iq ON iq.order_id=o.id
+		LEFT JOIN (SELECT order_id, SUM(CASE WHEN status='dibatalkan' THEN 0 ELSE original_quantity END) AS quantity_sold FROM order_items GROUP BY order_id) iq ON iq.order_id=o.id
 		GROUP BY DATE(DATE_ADD(o.created_at, INTERVAL 7 HOUR)) ORDER BY DATE(DATE_ADD(o.created_at, INTERVAL 7 HOUR))`, args...)
 	if err != nil {
 		return nil, err
@@ -1332,7 +1332,7 @@ func (s *Service) NetworkSummary(ctx context.Context, actor Actor, q url.Values)
 	var itemCount int
 	var refundTotal, returnRefundTotal, additionalTotal float64
 	if err := s.database.QueryRowContext(ctx,
-		`SELECT COALESCE(SUM(i.fulfilled_quantity), 0) FROM order_items i
+		`SELECT COALESCE(SUM(CASE WHEN i.status='dibatalkan' THEN 0 ELSE i.original_quantity END), 0) FROM order_items i
 		 WHERE i.order_id IN (SELECT orders.id FROM orders WHERE `+idsFilter+`)`, idsArgs...).Scan(&itemCount); err != nil {
 		return nil, err
 	}
@@ -1502,11 +1502,11 @@ func (s *Service) NetworkSummary(ctx context.Context, actor Actor, q url.Values)
 	products := []map[string]any{}
 	if orderCount > 0 {
 		rows, err := s.database.QueryContext(ctx,
-			`SELECT i.product_name_snapshot, COALESCE(i.sku_snapshot, ''), SUM(i.fulfilled_quantity),
+			`SELECT i.product_name_snapshot, COALESCE(i.sku_snapshot, ''), SUM(CASE WHEN i.status='dibatalkan' THEN 0 ELSE i.original_quantity END),
 					SUM(i.subtotal_snapshot), COUNT(DISTINCT i.order_id)
 			 FROM order_items i
 			 WHERE i.order_id IN (SELECT orders.id FROM orders WHERE `+idsFilter+`)
-			 GROUP BY i.product_name_snapshot, i.sku_snapshot ORDER BY SUM(i.fulfilled_quantity) DESC LIMIT 50`, idsArgs...)
+			 GROUP BY i.product_name_snapshot, i.sku_snapshot ORDER BY SUM(CASE WHEN i.status='dibatalkan' THEN 0 ELSE i.original_quantity END) DESC LIMIT 50`, idsArgs...)
 		if err != nil {
 			return nil, err
 		}
