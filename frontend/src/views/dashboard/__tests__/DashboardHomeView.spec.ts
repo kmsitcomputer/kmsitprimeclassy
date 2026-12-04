@@ -21,6 +21,8 @@ const m = vi.hoisted(() => ({
   dispatch: { listDispatchCouriers: vi.fn(), listDispatchQueue: vi.fn() },
   sub: { mySubStock: vi.fn() },
   wf: { listFulfillmentProposals: vi.fn(), listWarehouseDiprosesOrders: vi.fn() },
+  networkSeries: { getNetworkTransactionSeries: vi.fn(), readNetworkTransactionFilters: vi.fn() },
+  orders: { listOrders: vi.fn() },
 }))
 vi.mock('@/api/reports', () => m.reports)
 vi.mock('@/api/returns', () => m.returns)
@@ -30,6 +32,8 @@ vi.mock('@/api/commissions', () => m.commissions)
 vi.mock('@/api/dispatch', () => m.dispatch)
 vi.mock('@/api/warehouseFulfillment', () => m.wf)
 vi.mock('@/api/subStock', () => m.sub)
+vi.mock('@/api/networkTransactionSeries', () => m.networkSeries)
+vi.mock('@/api/orders', () => m.orders)
 vi.mock('@/layouts/DashboardLayout.vue', () => ({ default: { template: '<div><slot /></div>' } }))
 
 function mountAs(role: string) {
@@ -37,7 +41,7 @@ function mountAs(role: string) {
   const auth = useAuthStore()
   ;(auth as unknown as { user: unknown }).user = { id: 1, name: 'U', role }
   return mount(DashboardHomeView, {
-    global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, PcBarChart: true, AppIcon: true } },
+    global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, PcBarChart: true, AgentPicker: true, AppIcon: true } },
   })
 }
 
@@ -48,6 +52,12 @@ describe('DashboardHomeView KPI contracts', () => {
     )
     m.reports.getDashboardSummary.mockResolvedValue({ total_orders: 3, total_revenue: 0, total_customers: 1, total_korsal: 0, total_sales: 0, total_kurir: 0 })
     m.commissions.commissionSummary.mockResolvedValue({ breakdown: [] })
+    m.networkSeries.readNetworkTransactionFilters.mockReturnValue({})
+    m.orders.listOrders.mockResolvedValue({ orders: [], meta: { total: 0 } })
+    m.networkSeries.getNetworkTransactionSeries.mockResolvedValue({
+      financial: true,
+      series: [{ date: '2026-12-01', order_count: 2, total_amount: 300000, paid_amount: 100000, outstanding_amount: 200000 }],
+    })
   })
 
   it('Admin "Retur Tertunda" = awaiting-review returns from /admin/returns?status=requested,under_review', async () => {
@@ -85,6 +95,17 @@ describe('DashboardHomeView KPI contracts', () => {
     await flushPromises()
     expect(w.text()).not.toContain('Komisi Cabang')
     expect(w.text()).not.toContain('Fee Agen')
+  })
+
+  it('all active dashboard roles load their scoped network transaction series', async () => {
+    for (const role of ['super_admin', 'admin', 'agen', 'korsal', 'sales', 'sales-kurir-sub', 'keuangan', 'kurir', 'gudang', 'koordinator-kurir', 'konsumen']) {
+      m.networkSeries.getNetworkTransactionSeries.mockClear()
+      const w = mountAs(role)
+      await flushPromises()
+      expect(m.networkSeries.getNetworkTransactionSeries, role).toHaveBeenCalled()
+      expect(w.find('[data-testid="network-transaction-snapshot"]').exists(), role).toBe(true)
+      w.unmount()
+    }
   })
   it('Agen "Komisi Cabang" shows only the Agen personal fee from /dashboard/kpis', async () => {
     m.reports.getDashboardKpis.mockResolvedValue({ own_fee: { total: 1500, pending: 500, approved: 1000, paid: 0, reversed: 300, count: 2, by_role: { agent: 1500 } } })

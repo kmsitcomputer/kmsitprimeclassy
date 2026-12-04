@@ -837,53 +837,18 @@ const networkSellerRoles = "'agen','korsal','sales','sales-kurir-sub','sales-kur
 // NetworkTransactions ports NetworkTransactionReportService::report: ORDER-grained network totals with
 // TANPA SALES/KORSAL groups kept visible, grouped over distinct order ids (Owner 2026-10-29 §7).
 func (s *Service) NetworkTransactions(ctx context.Context, actor Actor, q url.Values) (map[string]any, error) {
-	where := []string{"1=1"}
-	args := []any{}
-	switch actor.Role {
-	case "sales", "sales-kurir-sub":
-		where = append(where, "CASE WHEN buyer_roles.slug IN ("+networkSellerRoles+") THEN buyers.id ELSE o.sales_id END = ?")
-		args = append(args, actor.ID)
-	case "korsal":
-		if actor.AgentID == nil {
-			return nil, ErrForbidden
-		}
-		where = append(where, "o.agent_id = ?", "CASE WHEN buyer_roles.slug = 'korsal' THEN buyers.id ELSE o.korsal_id END = ?")
-		args = append(args, *actor.AgentID, actor.ID)
-	case "agen", "admin":
-		if actor.AgentID == nil {
-			return nil, ErrForbidden
-		}
-		where = append(where, "o.agent_id = ?")
-		args = append(args, *actor.AgentID)
-	case "super_admin":
-		if id := q.Get("agent_id"); id != "" {
-			where = append(where, "o.agent_id = ?")
-			args = append(args, id)
-		}
-	default:
-		return nil, ErrForbidden
+	filter, args, err := networkTransactionOrderQuery(actor, q)
+	if err != nil {
+		return nil, err
 	}
-	if v := q.Get("from"); v != "" {
-		where = append(where, "DATE(o.created_at) >= ?")
-		args = append(args, v)
-	}
-	if v := q.Get("to"); v != "" {
-		where = append(where, "DATE(o.created_at) <= ?")
-		args = append(args, v)
-	}
-	if v := q.Get("status"); v != "" {
-		where = append(where, "o.status = ?")
-		args = append(args, v)
-	}
-	filter := joinWhere(where)
 	base := `SELECT o.id, o.status, o.total_amount, o.paid_amount,
 			CASE WHEN buyer_roles.slug IN (` + networkSellerRoles + `) THEN buyers.id ELSE o.sales_id END AS sales_attr,
 			CASE WHEN buyer_roles.slug = 'korsal' THEN buyers.id ELSE o.korsal_id END AS korsal_attr,
 			` + collectibleSQL("o") + ` AS collectible
 		 FROM orders o
+		 JOIN (` + filter + `) scoped ON scoped.id=o.id
 		 LEFT JOIN users buyers ON buyers.id = o.konsumen_id
-		 LEFT JOIN roles buyer_roles ON buyer_roles.id = buyers.role_id
-		 WHERE ` + filter
+		 LEFT JOIN roles buyer_roles ON buyer_roles.id = buyers.role_id`
 
 	type netOrder struct {
 		id                       int64
@@ -1025,6 +990,246 @@ func (s *Service) NetworkTransactions(ctx context.Context, actor Actor, q url.Va
 		"by_korsal": byKorsalOut,
 		"by_sales":  bySalesOut,
 	}, nil
+}
+
+// NetworkTransactionSeries returns a zero-filled time series using the exact actor,
+// date, status, and financial definitions of NetworkTransactions. The order date is
+// interpreted in WIB, matching the existing report's DATE(created_at) semantics.
+func (s *Service) NetworkTransactionSeries(ctx context.Context, actor Actor, q url.Values) (map[string]any, error) {
+	from, to, err := transactionSeriesBounds(q)
+	if err != nil {
+		return nil, err
+	}
+	filters := url.Values{}
+	for key, values := range q {
+		filters[key] = append([]string(nil), values...)
+	}
+	filters.Set("from", from.Format("2006-01-02"))
+	filters.Set("to", to.Format("2006-01-02"))
+	base, args, financial, err := networkTransactionSeriesOrderQuery(actor, filters)
+	if err != nil {
+		return nil, err
+	}
+	metrics := `0,0,0`
+	if financial {
+		metrics = `COALESCE(SUM(o.total_amount),0), COALESCE(SUM(o.paid_amount),0), COALESCE(SUM(` + collectibleSQL("o") + `),0)`
+	}
+	rows, err := s.database.QueryContext(ctx, `SELECT DATE_FORMAT(DATE_ADD(o.created_at, INTERVAL 7 HOUR), '%Y-%m-%d') AS day,
+		COUNT(*), `+metrics+` FROM (`+base+`) scoped
+		JOIN orders o ON o.id=scoped.id GROUP BY DATE(DATE_ADD(o.created_at, INTERVAL 7 HOUR)) ORDER BY DATE(DATE_ADD(o.created_at, INTERVAL 7 HOUR))`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	points := map[string]map[string]any{}
+	for rows.Next() {
+		var day string
+		var count int
+		var total, paid, outstanding float64
+		if err := rows.Scan(&day, &count, &total, &paid, &outstanding); err != nil {
+			return nil, err
+		}
+		point := map[string]any{"date": day, "order_count": count, "total_amount": nil, "paid_amount": nil, "outstanding_amount": nil}
+		if financial {
+			point["total_amount"], point["paid_amount"], point["outstanding_amount"] = round2(total), round2(paid), round2(outstanding)
+		}
+		points[day] = point
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	series := make([]map[string]any, 0)
+	for day := from; !day.After(to); day = day.AddDate(0, 0, 1) {
+		key := day.Format("2006-01-02")
+		if point := points[key]; point != nil {
+			series = append(series, point)
+		} else {
+			point := map[string]any{"date": key, "order_count": 0, "total_amount": nil, "paid_amount": nil, "outstanding_amount": nil}
+			if financial {
+				point["total_amount"], point["paid_amount"], point["outstanding_amount"] = 0, 0, 0
+			}
+			series = append(series, point)
+		}
+	}
+	return map[string]any{"series": series, "from": from.Format("2006-01-02"), "to": to.Format("2006-01-02"), "scope": actor.Role, "financial": financial}, nil
+}
+
+func networkTransactionSeriesOrderQuery(actor Actor, q url.Values) (string, []any, bool, error) {
+	if actor.Role != "super_admin" && actor.AgentID == nil {
+		return "", nil, false, ErrForbidden
+	}
+	if actor.Role == "keuangan" {
+		if actor.AgentID == nil {
+			return "", nil, false, ErrForbidden
+		}
+		filters := url.Values{}
+		for k, values := range q {
+			filters[k] = append([]string(nil), values...)
+		}
+		filters.Set("agent_id", strconvItoa(*actor.AgentID))
+		query, args, err := networkTransactionOrderQuery(Actor{Role: "super_admin"}, filters)
+		return query, args, true, err
+	}
+	if actor.Role == "gudang" || actor.Role == "koordinator-kurir" {
+		if actor.AgentID == nil {
+			return "", nil, false, ErrForbidden
+		}
+		where := []string{"o.agent_id=?"}
+		args := []any{*actor.AgentID}
+		if actor.Role == "gudang" {
+			where = append(where, `NOT EXISTS (SELECT 1 FROM shipments sx WHERE sx.order_id=o.id AND sx.self_delivered_by_user_id IS NOT NULL) AND
+			(o.status='diproses' AND NOT EXISTS(SELECT 1 FROM shipments sc WHERE sc.order_id=o.id AND sc.courier_id IS NOT NULL) OR
+			(o.status IN ('diproses','dikirim') AND EXISTS(SELECT 1 FROM stock_requests sr WHERE sr.order_id=o.id AND sr.status IN ('pending','partial'))))`)
+		} else {
+			where = append(where, `o.id IN (SELECT DISTINCT q.order_id FROM shipments q
+				JOIN orders qo ON qo.id=q.order_id WHERE qo.agent_id=o.agent_id AND qo.status IN ('diproses','dikirim')
+				AND q.delivery_mode='standard' AND q.status='pending' AND q.courier_id IS NULL AND q.self_delivered_by_user_id IS NULL
+				AND (q.shipping_provider_code IS NULL OR q.shipping_provider_code NOT IN ('rajaongkir','expedition','pickup'))
+				AND EXISTS(SELECT 1 FROM order_items qi WHERE qi.shipment_id=q.id AND qi.status<>'dibatalkan'))`)
+		}
+		appendWIBDateFilters(&where, &args, q)
+		if q.Get("status") != "" {
+			where = append(where, "o.status=?")
+			args = append(args, q.Get("status"))
+		}
+		return `SELECT o.id FROM orders o WHERE ` + joinWhere(where), args, false, nil
+	}
+	if actor.Role == "kurir" {
+		if actor.AgentID == nil {
+			return "", nil, false, ErrForbidden
+		}
+		args := []any{*actor.AgentID}
+		itemStatus := "i.status IN ('diproses','dikirim')"
+		if status := q.Get("status"); status == "diproses" || status == "dikirim" || status == "terkirim" {
+			itemStatus = "i.status=?"
+			args = append(args, status)
+		}
+		args = append(args, actor.ID)
+		where := []string{"o.agent_id=?", `EXISTS(SELECT 1 FROM order_items i JOIN shipments sh ON sh.id=i.shipment_id
+			JOIN couriers c ON c.id=sh.courier_id WHERE i.order_id=o.id AND ` + itemStatus + `
+			AND sh.delivery_mode='standard' AND c.user_id=?)`}
+		appendWIBDateFilters(&where, &args, q)
+		return `SELECT o.id FROM orders o WHERE ` + joinWhere(where), args, false, nil
+	}
+	if actor.Role == "konsumen" {
+		where := []string{"o.konsumen_id=?"}
+		args := []any{actor.ID}
+		appendWIBDateFilters(&where, &args, q)
+		if q.Get("status") != "" {
+			where = append(where, "o.status=?")
+			args = append(args, q.Get("status"))
+		}
+		return `SELECT o.id FROM orders o WHERE ` + joinWhere(where), args, false, nil
+	}
+	query, args, err := networkTransactionOrderQuery(actor, q)
+	return query, args, true, err
+}
+
+func appendWIBDateFilters(where *[]string, args *[]any, q url.Values) {
+	for _, bound := range []struct {
+		key, op string
+		nextDay bool
+	}{{"from", ">=", false}, {"to", "<", true}} {
+		if raw := q.Get(bound.key); raw != "" {
+			date, err := time.ParseInLocation(time.DateOnly, raw, time.FixedZone("WIB", 7*3600))
+			if err != nil {
+				continue
+			} // transactionSeriesBounds validates before this helper runs
+			if bound.nextDay {
+				date = date.AddDate(0, 0, 1)
+			}
+			*where = append(*where, "o.created_at "+bound.op+" ?")
+			*args = append(*args, date.UTC().Format("2006-01-02 15:04:05"))
+		}
+	}
+}
+
+func transactionSeriesBounds(q url.Values) (time.Time, time.Time, error) {
+	loc, _ := time.LoadLocation("Asia/Jakarta")
+	parse := func(raw string) (time.Time, error) { return time.ParseInLocation("2006-01-02", raw, loc) }
+	var from, to time.Time
+	if q.Get("from") != "" {
+		d, err := parse(q.Get("from"))
+		if err != nil {
+			return from, to, httpxValidation("Tanggal mulai tidak valid.")
+		}
+		from = d
+	}
+	if q.Get("to") != "" {
+		d, err := parse(q.Get("to"))
+		if err != nil {
+			return from, to, httpxValidation("Tanggal akhir tidak valid.")
+		}
+		to = d
+	}
+	if from.IsZero() && !to.IsZero() {
+		from = to.AddDate(0, 0, -13)
+	}
+	if to.IsZero() && !from.IsZero() {
+		to = from.AddDate(0, 0, 13)
+	}
+	if from.IsZero() && to.IsZero() {
+		now := time.Now().In(loc)
+		to = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+		from = to.AddDate(0, 0, -13)
+	}
+	if to.Before(from) {
+		return from, to, httpxValidation("Tanggal akhir harus setelah tanggal mulai.")
+	}
+	if to.Sub(from) > 366*5*24*time.Hour {
+		return from, to, httpxValidation("Rentang grafik maksimal lima tahun.")
+	}
+	return from, to, nil
+}
+
+func networkTransactionOrderQuery(actor Actor, q url.Values) (string, []any, error) {
+	where := []string{"1=1"}
+	args := []any{}
+	switch actor.Role {
+	case "sales", "sales-kurir-sub":
+		where = append(where, "CASE WHEN buyer_roles.slug IN ("+networkSellerRoles+") THEN buyers.id ELSE o.sales_id END = ?")
+		args = append(args, actor.ID)
+	case "korsal":
+		if actor.AgentID == nil {
+			return "", nil, ErrForbidden
+		}
+		where = append(where, "o.agent_id = ?", "CASE WHEN buyer_roles.slug = 'korsal' THEN buyers.id ELSE o.korsal_id END = ?")
+		args = append(args, *actor.AgentID, actor.ID)
+	case "agen", "admin":
+		if actor.AgentID == nil {
+			return "", nil, ErrForbidden
+		}
+		where = append(where, "o.agent_id = ?")
+		args = append(args, *actor.AgentID)
+	case "super_admin":
+		if id := q.Get("agent_id"); id != "" {
+			where = append(where, "o.agent_id = ?")
+			args = append(args, id)
+		}
+	default:
+		return "", nil, ErrForbidden
+	}
+	if v := q.Get("from"); v != "" {
+		date, err := time.ParseInLocation(time.DateOnly, v, time.FixedZone("WIB", 7*3600))
+		if err != nil {
+			return "", nil, httpxValidation("Tanggal mulai tidak valid.")
+		}
+		where = append(where, "o.created_at >= ?")
+		args = append(args, date.UTC().Format("2006-01-02 15:04:05"))
+	}
+	if v := q.Get("to"); v != "" {
+		date, err := time.ParseInLocation(time.DateOnly, v, time.FixedZone("WIB", 7*3600))
+		if err != nil {
+			return "", nil, httpxValidation("Tanggal akhir tidak valid.")
+		}
+		where = append(where, "o.created_at < ?")
+		args = append(args, date.AddDate(0, 0, 1).UTC().Format("2006-01-02 15:04:05"))
+	}
+	if v := q.Get("status"); v != "" {
+		where = append(where, "o.status = ?")
+		args = append(args, v)
+	}
+	return `SELECT o.id FROM orders o LEFT JOIN users buyers ON buyers.id=o.konsumen_id LEFT JOIN roles buyer_roles ON buyer_roles.id=buyers.role_id WHERE ` + joinWhere(where), args, nil
 }
 
 // userNames loads users.name keyed by id (used for network breakdown name resolution).

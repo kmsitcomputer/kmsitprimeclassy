@@ -17,6 +17,7 @@ import {
   type ReportFilters,
 } from '@/api/reports'
 import { formatRupiah, orderStatusLabel } from '@/utils/format'
+import { saveNetworkTransactionFilters } from '@/api/networkTransactionSeries'
 
 const auth = useAuthStore()
 const isSuperAdmin = computed(() => auth.user?.role === 'super_admin')
@@ -32,6 +33,7 @@ async function load(pageReset = true) {
   try {
     const f: ReportFilters = { ...filters.value }
     if (!isSuperAdmin.value) delete f.agent_id
+    saveNetworkTransactionFilters({ from: f.from, to: f.to, status: f.status, agent_id: f.agent_id })
     report.value = await getNetworkTransactions(f)
   } catch {
     error.value = 'Gagal memuat laporan jaringan.'

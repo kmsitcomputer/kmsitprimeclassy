@@ -16,18 +16,20 @@ import {
   BarElement,
   CategoryScale,
   LinearScale,
+  Legend,
   Tooltip,
   type ChartConfiguration,
-  type ScriptableContext,
 } from 'chart.js'
 import { formatRupiah } from '@/utils/format'
 
-ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip)
+ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend)
 
 const props = withDefaults(
   defineProps<{
     labels: string[]
     values: number[]
+    datasets?: { label: string; values: number[] }[]
+    tooltipDates?: string[]
     /** Screen-reader/visible context for the figure (bound as aria-label). */
     figureLabel: string
     valueFormat?: 'rupiah' | 'plain'
@@ -37,26 +39,16 @@ const props = withDefaults(
 
 const data = computed(() => ({
   labels: props.labels,
-  datasets: [
-    {
-      label: props.figureLabel,
-      data: props.values,
+  datasets: (props.datasets?.length ? props.datasets : [{ label: props.figureLabel, values: props.values }]).map((dataset, datasetIndex) => ({
+      label: dataset.label,
+      data: dataset.values,
+      yAxisID: dataset.label === 'Jumlah Order' ? 'yCount' : 'y',
       borderRadius: 5,
       borderSkipped: false,
       maxBarThickness: 34,
-      // Vertical wine -> warm sand gradient per mockdesign `.bar`.
-      backgroundColor: (ctx: ScriptableContext<'bar'>) => {
-        const { chart } = ctx
-        const { ctx: c, chartArea } = chart
-        if (!chartArea) return '#8B2635'
-        const g = c.createLinearGradient(0, chartArea.bottom, 0, chartArea.top)
-        g.addColorStop(0, '#8B2635')
-        g.addColorStop(1, '#DC926D')
-        return g
-      },
-      hoverBackgroundColor: '#D8A66C',
-    },
-  ],
+      backgroundColor: ['#B44955', '#D8A66C', '#57A38B', '#7C83C5'][datasetIndex % 4],
+      hoverBackgroundColor: '#F2D0AB',
+    })),
 }))
 
 const options = computed<ChartConfiguration<'bar'>['options']>(() => ({
@@ -67,7 +59,7 @@ const options = computed<ChartConfiguration<'bar'>['options']>(() => ({
     x: {
       grid: { display: false },
       border: { color: '#68434A' },
-      ticks: { color: '#C3A6A7', font: { size: 11 }, maxRotation: 0, autoSkip: true },
+      ticks: { color: '#C3A6A7', font: { size: 11 }, maxRotation: 45, minRotation: 0, autoSkip: true, maxTicksLimit: 12 },
     },
     y: {
       beginAtZero: true,
@@ -82,9 +74,16 @@ const options = computed<ChartConfiguration<'bar'>['options']>(() => ({
             : String(value),
       },
     },
+    yCount: {
+      position: 'right',
+      beginAtZero: true,
+      grid: { drawOnChartArea: false },
+      border: { display: false },
+      ticks: { color: '#C3A6A7', precision: 0, font: { size: 10 } },
+    },
   },
   plugins: {
-    legend: { display: false },
+    legend: { display: true, labels: { color: '#C3A6A7', usePointStyle: true, boxWidth: 8 } },
     tooltip: {
       backgroundColor: '#392027',
       titleColor: '#FFF5EC',
@@ -93,8 +92,8 @@ const options = computed<ChartConfiguration<'bar'>['options']>(() => ({
       borderWidth: 1,
       padding: 10,
       callbacks: {
-        label: (item) =>
-          ` ${props.valueFormat === 'rupiah' ? formatRupiah(Number(item.parsed.y ?? 0)) : item.parsed.y}`,
+        title: (items) => props.tooltipDates?.[items[0]?.dataIndex ?? -1] ?? items[0]?.label ?? '',
+        label: (item) => ` ${item.dataset.label}: ${item.dataset.label === 'Jumlah Order' ? Number(item.parsed.y ?? 0).toLocaleString('id-ID') : props.valueFormat === 'rupiah' ? formatRupiah(Number(item.parsed.y ?? 0)) : item.parsed.y}`,
       },
     },
   },

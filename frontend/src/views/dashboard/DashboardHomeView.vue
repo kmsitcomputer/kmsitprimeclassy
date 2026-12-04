@@ -23,6 +23,7 @@ import { computed, onMounted, ref } from 'vue'
 import DashboardLayout from '@/layouts/DashboardLayout.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import PcBarChart from '@/components/dashboard/PcBarChart.vue'
+import AgentPicker from '@/components/ui/AgentPicker.vue'
 import { useAuthStore } from '@/stores/auth'
 import { flattenNavItems } from '@/dashboard/navConfig'
 import {
@@ -41,6 +42,7 @@ import {
   type SalesCustomerReportRow,
   type TransactionReportRow,
 } from '@/api/reports'
+import { getNetworkTransactionSeries, readNetworkTransactionFilters } from '@/api/networkTransactionSeries'
 import { listFulfillmentProposals, listWarehouseDiprosesOrders } from '@/api/warehouseFulfillment'
 import { listDispatchCouriers, listDispatchQueue } from '@/api/dispatch'
 import { listCourierOrders, listCourierReturns } from '@/api/courier'
@@ -118,28 +120,97 @@ const courierShipping = ref<number | null>(null)
 const courierDelivered = ref<number | null>(null)
 const courierRows = ref<{ id: number; ref: string; who: string; status: string }[]>([])
 const phase = ref<Phase>('loading')
+const savedNetworkFilters = readNetworkTransactionFilters()
 
-const series = ref<{ labels: string[]; values: number[] } | null>(null)
-const seriesTitle = ref('')
+type ChartPoint = { date: string; order_count: number; total_amount: number | null; paid_amount: number | null; outstanding_amount: number | null }
+const series = ref<ChartPoint[] | null>(null)
+const chartFinancial = ref(false)
+const chartPeriod = ref<'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom'>('daily')
+const chartFrom = ref(savedNetworkFilters.from || isoDaysAgo(13))
+const chartTo = ref(savedNetworkFilters.to || isoDaysAgo(0))
+const chartLoading = ref(false)
+const txStatus = ref(savedNetworkFilters.status || '')
+const txAgentId = ref<number | undefined>(savedNetworkFilters.agent_id)
 
 function isoDaysAgo(n: number): string {
   const d = new Date()
   d.setDate(d.getDate() - n)
-  return d.toISOString().slice(0, 10)
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d)
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? ''
+  return `${part('year')}-${part('month')}-${part('day')}`
 }
 
-/** Aggregate real report rows into a 14-day label/value series (days present only). */
-function dailySeries(rows: { order_date: string | null }[], pick: (r: Record<string, unknown>) => number) {
-  const byDay = new Map<string, number>()
-  for (const r of rows) {
-    const day = (r.order_date ?? '').slice(0, 10)
-    if (!day) continue
-    byDay.set(day, (byDay.get(day) ?? 0) + pick(r as unknown as Record<string, unknown>))
-  }
-  const days = [...byDay.keys()].sort().slice(-14)
-  if (!days.length) return null
-  return { labels: days.map((d) => d.slice(5)), values: days.map((d) => Math.round((byDay.get(d) ?? 0) * 100) / 100) }
+function chartDateRange() {
+  if (savedNetworkFilters.from || savedNetworkFilters.to) return { from: chartFrom.value, to: chartTo.value }
+  if (chartPeriod.value === 'custom') return { from: chartFrom.value, to: chartTo.value }
+  const end = new Date(`${chartTo.value}T12:00:00+07:00`)
+  const start = new Date(end)
+  if (chartPeriod.value === 'daily') start.setUTCDate(end.getUTCDate() - 13)
+  else if (chartPeriod.value === 'weekly') start.setUTCDate(end.getUTCDate() - 55)
+  else if (chartPeriod.value === 'monthly') { start.setUTCDate(1); start.setUTCMonth(end.getUTCMonth() - 11) }
+  else start.setUTCFullYear(end.getUTCFullYear() - 4, 0, 1)
+  return { from: start.toISOString().slice(0, 10), to: chartTo.value }
 }
+
+async function loadChart() {
+  chartLoading.value = true
+  const range = chartDateRange()
+  try {
+    const result = await getNetworkTransactionSeries({ ...range, status: txStatus.value || undefined, agent_id: R.value === 'super_admin' ? txAgentId.value : undefined })
+    series.value = result.series
+    chartFinancial.value = result.financial
+  } catch {
+    series.value = null
+  } finally { chartLoading.value = false }
+}
+
+const chartPoints = computed(() => {
+  const grouped = new Map<string, ChartPoint>()
+  for (const point of series.value ?? []) {
+    const d = new Date(`${point.date}T00:00:00Z`)
+    let key = point.date
+    if (chartPeriod.value === 'weekly') {
+      d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
+      key = d.toISOString().slice(0, 10)
+    } else if (chartPeriod.value === 'monthly') key = `${point.date.slice(0, 7)}-01`
+    else if (chartPeriod.value === 'yearly') key = `${point.date.slice(0, 4)}-01-01`
+    const bucket = grouped.get(key) ?? { date: key, order_count: 0, total_amount: 0, paid_amount: 0, outstanding_amount: 0 }
+    bucket.order_count += point.order_count
+    if (bucket.total_amount !== null && point.total_amount !== null) bucket.total_amount += point.total_amount
+    if (bucket.paid_amount !== null && point.paid_amount !== null) bucket.paid_amount += point.paid_amount
+    if (bucket.outstanding_amount !== null && point.outstanding_amount !== null) bucket.outstanding_amount += point.outstanding_amount
+    grouped.set(key, bucket)
+  }
+  return [...grouped.values()].sort((a, b) => a.date.localeCompare(b.date))
+})
+const chartLabels = computed(() => chartPoints.value.map((p) => {
+  const d = new Date(`${p.date}T12:00:00Z`)
+  if (chartPeriod.value === 'yearly') return p.date.slice(0, 4)
+  if (chartPeriod.value === 'monthly') return d.toLocaleDateString('id-ID', { month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' })
+  if (chartPeriod.value === 'weekly') {
+    const end = new Date(d); end.setUTCDate(end.getUTCDate() + 6)
+    return `${d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', timeZone: 'Asia/Jakarta' })}–${end.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', timeZone: 'Asia/Jakarta' })}`
+  }
+  return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', timeZone: 'Asia/Jakarta' })
+}))
+const chartTooltipDates = computed(() => chartPoints.value.map((p) => {
+  const d = new Date(`${p.date}T12:00:00Z`)
+  if (chartPeriod.value === 'weekly') {
+    const end = new Date(d); end.setUTCDate(end.getUTCDate() + 6)
+    return `${d.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })} – ${end.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })}`
+  }
+  if (chartPeriod.value === 'monthly') return d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })
+  if (chartPeriod.value === 'yearly') return p.date.slice(0, 4)
+  return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })
+}))
+const chartDatasets = computed(() => [
+  ...(chartFinancial.value ? [
+    { label: 'Nilai Transaksi', values: chartPoints.value.map((p) => p.total_amount ?? 0) },
+    { label: 'Dibayar', values: chartPoints.value.map((p) => p.paid_amount ?? 0) },
+    { label: 'Outstanding', values: chartPoints.value.map((p) => p.outstanding_amount ?? 0) },
+  ] : []),
+  { label: 'Jumlah Order', values: chartPoints.value.map((p) => p.order_count) },
+])
 
 const R = computed(() => role.value)
 const hasSummary = computed(() => ['super_admin', 'agen', 'admin', 'korsal', 'sales', 'sales-kurir-sub'].includes(R.value))
@@ -196,12 +267,7 @@ onMounted(async () => {
     )
   }
   if (hasTx.value) {
-    jobs.push(
-      safe(getOrdersReport({ from: isoDaysAgo(13), to: isoDaysAgo(0), per_page: 200 })).then((res) => {
-        txRows.value = res?.items ?? []
-        txTotal.value = res?.total ?? null
-      }),
-    )
+    jobs.push(safe(getOrdersReport({ from: chartFrom.value, to: chartTo.value, per_page: 200 })).then((v) => { txRows.value = v?.items ?? []; txTotal.value = v?.total ?? null }))
   }
   if (hasSalesCustomers.value) {
     jobs.push(
@@ -263,19 +329,7 @@ onMounted(async () => {
   }
   await Promise.all(jobs)
 
-  if (hasFinance.value && R.value === 'keuangan') {
-    const s = dailySeries(financeRows.value, (r) => Number(r.total_paid ?? 0))
-    if (s) {
-      series.value = s
-      seriesTitle.value = 'Pembayaran diterima harian — 14 hari terakhir (laporan keuangan)'
-    }
-  } else if (hasTx.value) {
-    const s = dailySeries(txRows.value, (r) => Number(r.subtotal ?? 0))
-    if (s) {
-      series.value = s
-      seriesTitle.value = 'Pendapatan harian — 14 hari terakhir (baris laporan transaksi)'
-    }
-  }
+  if (['super_admin','admin','agen','korsal','sales','sales-kurir-sub','keuangan','kurir','gudang','koordinator-kurir','konsumen'].includes(R.value)) void loadChart()
   phase.value = failures > 0 && !series.value && !summary.value && !finance.value ? 'error' : 'ready'
 })
 
@@ -719,22 +773,28 @@ const loadingKpis = computed(() => phase.value === 'loading')
       <article class="pc-card">
         <div class="pc-panelhead">
           <h2>{{ design.sections[0] }} — tren</h2>
-          <span class="pc-tag">14 hari</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <select v-model="chartPeriod" class="rounded border border-stone-600 bg-stone-900 px-2 py-1 text-xs text-stone-100" aria-label="Granularitas grafik" @change="loadChart">
+              <option value="daily">Harian</option><option value="weekly">Mingguan</option><option value="monthly">Bulanan</option><option value="yearly">Tahunan</option><option value="custom">Rentang custom</option>
+            </select>
+            <template v-if="chartPeriod === 'custom'">
+              <input v-model="chartFrom" type="date" class="rounded border border-stone-600 bg-stone-900 px-2 py-1 text-xs text-stone-100" aria-label="Tanggal mulai grafik" />
+              <input v-model="chartTo" type="date" class="rounded border border-stone-600 bg-stone-900 px-2 py-1 text-xs text-stone-100" aria-label="Tanggal akhir grafik" />
+            </template>
+            <select v-model="txStatus" class="rounded border border-stone-600 bg-stone-900 px-2 py-1 text-xs text-stone-100" aria-label="Status transaksi grafik" @change="loadChart">
+              <option value="">Semua status</option><option value="diterima">Diterima</option><option value="diproses">Diproses</option><option value="dikirim">Dikirim</option><option value="terkirim">Terkirim</option><option value="pengembalian">Pengembalian</option><option value="kembali">Kembali</option><option value="dibatalkan">Dibatalkan</option>
+            </select>
+            <AgentPicker v-if="R === 'super_admin'" v-model="txAgentId" />
+            <button v-if="chartPeriod === 'custom'" type="button" class="pc-tag" @click="loadChart">Terapkan</button>
+          </div>
         </div>
-        <div v-if="phase === 'loading'" class="pc-empty" aria-busy="true">Memuat grafik…</div>
-        <template v-else-if="series">
-          <PcBarChart :labels="series.labels" :values="series.values" :figure-label="seriesTitle" value-format="rupiah" />
-          <div class="pc-legend"><i /> {{ seriesTitle }}</div>
+        <div v-if="chartLoading" class="pc-empty" aria-busy="true">Memuat grafik…</div>
+        <template v-else-if="chartPoints.length">
+          <PcBarChart :labels="chartLabels" :tooltip-dates="chartTooltipDates" :values="chartDatasets[0]?.values ?? []" :datasets="chartDatasets" figure-label="Transaksi Jaringan" value-format="rupiah" />
         </template>
         <div v-else class="pc-empty" role="status">
           <strong>Grafik belum tersedia</strong>
-          <span>{{
-            hasTx || R === 'keuangan'
-              ? phase === 'error'
-                ? unavailableReason
-                : 'Tidak ada transaksi pada 14 hari terakhir.'
-              : unavailableReason
-          }}</span>
+          <span>{{ hasTx ? 'Tidak ada transaksi dalam periode yang dipilih atau data grafik tidak tersedia.' : unavailableReason }}</span>
         </div>
       </article>
 

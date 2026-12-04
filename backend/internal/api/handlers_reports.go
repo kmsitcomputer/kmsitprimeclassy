@@ -213,6 +213,15 @@ func (s *Server) handleReportNetworkTransactions(w http.ResponseWriter, r *http.
 	httpx.OK(w, data, "OK", nil)
 }
 
+func (s *Server) handleReportNetworkTransactionSeries(w http.ResponseWriter, r *http.Request) {
+	data, err := s.reportingService().NetworkTransactionSeries(r.Context(), reportingActor(r), reportFilters(r.URL.Query()))
+	if err != nil {
+		writeDomainReadError(w, r, err)
+		return
+	}
+	httpx.OK(w, data, "OK", nil)
+}
+
 func (s *Server) handleReportPaymentStatus(w http.ResponseWriter, r *http.Request) {
 	actor := reportingActor(r)
 	rows, err := s.reportingService().PaymentStatus(r.Context(), actor, reportFilters(r.URL.Query()))

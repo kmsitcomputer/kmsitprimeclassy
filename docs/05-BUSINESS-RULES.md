@@ -191,6 +191,8 @@ Invarian finansial terpelihara: komisi dari snapshot per-unit, bukan persen brut
 
 **Owner decision 2026-12-04 — transaksi di semua dashboard:** setiap role mendapat ringkasan transaksi pada dashboard sesuai scope endpoint yang memang boleh diakses role tersebut. Gudang dan role pengiriman hanya menerima jumlah antrean/tugas tanpa nilai uang; Konsumen hanya melihat jumlah order akunnya; ringkasan nilai/pembayaran tetap mengikuti matriks finansial §20 dan otorisasi API.
 
+**Addendum Owner — granularitas grafik transaksi:** grafik memakai tanggal order kanonis (`orders.created_at`) yang diproyeksikan sebagai tanggal WIB; tanggal sumber import hanya provenance. Seri mengikuti scope dan filter Transaksi Jaringan atau scope operasional/pribadi yang tersedia untuk role, mengisi hari kosong dengan nol, serta menyediakan granularitas harian, mingguan, bulanan, tahunan, dan custom. Nilai finansial tidak dikirim ke role tanpa kewenangan finansial.
+
 ### §20a Laporan A "Transaksi Awal" & Laporan B "Posisi Pembayaran Terkini" (**LOCKED**, Owner 2026-10-21)
 
 - **Laporan A** — 24 kolom, satu baris per item **saat order dibuat**. Immutable: ditulis dari snapshot dalam transaksi checkout yang sama; hanya order baru setelah snapshot aktif (order lama tidak direkonstruksi). Kolom tingkat faktur (Ongkir, Diskon, Total Pembayaran, Total Bayar, Sisa) **hanya di baris item pertama** per faktur (anti double-count). `AGN` = `orders.agent_id`; nama aktor pakai profil terkini dari ID hierarki historis. Penerima/telepon/alamat dari snapshot order; kategori produk dari snapshot kategori. "Sisa" = derivasi `max(0, total − paid)` saat commit — bukan `orders.remaining_amount`.

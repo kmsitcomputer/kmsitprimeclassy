@@ -163,6 +163,7 @@ func (s *Server) registerGLMLaravelOnlyRoutes() {
 	s.mux.Handle("GET /api/v1/reports/my-customers", chain(http.HandlerFunc(s.handleReportMyCustomers), RequireAuth, s.RequireAgentLinked, RequireRole("korsal,sales,sales-kurir-sub")))
 	s.mux.Handle("GET /api/v1/reports/network-summary", chain(http.HandlerFunc(s.handleReportNetworkSummary), RequireAuth, s.RequireAgentLinked, RequireRole("agen,keuangan,super_admin")))
 	s.mux.Handle("GET /api/v1/reports/network-transactions", chain(http.HandlerFunc(s.handleReportNetworkTransactions), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,korsal,sales,sales-kurir-sub,super_admin")))
+	s.mux.Handle("GET /api/v1/reports/network-transaction-series", chain(http.HandlerFunc(s.handleReportNetworkTransactionSeries), RequireAuth, RequireRole("super_admin,admin,agen,korsal,sales,sales-kurir-sub,keuangan,kurir,gudang,koordinator-kurir,konsumen")))
 	s.mux.Handle("GET /api/v1/reports/payment-status", chain(http.HandlerFunc(s.handleReportPaymentStatus), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,keuangan,super_admin")))
 	s.mux.Handle("GET /api/v1/reports/sales", chain(http.HandlerFunc(s.handleReportSales), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,korsal,super_admin")))
 
