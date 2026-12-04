@@ -11,8 +11,9 @@ import (
 )
 
 // Writes port CrmController's store/update/archive/storeVisit/updateVisit. Authority is CrmAccess
-// (BUSINESS-RULES §27, OD-01): writes are the OWNING Sales/SKS/Korsal only, inside one Agent. The
-// owner and Agent are taken from the authenticated actor — never from the request body.
+// (BUSINESS-RULES §27, OD-01): Sales/SKS write their own records; Korsal can update profile fields
+// for its downline. Other writes remain owner-only. The owner and Agent are never taken from the
+// request body.
 
 var crmProspectPercents = map[int]bool{0: true, 25: true, 50: true, 75: true, 90: true, 100: true}
 
@@ -56,6 +57,28 @@ func canWrite(actor Actor, ownerUserID, agentID int64) bool {
 		return false
 	}
 	return ownerUserID == actor.ID && actor.AgentID != nil && *actor.AgentID == agentID
+}
+
+// canEditCustomer allows a Korsal to correct customer details for their own
+// CRM customers and the customers owned by their downline. Other CRM writes
+// (visits, archive, linking) remain owner-only through canWrite.
+func (s *Service) canEditCustomer(ctx context.Context, actor Actor, ownerUserID, agentID int64) bool {
+	downline := actor.Role == "korsal" && ownerUserID != actor.ID && s.CanReadKorsalDownline(ctx, actor, ownerUserID)
+	return canEditCustomerOwner(actor, ownerUserID, agentID, downline)
+}
+
+func canEditCustomerOwner(actor Actor, ownerUserID, agentID int64, isDownline bool) bool {
+	if actor.AgentID == nil || *actor.AgentID != agentID {
+		return false
+	}
+	switch actor.Role {
+	case "sales", "sales-kurir-sub":
+		return ownerUserID == actor.ID
+	case "korsal":
+		return ownerUserID == actor.ID || isDownline
+	default:
+		return false
+	}
 }
 
 // loadVisible loads one customer within the actor's read scope (read scope == visible scope here);
@@ -102,7 +125,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id int64, input Custo
 	if !s.CanRead(ctx, actor, ownerID, agentID) {
 		return nil, nil, ErrCannotRead
 	}
-	if !canWrite(actor, ownerID, agentID) {
+	if !s.canEditCustomer(ctx, actor, ownerID, agentID) {
 		return nil, nil, ErrCannotWrite
 	}
 	if present["phone"] {
@@ -584,17 +607,22 @@ func (s *Service) CanRead(ctx context.Context, actor Actor, ownerUserID, agentID
 		return ownerUserID == actor.ID
 	}
 	if actor.Role == "korsal" {
-		// owner is the actor, or the owner is the actor's downline (owner.korsal_id = actor)
-		return ownerUserID == actor.ID
+		// owner is the actor, or the owner is the actor's downline (owner.korsal_id = actor).
+		return ownerUserID == actor.ID || s.CanReadKorsalDownline(ctx, actor, ownerUserID)
 	}
 	return false
 }
 
 // CanReadKorsalDownline reports whether the owner is the korsal actor's downline (owner.korsal_id).
 func (s *Service) CanReadKorsalDownline(ctx context.Context, actor Actor, ownerUserID int64) bool {
+	if actor.AgentID == nil {
+		return false
+	}
 	var n int
 	if err := s.database.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM users WHERE id=? AND korsal_id=? AND deleted_at IS NULL`, ownerUserID, actor.ID).Scan(&n); err != nil {
+		`SELECT COUNT(*) FROM users u JOIN roles r ON r.id=u.role_id
+		 WHERE u.id=? AND u.korsal_id=? AND u.agent_id=? AND r.slug IN ('sales','sales-kurir-sub') AND u.deleted_at IS NULL`,
+		ownerUserID, actor.ID, *actor.AgentID).Scan(&n); err != nil {
 		return false
 	}
 	return n > 0

@@ -42,6 +42,7 @@ Format: aksi → role yang diizinkan route+policy (evidence route di `api_v1.php
 |---|---|---|
 | Membuat order | `konsumen`, `agen`, `korsal`, `sales`, `sales-kurir-sub` | `OrderPolicy::create` mempersempit ke jaringan sendiri |
 | Membuat order atas nama CRM | `agen`, `korsal`, `sales`, `sales-kurir-sub` | `CrmAccess::canPlaceOrder` |
+| Mengubah profil pelanggan CRM | `sales`, `sales-kurir-sub` (milik sendiri); `korsal` (milik sendiri + downline) | Branch dan relasi downline diverifikasi backend; tidak memberi hak archive, visit, link/unlink, atau reassign |
 | Import Transaksi (XLSX/Google Sheets) | **`super_admin`, `agen`, `admin` saja** (Owner decision 2026-11-25) | Fitur khusus import memakai canonical order service; Super Admin mengikuti cabang yang diotorisasi, Agen cabangnya, Admin cabang penugasan. Tidak mengubah permission checkout biasa atau payment verification. |
 | Melihat order | semua role ter-autentikasi (scope berbeda) | scope di `OrderController`/`OrderPolicy::view`: super_admin semua; agen/admin/keuangan/koordinator-kurir cabang; korsal downline; sales/SKS milik; konsumen milik sendiri; gudang hanya antrian diproses |
 | Menaikkan status order | `super_admin`, `agen`, `admin` | office-only |

@@ -1,4 +1,4 @@
-// Package crm implements the read-only CRM surfaces. Read authority mirrors
+// Package crm implements the CRM read surfaces. Read authority mirrors
 // CrmAccess::scopeVisible; record lookups use that same scope so foreign IDs
 // are indistinguishable from missing records.
 package crm

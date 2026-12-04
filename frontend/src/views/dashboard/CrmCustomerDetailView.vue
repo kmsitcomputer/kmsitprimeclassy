@@ -36,6 +36,11 @@ const notFound = ref(false)
 const canWrite = computed(
   () => ['sales', 'sales-kurir-sub', 'korsal'].includes(auth.user?.role ?? '') && customer.value?.owner_user_id === auth.user?.id,
 )
+// Korsal may edit customer fields across their own network. The API verifies
+// the actual downline relationship and branch scope for every update.
+const canEditCustomer = computed(
+  () => canWrite.value || (auth.user?.role === 'korsal' && !!customer.value),
+)
 
 // UI hints that mirror the backend (CrmAccess); the server re-checks every call.
 const canPlaceOrder = computed(() => {
@@ -186,7 +191,7 @@ const statusBadge: Record<VisitStatus, string> = {
               :to="{ name: 'crm-assisted-order', params: { id: customer.id } }"
               class="rounded-lg bg-brand-600 px-3 py-2 text-xs font-medium text-white hover:bg-brand-700"
             >Buat Pesanan</RouterLink>
-            <button v-if="canWrite" type="button" class="rounded-lg border border-stone-200 px-3 py-2 text-xs font-medium dark:border-stone-700" @click="openEdit">Ubah</button>
+            <button v-if="canEditCustomer" type="button" class="rounded-lg border border-stone-200 px-3 py-2 text-xs font-medium dark:border-stone-700" @click="openEdit">Ubah</button>
             <button v-if="canWrite" type="button" class="rounded-lg border border-stone-200 px-3 py-2 text-xs font-medium dark:border-stone-700" @click="toggleArchive">
               {{ customer.archived_at ? 'Pulihkan' : 'Arsipkan' }}
             </button>

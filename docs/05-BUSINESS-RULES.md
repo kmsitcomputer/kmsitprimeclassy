@@ -189,6 +189,8 @@ Invarian finansial terpelihara: komisi dari snapshot per-unit, bukan persen brut
 - Gudang & Kurir menerima **proyeksi operasional** (tanpa DP/paid/remaining/refund/bukti pembayaran/harga/komisi); Kurir hanya melihat shipment yang di-assign kepadanya (detail operasional penuh; proyeksi minimal tetap sebagai defence-in-depth). SKS mempertahankan proyeksi finansial ordernya sendiri.
 - Scope selalu di-query backend; nama resolve live dari ID stabil.
 
+**Owner decision 2026-12-04 — transaksi di semua dashboard:** setiap role mendapat ringkasan transaksi pada dashboard sesuai scope endpoint yang memang boleh diakses role tersebut. Gudang dan role pengiriman hanya menerima jumlah antrean/tugas tanpa nilai uang; Konsumen hanya melihat jumlah order akunnya; ringkasan nilai/pembayaran tetap mengikuti matriks finansial §20 dan otorisasi API.
+
 ### §20a Laporan A "Transaksi Awal" & Laporan B "Posisi Pembayaran Terkini" (**LOCKED**, Owner 2026-10-21)
 
 - **Laporan A** — 24 kolom, satu baris per item **saat order dibuat**. Immutable: ditulis dari snapshot dalam transaksi checkout yang sama; hanya order baru setelah snapshot aktif (order lama tidak direkonstruksi). Kolom tingkat faktur (Ongkir, Diskon, Total Pembayaran, Total Bayar, Sisa) **hanya di baris item pertama** per faktur (anti double-count). `AGN` = `orders.agent_id`; nama aktor pakai profil terkini dari ID hierarki historis. Penerima/telepon/alamat dari snapshot order; kategori produk dari snapshot kategori. "Sisa" = derivasi `max(0, total − paid)` saat commit — bukan `orders.remaining_amount`.
@@ -282,6 +284,7 @@ Tiga metrik finansial berbeda (jangan dicampur):
 - CRM Customer = kontak bisnis/prospek — **bukan** `User` fabrikasi, bukan identitas guest-checkout publik (D-06/D-07 tetap: tanpa guest checkout publik; assisted order hanya oleh seller berwenang).
 - Milik tepat satu Agen dan satu Sales/SKS pemilik. Sales/SKS create/view/update miliknya dengan audit immutable untuk perubahan sensitif. Korsal read/monitoring downline.
 - **OD-01** — Agen: CRM **read** cabang; Admin: CRM **read** operasional cabang. Read ≠ reassign/export/verifikasi.
+- **Keputusan Owner 2026-12-04 — edit CRM jaringan Korsal:** Korsal dapat mengubah profil pelanggan CRM milik downline-nya di cabang Agen yang sama. API memeriksa kembali relasi Korsal-downline pada setiap perubahan. Sales/SKS tetap terbatas pada pelanggan miliknya. Keputusan ini berlaku untuk DEV dan production; tidak memberi Korsal hak mengarsipkan/memulihkan data downline, mengubah riwayat kunjungan, menautkan/melepas akun, mengubah pemilik, atau mengakses cabang lain.
 - Kosakata stage (prospek 0/25/50/75/90/100; status visit `N,1…7`) hanya dari bukti terverifikasi. **FU/D diputuskan Owner 2026-10-30: `FU` = Follow Up, `D` = Deal (alias status `7`; follow-up via `plan_next_date`).**
 - Assisted order boleh berasal dari CRM Customer milik tanpa login. Order service tetap otoritatif harga/stok/idempotency/snapshot finansial/audit — sama dengan order account-origin.
 - **OD-02** — untuk Customer CRM-only, Sales/SKS pemilik boleh **menginisiasi** retur dengan bukti consent terverifikasi + bukti aktor. Hanya inisiasi: approval/pickup/inspeksi/finalisasi/settlement refund tetap otoritas lama (§14, §26; uang tetap `super_admin`/`keuangan`).

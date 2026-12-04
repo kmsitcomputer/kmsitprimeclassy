@@ -44,6 +44,7 @@ import {
 import { listFulfillmentProposals, listWarehouseDiprosesOrders } from '@/api/warehouseFulfillment'
 import { listDispatchCouriers, listDispatchQueue } from '@/api/dispatch'
 import { listCourierOrders, listCourierReturns } from '@/api/courier'
+import { listOrders } from '@/api/orders'
 import { listReturns, listWarehouseReturns } from '@/api/returns'
 import { mySubStock } from '@/api/subStock'
 import { commissionSummary, type CommissionSummary } from '@/api/commissions'
@@ -97,6 +98,7 @@ const txTotal = ref<number | null>(null)
 const financeRows = ref<FinanceOrderRow[]>([])
 const salesCustomers = ref<SalesCustomerReportRow[]>([])
 const salesCustomersTotal = ref<number | null>(null)
+const consumerOrdersTotal = ref<number | null>(null)
 // Work-queue counts with a source contract (see docs/PHASE2-CHECKPOINT.md KPI matrix).
 // Owner-approved KPI payload (/dashboard/kpis) + CRM team funnel + SKS sub stock. null = unavailable (never 0).
 const kpis = ref<DashboardKpis | null>(null)
@@ -210,6 +212,9 @@ onMounted(async () => {
         }
       }),
     )
+  }
+  if (R.value === 'konsumen') {
+    jobs.push(safe(listOrders(1)).then((v) => void (consumerOrdersTotal.value = v?.meta.total ?? null)))
   }
   if (R.value === 'gudang') {
     jobs.push(safe(listFulfillmentProposals({ status: 'pending' })).then((v) => void (proposalsPending.value = v?.meta.total ?? null)))
@@ -385,6 +390,71 @@ const teamMembers = computed(() => kpis.value?.team_commissions?.members ?? [])
 const KPI_SYMBOLS = ['▥', '◈', '▣', '◇']
 const showArNotice = computed(() => R.value === 'keuangan' || R.value === 'super_admin')
 
+// A consistent transaction snapshot on every role dashboard. Each value comes
+// from an API that already enforces that role's object scope; operational roles
+// receive counts only, while financial values stay with financial audiences.
+const transactionSnapshot = computed(() => {
+  const s = summary.value
+  const f = finance.value
+  switch (R.value) {
+    case 'super_admin':
+    case 'agen':
+    case 'admin':
+    case 'korsal':
+    case 'sales':
+    case 'sales-kurir-sub':
+      return {
+        scope: 'Jaringan sesuai kewenangan Anda',
+        count: s?.total_orders ?? null,
+        amount: s?.total_revenue ?? null,
+        countLabel: 'Total order',
+        amountLabel: 'Nilai transaksi',
+      }
+    case 'keuangan':
+      return {
+        scope: 'Transaksi cabang · data keuangan',
+        count: f?.total_orders ?? null,
+        amount: f?.total_received ?? null,
+        countLabel: 'Total order',
+        amountLabel: 'Pembayaran diterima',
+      }
+    case 'gudang':
+      return {
+        scope: 'Antrean transaksi yang tersedia untuk operasional gudang',
+        count: warehouseQueue.value,
+        amount: null,
+        countLabel: 'Order diproses',
+        amountLabel: '',
+      }
+    case 'kurir':
+      return {
+        scope: 'Tugas transaksi yang ditugaskan kepada Anda',
+        count: courierShipping.value === null || courierDelivered.value === null ? null : courierShipping.value + courierDelivered.value,
+        amount: null,
+        countLabel: 'Tugas pengiriman',
+        amountLabel: '',
+      }
+    case 'koordinator-kurir':
+      return {
+        scope: 'Transaksi cabang pada antrean dispatch',
+        count: dispatchQueue.value,
+        amount: null,
+        countLabel: 'Order menunggu dispatch',
+        amountLabel: '',
+      }
+    case 'konsumen':
+      return {
+        scope: 'Transaksi pada akun Anda',
+        count: consumerOrdersTotal.value,
+        amount: null,
+        countLabel: 'Order saya',
+        amountLabel: '',
+      }
+    default:
+      return null
+  }
+})
+
 /* ------------------------------------------------------------------ */
 /* Distribution panel (mockdesign .progressrow) — real rows only         */
 /* ------------------------------------------------------------------ */
@@ -547,6 +617,25 @@ const loadingKpis = computed(() => phase.value === 'loading')
       Outstanding/DP memakai piutang kanonis (total − dibayar, order batal = 0) — sama dengan Laporan Keuangan.
       Seri grafik berasal dari baris laporan yang tersedia.
     </p>
+
+    <section v-if="transactionSnapshot" class="mb-4 rounded-xl border border-brand-200 bg-brand-50 p-4 dark:border-brand-900 dark:bg-brand-950" aria-label="Informasi transaksi jaringan" data-testid="network-transaction-snapshot">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="font-display text-base font-semibold text-stone-800 dark:text-stone-100">Informasi Transaksi Jaringan</h2>
+          <p class="text-xs text-stone-500 dark:text-stone-400">{{ transactionSnapshot.scope }}</p>
+        </div>
+        <div class="flex flex-wrap gap-6">
+          <div>
+            <p class="text-[10px] font-semibold uppercase tracking-wide text-stone-500">{{ transactionSnapshot.countLabel }}</p>
+            <p class="font-display text-lg font-semibold text-stone-900 dark:text-stone-50">{{ transactionSnapshot.count ?? '—' }}</p>
+          </div>
+          <div v-if="transactionSnapshot.amountLabel">
+            <p class="text-[10px] font-semibold uppercase tracking-wide text-stone-500">{{ transactionSnapshot.amountLabel }}</p>
+            <p class="font-display text-lg font-semibold text-stone-900 dark:text-stone-50">{{ transactionSnapshot.amount === null ? '—' : formatRupiah(transactionSnapshot.amount) }}</p>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- Korsal: CRM Tim + Komisi Tim per anggota. Fee hanya Sales fee tiap penerima; tidak ada fee peran Korsal. -->
     <template v-if="R === 'korsal'">
