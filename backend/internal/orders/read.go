@@ -44,6 +44,7 @@ type OrderFilter struct {
 	Status        string
 	PaymentStatus string
 	Search        string
+	SalesName     string
 	ProvinceID    string
 	RegencyID     string
 	DistrictID    string
@@ -122,6 +123,10 @@ func applyFilters(v RoleScopes, f OrderFilter) (string, []any) {
 		term := "%" + escapeLike(f.Search) + "%"
 		where += " AND (o.order_no LIKE ? OR o.recipient_name_snapshot LIKE ?)"
 		args = append(args, term, term)
+	}
+	if f.SalesName != "" && v.isRole("admin", "korsal") {
+		where += " AND EXISTS (SELECT 1 FROM users order_sales WHERE order_sales.id = o.sales_id AND order_sales.name LIKE ?)"
+		args = append(args, "%"+escapeLike(f.SalesName)+"%")
 	}
 	return where, args
 }
