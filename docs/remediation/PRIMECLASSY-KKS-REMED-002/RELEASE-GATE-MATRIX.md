@@ -13,8 +13,8 @@
 | Production backup/restore drill | PASS | Fresh checksum/gzip-validated backup restored to isolated schema with 131 tables; schema removed afterward |
 | Authenticated browser conversion flow | PARTIAL | Safari Driver 27.2 opened real local DEV `/dashboard/users`; anonymous navigation redirected to `/login?redirect=/dashboard/users` and rendered login. Authenticated role conversion was not run because no test credentials/session are available; no DEV account or database was altered |
 | Three-source inventory reconciliation | NOT RUN | No complete Warehouse/Agent/Sub scope accounting evidence |
-| KKS CRM-assisted return request/replay | PASS | New synthetic `primeclassy_testing` DB integration test verifies request, scoped consent replay rejection, cleanup |
-| Return review/refund, physical receipt, reservation reversal | NOT RUN | This test stops at request workflow; no physical inventory receipt/reversal evidence |
+| KKS CRM-assisted return request/replay | PASS | Synthetic `primeclassy_testing` DB integration test verifies request, scoped consent replay rejection, cleanup |
+| Return review/refund obligation, physical receipt and idempotent Sub restock | PARTIAL | New real-DB API integration test covers scoped Admin review, refund obligation, wrong-branch denial, Warehouse inspection, Sub stock 7→8, one movement, duplicate inspection rejection and finalization replay; cash refund execution and cross-Sub return denial remain unverified |
 | Final worker compatibility verification | PARTIAL | Worker rebuilt/running; three targeted queue integration tests re-run and passed. Scheduler, commission and inventory queue replay remain unverified |
 | Production deployment | BLOCKED | Inventory three-source accounting, return review/physical reversal, and authenticated browser gates remain open; production not mutated |
 | Full test suite | NOT RUN BY INSTRUCTION | Owner explicitly excluded Full Test |

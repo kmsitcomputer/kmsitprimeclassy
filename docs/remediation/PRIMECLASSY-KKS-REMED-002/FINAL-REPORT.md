@@ -34,6 +34,7 @@ Base recorded before consolidation: `21071a0`
 
 - Complete `internal/inventory`, `internal/crm`, and `internal/users` package suites — PASS against `primeclassy_testing`. `internal/orders` package suite — PASS with three fixture-dependent tests skipped (no isolated imported-order/payment fixture or shipment-less order item was available). The inventory suite includes real-database two-connection serialization, idempotent Sub request approval/execute/receive, reservation/release lifecycle, movement rollback, and quantity restoration. `go vet ./internal/inventory ./internal/crm ./internal/users ./internal/orders` — PASS.
 - Targeted worker integration tests — PASS against `primeclassy_testing`: `TestProcessDispatchesLaravelRegistrationMailable`, `TestProcessLogsLaravelFailedJobsAfterOneAttempt`, and `TestClaimNextReclaimsOnlyLaravelExpiredReservations`.
+- API return integration test `TestKKSReturnReviewInspectionAndRestockAreScopedAndIdempotent` — PASS against `primeclassy_testing`; it verifies same-branch return review and refund obligation, cross-branch finalization rejection, Warehouse inspection, physical KKS Sub stock 7→8, exactly one `return_restock` movement, duplicate inspection rejection, and finalization replay without double restock. The test asserts that its synthetic order, return, location and KKS fixture are removed. `go vet ./internal/api` — PASS. Cash refund execution and cross-Sub return denial remain unverified.
 - Safari Driver 27.2 — PASS for the real local DEV access-control smoke: navigating to `/dashboard/users` without a session redirected to `/login?redirect=/dashboard/users`; the login form rendered. This does not verify authenticated conversion UI. A Safari session/authorized test account was not available, and no account or DEV database data was changed for this check.
 - The test runner binary and copied environment file were removed from the existing API container after the scoped tests. The API container remained healthy with zero restarts. No second DEV stack was created; production was not touched.
 
@@ -43,7 +44,7 @@ Production was **not deployed** because these conditions in the owner order rema
 
 1. Authenticated browser verification of Agen role conversion, action visibility, and post-conversion state. Safari verified the anonymous route guard only.
 2. Three-source Warehouse/Agent/KKS/SKS inventory arithmetic with reservations, fulfillment, cancellation, return, and reversal in one isolated fixture.
-3. The CRM-origin KKS return request and consent replay are verified; review/refund, physical stock receipt, and inventory reversal still need evidence.
+3. CRM-origin KKS return request/consent replay, return review/refund obligation, physical receipt, and idempotent Sub restock are verified. Cash refund execution and cross-Sub return denial still need evidence.
 4. Worker build/runtime and three job tests pass, but scheduler and business queue replay for commission/inventory remain unverified.
 5. The original IMP-001 50 acceptance gate definitions are not present in the supplied source material, so those individual requirements cannot be truthfully reconciled.
 
