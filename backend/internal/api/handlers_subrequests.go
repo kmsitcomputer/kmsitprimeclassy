@@ -305,7 +305,7 @@ func (s *Server) loadSubRequestForViewer(w http.ResponseWriter, r *http.Request,
 	switch {
 	case actor.IsRole(auth.RoleSuperAdmin):
 		allowed = true
-	case actor.IsRole(auth.RoleSalesKurirSub):
+	case auth.IsSubInventoryRole(actor.Role):
 		allowed = request.RequestedBy == actor.ID
 	default:
 		allowed = actor.IsRole(auth.RoleAgen, auth.RoleAdmin, "gudang") &&
