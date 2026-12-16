@@ -23,11 +23,25 @@ func TestSubRequestApprovesAndExecutesPerItemQuantity(t *testing.T) {
 	const locationID int64 = 3
 
 	var sourceStockID int64
+	var sourceStockCreated bool
 	var sourceBefore int
 	var sourceUpdatedBefore sql.NullTime
 	if err := database.QueryRowContext(ctx, `SELECT id, quantity, updated_at FROM warehouse_stocks
 		WHERE agent_id=? AND stock_type='transit' AND sub_location_id IS NULL AND product_id=? AND product_variation_id IS NULL
-		ORDER BY id LIMIT 1`, agentID, productID).Scan(&sourceStockID, &sourceBefore, &sourceUpdatedBefore); err != nil {
+		ORDER BY id LIMIT 1`, agentID, productID).Scan(&sourceStockID, &sourceBefore, &sourceUpdatedBefore); errors.Is(err, sql.ErrNoRows) {
+		result, insertErr := database.ExecContext(ctx, `INSERT INTO warehouse_stocks
+			(agent_id,product_id,product_variation_id,stock_type,sub_location_id,quantity,created_at,updated_at)
+			VALUES (?, ?, NULL, 'transit', NULL, 12, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))`, agentID, productID)
+		if insertErr != nil {
+			t.Fatalf("create isolated Transit stock fixture: %v", insertErr)
+		}
+		sourceStockID, insertErr = result.LastInsertId()
+		if insertErr != nil {
+			t.Fatalf("read isolated Transit stock id: %v", insertErr)
+		}
+		sourceBefore = 12
+		sourceStockCreated = true
+	} else if err != nil {
 		t.Fatalf("load seeded Transit stock: %v", err)
 	}
 	var destinationStockID sql.NullInt64
@@ -61,7 +75,11 @@ func TestSubRequestApprovesAndExecutesPerItemQuantity(t *testing.T) {
 			_, _ = database.ExecContext(ctx, `DELETE FROM stock_transfer_items WHERE stock_transfer_id=?`, transferID)
 			_, _ = database.ExecContext(ctx, `DELETE FROM stock_transfers WHERE id=?`, transferID)
 		}
-		_, _ = database.ExecContext(ctx, `UPDATE warehouse_stocks SET quantity=?, updated_at=? WHERE id=?`, sourceBefore, sourceUpdatedBefore, sourceStockID)
+		if sourceStockCreated {
+			_, _ = database.ExecContext(ctx, `DELETE FROM warehouse_stocks WHERE id=?`, sourceStockID)
+		} else {
+			_, _ = database.ExecContext(ctx, `UPDATE warehouse_stocks SET quantity=?, updated_at=? WHERE id=?`, sourceBefore, sourceUpdatedBefore, sourceStockID)
+		}
 		if destinationStockID.Valid {
 			_, _ = database.ExecContext(ctx, `UPDATE warehouse_stocks SET quantity=?, updated_at=? WHERE id=?`, destinationBefore.Int64, destinationUpdatedBefore, destinationStockID.Int64)
 		} else {

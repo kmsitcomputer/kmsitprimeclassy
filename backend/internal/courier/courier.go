@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kmsitcomputer/primeclassy-go/internal/auth"
@@ -145,6 +146,16 @@ func (s *Service) Orders(ctx context.Context, a Actor, q map[string][]string) (m
 	}
 	where := `o.agent_id = ? AND EXISTS(` + itemCond + `)`
 	allArgs := append([]any{a.AgentID}, args...)
+	if recipientName := strings.TrimSpace(firstOf(q, "recipient_name")); recipientName != "" {
+		runes := []rune(recipientName)
+		if len(runes) > 100 {
+			recipientName = string(runes[:100])
+		}
+		where += ` AND (o.recipient_name_snapshot LIKE ? OR
+			((o.recipient_name_snapshot IS NULL OR o.recipient_name_snapshot = '') AND o.buyer_name_snapshot LIKE ?))`
+		pattern := "%" + recipientName + "%"
+		allArgs = append(allArgs, pattern, pattern)
+	}
 
 	var total int
 	if err := s.database.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM orders o WHERE `+where, allArgs...).Scan(&total); err != nil {

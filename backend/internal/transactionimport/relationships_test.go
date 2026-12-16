@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"testing"
 )
 
@@ -27,49 +26,49 @@ func TestLinkSourceOrdersChildReferencesScopedToParent(t *testing.T) {
 
 func TestLinkSourceOrdersReportsWorksheetAndRowForEveryRelationshipFailure(t *testing.T) {
 	tests := []struct {
-		name string
-		book SourceWorkbook
+		name  string
+		book  SourceWorkbook
 		sheet string
-		row int
+		row   int
 	}{
 		{
-			name: "duplicate parent reference",
-			book: relationFixture([][]string{{"ORDER-A"}, {"ORDER-A"}}, nil, nil),
+			name:  "duplicate parent reference",
+			book:  relationFixture([][]string{{"ORDER-A"}, {"ORDER-A"}}, nil, nil),
 			sheet: "Pesanan", row: 3,
 		},
 		{
-			name: "orphan detail parent",
-			book: relationFixture([][]string{{"ORDER-A"}}, [][]string{{"MISSING", "ITEM-1"}}, nil),
+			name:  "orphan detail parent",
+			book:  relationFixture([][]string{{"ORDER-A"}}, [][]string{{"MISSING", "ITEM-1"}}, nil),
 			sheet: "Detail Pesanan", row: 2,
 		},
 		{
-			name: "missing detail reference",
-			book: relationFixture([][]string{{"ORDER-A"}}, [][]string{{"ORDER-A", ""}}, nil),
+			name:  "missing detail reference",
+			book:  relationFixture([][]string{{"ORDER-A"}}, [][]string{{"ORDER-A", ""}}, nil),
 			sheet: "Detail Pesanan", row: 2,
 		},
 		{
-			name: "duplicate child reference",
-			book: relationFixture([][]string{{"ORDER-A"}}, [][]string{{"ORDER-A", "ITEM-1"}, {"ORDER-A", "ITEM-1"}}, nil),
+			name:  "duplicate child reference",
+			book:  relationFixture([][]string{{"ORDER-A"}}, [][]string{{"ORDER-A", "ITEM-1"}, {"ORDER-A", "ITEM-1"}}, nil),
 			sheet: "Detail Pesanan", row: 3,
 		},
 		{
-			name: "orphan payment parent",
-			book: relationFixture([][]string{{"ORDER-A"}}, [][]string{{"ORDER-A", "ITEM-1"}}, [][]string{{"MISSING", "PAY-1"}}),
+			name:  "orphan payment parent",
+			book:  relationFixture([][]string{{"ORDER-A"}}, [][]string{{"ORDER-A", "ITEM-1"}}, [][]string{{"MISSING", "PAY-1"}}),
 			sheet: "Pembayaran", row: 2,
 		},
 		{
-			name: "missing payment reference",
-			book: relationFixture([][]string{{"ORDER-A"}}, [][]string{{"ORDER-A", "ITEM-1"}}, [][]string{{"ORDER-A", ""}}),
+			name:  "missing payment reference",
+			book:  relationFixture([][]string{{"ORDER-A"}}, [][]string{{"ORDER-A", "ITEM-1"}}, [][]string{{"ORDER-A", ""}}),
 			sheet: "Pembayaran", row: 2,
 		},
 		{
-			name: "duplicate payment reference",
-			book: relationFixture([][]string{{"ORDER-A"}}, [][]string{{"ORDER-A", "ITEM-1"}}, [][]string{{"ORDER-A", "PAY-1"}, {"ORDER-A", "PAY-1"}}),
+			name:  "duplicate payment reference",
+			book:  relationFixture([][]string{{"ORDER-A"}}, [][]string{{"ORDER-A", "ITEM-1"}}, [][]string{{"ORDER-A", "PAY-1"}, {"ORDER-A", "PAY-1"}}),
 			sheet: "Pembayaran", row: 3,
 		},
 		{
-			name: "missing order detail",
-			book: relationFixture([][]string{{"ORDER-A"}}, nil, nil),
+			name:  "missing order detail",
+			book:  relationFixture([][]string{{"ORDER-A"}}, nil, nil),
 			sheet: "Pesanan", row: 2,
 		},
 	}
@@ -88,7 +87,7 @@ func TestLinkSourceOrdersReportsWorksheetAndRowForEveryRelationshipFailure(t *te
 }
 
 func TestStructuralValidationPreservesRelationshipIssueLocation(t *testing.T) {
-	path := filepath.Join("..", "..", "..", "docs", "design-artifacts", "IMPORT-IMPLEMENTATION-PLAN-001", "references", "template", "PrimeClassy-Import-Template-Example.xlsx")
+	path := "approved_example_template.xlsx"
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -118,9 +117,9 @@ func TestStructuralValidationPreservesRelationshipIssueLocation(t *testing.T) {
 
 func relationMapping() ColumnMapping {
 	return ColumnMapping{Fields: map[string]map[string]int{
-		"Pesanan": {"source_transaction_ref": 0},
+		"Pesanan":        {"source_transaction_ref": 0},
 		"Detail Pesanan": {"source_transaction_ref": 0, "source_item_ref": 1},
-		"Pembayaran": {"source_transaction_ref": 0, "source_payment_ref": 1},
+		"Pembayaran":     {"source_transaction_ref": 0, "source_payment_ref": 1},
 	}}
 }
 

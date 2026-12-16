@@ -445,8 +445,10 @@ export default {
     rescheduleSplitNote: 'Sisanya tetap dikirim di tanggal semula sebagai baris terpisah dengan kurir sendiri.',
     newDeliveryDate: 'Tanggal kirim baru',
     assignCourierLabel: 'Tetapkan kurir',
+    currentCourier: 'Kurir saat ini',
     chooseCourier: '— Pilih kurir —',
     assignCourierButton: 'Tetapkan',
+    changeCourierButton: 'Ubah kurir',
     // UAT-005 LOCKED: the Shipment is the delivery-date unit; every dispatch card / Print Resi
     // row is labelled with its canonical delivery date.
     shipmentDeliveryLabel: 'Pengiriman — {date}',

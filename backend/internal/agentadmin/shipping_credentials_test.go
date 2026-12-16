@@ -146,7 +146,13 @@ func TestShippingConfigKeepsWriteOnlyCredentialsOnEdit(t *testing.T) {
 			if _, err := database.Exec(`UPDATE agent_shipping_provider_configs SET config=? WHERE agent_id=? AND shipping_provider_id=?`, unreadable, agentID, providerID); err != nil {
 				t.Fatal("seed unreadable envelope")
 			}
-			if err := service.SaveShippingConfig(context.Background(), agentID, providerID, update); err == nil {
+			blankKeyUpdate := make(map[string]any, len(update))
+			for key, value := range update {
+				if key != "api_key" {
+					blankKeyUpdate[key] = value
+				}
+			}
+			if err := service.SaveShippingConfig(context.Background(), agentID, providerID, blankKeyUpdate); err == nil {
 				t.Fatal("unreadable stored credential was silently replaced")
 			} else {
 				var serviceErr *Error

@@ -36,6 +36,7 @@ func (s *Server) handleOrderIndex(w http.ResponseWriter, r *http.Request) {
 		Status:        httpx.QueryString(r, "status"),
 		PaymentStatus: httpx.QueryString(r, "payment_status"),
 		Search:        httpx.QueryString(r, "search"),
+		SalesName:     httpx.QueryString(r, "sales_name"),
 		ProvinceID:    httpx.QueryString(r, "province_id"),
 		RegencyID:     httpx.QueryString(r, "regency_id"),
 		DistrictID:    httpx.QueryString(r, "district_id"),

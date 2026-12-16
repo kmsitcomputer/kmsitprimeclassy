@@ -482,8 +482,8 @@ func (s *Service) EligibleCouriers(ctx context.Context, a Actor, shipmentID int6
 	if a.Role != "koordinator-kurir" || a.AgentID != agentID {
 		return nil, &DomainError{Status: 404, Message: ""}
 	}
-	if orderStatus != "diproses" && orderStatus != "dikirim" || shipStatus != "pending" ||
-		courierID.Valid || selfDelivered.Valid {
+	if (orderStatus != "diterima" && orderStatus != "diproses") || shipStatus != "pending" ||
+		selfDelivered.Valid {
 		return []any{}, nil
 	}
 	rows := make([]map[string]any, 0)
@@ -517,7 +517,7 @@ func (s *Service) EligibleCouriers(ctx context.Context, a Actor, shipmentID int6
 		return rows, nil
 	}
 	// Eligible Sales-Kurir-Sub / Sales-Kurir executors of THIS order only.
-	var konsumenID int64
+	var konsumenID sql.NullInt64
 	var salesID sql.NullInt64
 	if err := s.database.DB.QueryRowContext(ctx, `SELECT konsumen_id, sales_id FROM orders WHERE id = ?`, orderID).
 		Scan(&konsumenID, &salesID); err != nil {
@@ -548,11 +548,13 @@ func (s *Service) EligibleCouriers(ctx context.Context, a Actor, shipmentID int6
 	}
 	var konsumenRole string
 	var konsumenAgent, konsumenSales sql.NullInt64
-	_ = s.database.DB.QueryRowContext(ctx, `SELECT r.slug, u.agent_id, u.sales_id FROM users u
-		JOIN roles r ON r.id = u.role_id WHERE u.id = ?`, konsumenID).Scan(&konsumenRole, &konsumenAgent, &konsumenSales)
+	if konsumenID.Valid {
+		_ = s.database.DB.QueryRowContext(ctx, `SELECT r.slug, u.agent_id, u.sales_id FROM users u
+			JOIN roles r ON r.id = u.role_id WHERE u.id = ?`, konsumenID.Int64).Scan(&konsumenRole, &konsumenAgent, &konsumenSales)
+	}
 	for _, c := range candidates {
 		// isEligibleForOrder: own purchase / sales snapshot / current referral scope.
-		eligible := konsumenID == c.id || (salesID.Valid && salesID.Int64 == c.id) ||
+		eligible := (konsumenID.Valid && konsumenID.Int64 == c.id) || (salesID.Valid && salesID.Int64 == c.id) ||
 			(konsumenRole == "konsumen" && konsumenAgent.Valid && konsumenAgent.Int64 == agentID &&
 				konsumenSales.Valid && konsumenSales.Int64 == c.id)
 		if !eligible {
@@ -661,7 +663,7 @@ func (s *Service) ensureSelfExecutorProfile(ctx context.Context, tx *sql.Tx, a A
 func (s *Service) resolveSksExecutor(ctx context.Context, tx *sql.Tx, a Actor, shipmentID, orderID int64,
 	shipStatus, mode string, curCourier, selfDelivered sql.NullInt64, candidateUserID int64) (int64, error) {
 	invalid := &DomainError{Status: 422, Message: "Kurir yang dipilih tidak berada di cabang agen yang sama atau sedang nonaktif."}
-	if mode == "" || shipStatus != "pending" || curCourier.Valid || selfDelivered.Valid || mode != "standard" {
+	if mode == "" || shipStatus != "pending" || selfDelivered.Valid || mode != "standard" {
 		return 0, invalid
 	}
 	var candAgent sql.NullInt64
@@ -767,7 +769,7 @@ func (s *Service) assignCourierTx(ctx context.Context, tx *sql.Tx, a Actor, ship
 		return 0, invalid
 	}
 	// Order-status + shipment-terminal checks FIRST (idempotent replay only on live work).
-	if ordStatus != "diproses" && ordStatus != "dikirim" {
+	if ordStatus != "diterima" && ordStatus != "diproses" {
 		return 0, invalid
 	}
 	if shipStatus != "pending" {
@@ -808,7 +810,7 @@ func (s *Service) assignCourierTx(ctx context.Context, tx *sql.Tx, a Actor, ship
 		return 0, invalid
 	}
 	if curCourier.Valid {
-		// Identical executor already on it — idempotent replay, not an overwrite.
+		// Identical executor already on it — idempotent replay, not a duplicate reassign.
 		if curCourier.Int64 == courierID {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO activity_logs (causer_id, subject_type, subject_id, event,
 				description, properties, created_at)
@@ -819,7 +821,18 @@ func (s *Service) assignCourierTx(ctx context.Context, tx *sql.Tx, a Actor, ship
 			}
 			return orderID, nil
 		}
-		return 0, &DomainError{Status: 422, Message: "messages.courier.already_assigned"}
+		if _, err := tx.ExecContext(ctx, `UPDATE shipments SET courier_id = ?, updated_at = UTC_TIMESTAMP(6)
+			WHERE id = ?`, courierID, shipmentID); err != nil {
+			return 0, err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO activity_logs (causer_id, subject_type, subject_id, event,
+			description, properties, created_at)
+			VALUES (?, 'App\\Models\\Shipment', ?, 'shipment.courier_reassigned', NULL, ?, UTC_TIMESTAMP(6))`,
+			a.ID, shipmentID, mustJSON(map[string]any{"order_id": orderID, "courier_id": courierID,
+				"previous_courier_id": curCourier.Int64, "actor_role": a.Role})); err != nil {
+			return 0, err
+		}
+		return orderID, nil
 	}
 	if err := s.assertAddedDemandFulfilled(ctx, tx, orderID); err != nil {
 		return 0, err

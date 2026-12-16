@@ -154,6 +154,7 @@ func (s *Service) WhatsAppStatus(ctx context.Context) (map[string]any, error) {
 		timeout = 30
 	}
 	client := &http.Client{Timeout: time.Duration(timeout) * time.Second}
+	configuredDevice := strings.TrimSpace(settings["wa.device_id"])
 	probe := func(path string) (*http.Response, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(url, "/")+path, nil)
 		if err != nil {
@@ -161,6 +162,7 @@ func (s *Service) WhatsAppStatus(ctx context.Context) (map[string]any, error) {
 		}
 		req.SetBasicAuth(user, password)
 		req.Header.Set("Accept", "application/json")
+		applyWhatsAppDevice(req, configuredDevice)
 		return client.Do(req)
 	}
 	res, err := probe("/app/status")
@@ -205,8 +207,13 @@ func (s *Service) WhatsAppStatus(ctx context.Context) (map[string]any, error) {
 		if deviceRes.StatusCode >= 200 && deviceRes.StatusCode < 300 {
 			var body map[string]any
 			if json.NewDecoder(deviceRes.Body).Decode(&body) == nil {
-				if list, ok := body["results"].([]any); ok {
+				switch list := body["results"].(type) {
+				case []any:
 					devices = len(list)
+				case map[string]any:
+					if len(list) > 0 {
+						devices = 1
+					}
 				}
 			}
 		}
@@ -214,6 +221,19 @@ func (s *Service) WhatsAppStatus(ctx context.Context) (map[string]any, error) {
 	}
 	base["state"], base["reachable"], base["connected"], base["logged_in"], base["devices"], base["device_id"], base["detail"] = state, true, connected, logged, devices, deviceID, nil
 	return base, nil
+}
+
+// applyWhatsAppDevice names the GOWA device. The multi-device gateway returns
+// HTTP 400 for /app/status when neither the header nor the query is present.
+func applyWhatsAppDevice(req *http.Request, deviceID string) {
+	deviceID = strings.TrimSpace(deviceID)
+	if deviceID == "" || req == nil || req.URL == nil {
+		return
+	}
+	req.Header.Set("X-Device-Id", deviceID)
+	query := req.URL.Query()
+	query.Set("device_id", deviceID)
+	req.URL.RawQuery = query.Encode()
 }
 
 func (s *Service) WhatsAppTestNumbers(ctx context.Context) ([]string, error) {

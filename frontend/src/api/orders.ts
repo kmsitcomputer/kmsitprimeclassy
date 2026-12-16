@@ -73,6 +73,8 @@ export interface OrderListFilters {
   status?: string
   payment_status?: string
   search?: string
+  /** Filter the order's attributed Sales by current user name (Admin/Korsal only). */
+  sales_name?: string
   delivery_date?: string
   province_id?: string
   regency_id?: string

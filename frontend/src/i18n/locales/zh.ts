@@ -447,8 +447,10 @@ export default {
     rescheduleSplitNote: '剩余数量仍按原日期配送，会拆分为独立的一行并由其自己的快递员配送。',
     newDeliveryDate: '新送货日期',
     assignCourierLabel: '指派快递员',
+    currentCourier: '当前快递员',
     chooseCourier: '— 选择快递员 —',
     assignCourierButton: '指派',
+    changeCourierButton: '更换快递员',
     // UAT-005 LOCKED: the Shipment is the delivery-date unit; every dispatch card / Print Resi
     // row is labelled with its canonical delivery date.
     shipmentDeliveryLabel: '配送 — {date}',

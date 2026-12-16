@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { getPublicSettings } from '@/api/settings'
 
 /**
- * index.html hard-codes <link rel="icon" href="/favicon.ico"> as a static
+ * index.html hard-codes a branded favicon as a static
  * fallback (so the tab never shows a broken-image icon before this loads) —
  * this swaps it to the uploaded favicon_url once settings arrive. Reuses the
  * existing <link> tag rather than injecting a new one so the browser doesn't

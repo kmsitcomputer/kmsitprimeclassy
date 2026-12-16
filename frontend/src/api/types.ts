@@ -71,6 +71,8 @@ export interface OrderItem {
   status: string
   requested_delivery_date: string | null
   shipment_id: number | null
+  /** Server-derived delivery-method capability for this item's shipment. */
+  reschedule_allowed?: boolean
   /** R-03 shipment routing state (backend authoritative; UX gating only). */
   delivery_mode?: 'standard' | 'self_sub' | null
   self_delivered_by_user_id?: number | null

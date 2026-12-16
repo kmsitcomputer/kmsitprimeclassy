@@ -1,6 +1,7 @@
 package admininfra
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -14,6 +15,24 @@ func TestSanitizeGatewayErrorRedactsCredentialsAndCapsLength(t *testing.T) {
 		if strings.Contains(got, secret) {
 			t.Fatalf("credential %q leaked in %q", secret, got)
 		}
+	}
+}
+
+func TestApplyWhatsAppDeviceNamesTheGatewayDevice(t *testing.T) {
+	req, err := http.NewRequest(http.MethodGet, "https://gateway.example/api/v1/app/status", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applyWhatsAppDevice(req, " pc-agent-11 ")
+	if req.Header.Get("X-Device-Id") != "pc-agent-11" {
+		t.Fatalf("header = %q", req.Header.Get("X-Device-Id"))
+	}
+	if req.URL.Query().Get("device_id") != "pc-agent-11" {
+		t.Fatalf("query = %q", req.URL.RawQuery)
+	}
+	applyWhatsAppDevice(req, " ")
+	if req.Header.Get("X-Device-Id") != "pc-agent-11" {
+		t.Fatal("empty device id cleared the header")
 	}
 }
 

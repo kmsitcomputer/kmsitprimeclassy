@@ -43,7 +43,7 @@ if (!existsSync(templatePath)) fail('src-pwa/sw.js template not found.')
 // IMP-009: '/' is deliberately NOT precached. When the Nuxt storefront is deployed it owns '/', and caching its
 // server-rendered HTML here would put storefront pages in the shell cache. The offline fallback only ever
 // reads '/index.html' (the SPA shell), so '/' added nothing in the SPA-only layout either.
-const precache = ['/index.html', '/favicon.ico', '/manifest.webmanifest']
+const precache = ['/index.html', '/favicon.ico', '/favicon.png', '/manifest.webmanifest']
 const fixedShell = [
   'icons/icon-192.png',
   'icons/icon-512.png',
@@ -91,7 +91,7 @@ for (const icon of manifest.icons ?? []) {
 // of these files yields a new CACHE_NAME, and a new build can never serve
 // a mixed old/new shell. config.js is NOT precached (audit F-02) and is
 // therefore excluded from the fingerprint.
-const fixedContentFiles = ['index.html', 'favicon.ico', 'manifest.webmanifest', ...fixedShell]
+const fixedContentFiles = ['index.html', 'favicon.ico', 'favicon.png', 'manifest.webmanifest', ...fixedShell]
 const fixedBuffers = fixedContentFiles.map((file) => {
   const diskPath = join(distDir, file)
   if (!existsSync(diskPath)) fail(`versioned shell file missing from dist/: ${file}`)

@@ -447,8 +447,10 @@ export default {
     rescheduleSplitNote: 'الباقي يبقى في التاريخ الأصلي كسطر منفصل بمندوبه الخاص.',
     newDeliveryDate: 'تاريخ التسليم الجديد',
     assignCourierLabel: 'تعيين مندوب',
+    currentCourier: 'المندوب الحالي',
     chooseCourier: '— اختر مندوباً —',
     assignCourierButton: 'تعيين',
+    changeCourierButton: 'تغيير المندوب',
     // UAT-005 LOCKED: the Shipment is the delivery-date unit; every dispatch card / Print Resi
     // row is labelled with its canonical delivery date.
     shipmentDeliveryLabel: 'شحنة — {date}',

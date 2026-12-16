@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,10 +16,13 @@ import (
 )
 
 func TestReadApprovedWorkbooks(t *testing.T) {
-	root := filepath.Join("..", "..", "..", "docs", "design-artifacts", "IMPORT-IMPLEMENTATION-PLAN-001", "references", "template")
-	for _, name := range []string{"PrimeClassy-Import-Template.xlsx", "PrimeClassy-Import-Template-Example.xlsx"} {
-		t.Run(name, func(t *testing.T) {
-			data, err := os.ReadFile(filepath.Join(root, name))
+	for _, fixture := range []struct{ name, path string }{
+		{name: "PrimeClassy-Import-Template.xlsx", path: "approved_template.xlsx"},
+		{name: "PrimeClassy-Import-Template-Example.xlsx", path: "approved_example_template.xlsx"},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			name := fixture.name
+			data, err := os.ReadFile(fixture.path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -124,7 +126,7 @@ func TestReadFinalApprovedWorksheetNamesAndAutodetectsColumns(t *testing.T) {
 }
 
 func TestReadXLSXAllowsRenamedDataSheetsForExplicitManualMapping(t *testing.T) {
-	path := filepath.Join("..", "..", "..", "docs", "design-artifacts", "IMPORT-IMPLEMENTATION-PLAN-001", "references", "template", "PrimeClassy-Import-Template-Example.xlsx")
+	path := "approved_example_template.xlsx"
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -163,7 +165,7 @@ func TestReadXLSXAllowsRenamedDataSheetsForExplicitManualMapping(t *testing.T) {
 }
 
 func TestReadXLSXRejectsDuplicateZipParts(t *testing.T) {
-	path := filepath.Join("..", "..", "..", "docs", "design-artifacts", "IMPORT-IMPLEMENTATION-PLAN-001", "references", "template", "PrimeClassy-Import-Template.xlsx")
+	path := "approved_template.xlsx"
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -209,7 +211,7 @@ func TestReadXLSXRejectsDuplicateZipParts(t *testing.T) {
 }
 
 func TestReadXLSXRejectsExcessiveOOXMLNestingBeforeWorkbookParsing(t *testing.T) {
-	path := filepath.Join("..", "..", "..", "docs", "design-artifacts", "IMPORT-IMPLEMENTATION-PLAN-001", "references", "template", "PrimeClassy-Import-Template.xlsx")
+	path := "approved_template.xlsx"
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -230,7 +232,7 @@ func TestReadXLSXRejectsExcessiveOOXMLNestingBeforeWorkbookParsing(t *testing.T)
 
 func tokenExhaustionXLSX(t testing.TB) []byte {
 	t.Helper()
-	path := filepath.Join("..", "..", "..", "docs", "design-artifacts", "IMPORT-IMPLEMENTATION-PLAN-001", "references", "template", "PrimeClassy-Import-Template.xlsx")
+	path := "approved_template.xlsx"
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -273,7 +275,7 @@ func BenchmarkReadXLSXRejectsTokenExhaustion(b *testing.B) {
 }
 
 func BenchmarkReadApprovedExampleXLSX(b *testing.B) {
-	path := filepath.Join("..", "..", "..", "docs", "design-artifacts", "IMPORT-IMPLEMENTATION-PLAN-001", "references", "template", "PrimeClassy-Import-Template-Example.xlsx")
+	path := "approved_example_template.xlsx"
 	data, err := os.ReadFile(path)
 	if err != nil {
 		b.Fatal(err)
@@ -307,7 +309,7 @@ func BenchmarkReadXLSXCapacityRows(b *testing.B) {
 
 func capacityWorkbook(tb testing.TB, orders int) []byte {
 	tb.Helper()
-	path := filepath.Join("..", "..", "..", "docs", "design-artifacts", "IMPORT-IMPLEMENTATION-PLAN-001", "references", "template", "PrimeClassy-Import-Template.xlsx")
+	path := "approved_template.xlsx"
 	data, err := os.ReadFile(path)
 	if err != nil {
 		tb.Fatal(err)
@@ -338,7 +340,7 @@ func capacityWorkbook(tb testing.TB, orders int) []byte {
 }
 
 func TestReadXLSXRejectsMacroAndExternalLinks(t *testing.T) {
-	path := filepath.Join("..", "..", "..", "docs", "design-artifacts", "IMPORT-IMPLEMENTATION-PLAN-001", "references", "template", "PrimeClassy-Import-Template.xlsx")
+	path := "approved_template.xlsx"
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -358,7 +360,7 @@ func TestReadXLSXRejectsMacroAndExternalLinks(t *testing.T) {
 }
 
 func TestReadXLSXRejectsWorkbookExternalReferences(t *testing.T) {
-	path := filepath.Join("..", "..", "..", "docs", "design-artifacts", "IMPORT-IMPLEMENTATION-PLAN-001", "references", "template", "PrimeClassy-Import-Template.xlsx")
+	path := "approved_template.xlsx"
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -400,7 +402,7 @@ func TestReadXLSXRejectsWorkbookExternalReferences(t *testing.T) {
 }
 
 func TestReadXLSXRejectsAdversarialPackageAndCellPayloads(t *testing.T) {
-	path := filepath.Join("..", "..", "..", "docs", "design-artifacts", "IMPORT-IMPLEMENTATION-PLAN-001", "references", "template", "PrimeClassy-Import-Template.xlsx")
+	path := "approved_template.xlsx"
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -441,7 +443,7 @@ func TestReadXLSXRejectsAdversarialPackageAndCellPayloads(t *testing.T) {
 }
 
 func TestReadXLSXRejectsFormulaAndOverwideWorksheet(t *testing.T) {
-	path := filepath.Join("..", "..", "..", "docs", "design-artifacts", "IMPORT-IMPLEMENTATION-PLAN-001", "references", "template", "PrimeClassy-Import-Template.xlsx")
+	path := "approved_template.xlsx"
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -479,8 +481,7 @@ func TestReadXLSXRejectsFormulaAndOverwideWorksheet(t *testing.T) {
 }
 
 func FuzzReadXLSXDoesNotPanic(f *testing.F) {
-	root := filepath.Join("..", "..", "..", "docs", "design-artifacts", "IMPORT-IMPLEMENTATION-PLAN-001", "references", "template")
-	base, err := os.ReadFile(filepath.Join(root, "PrimeClassy-Import-Template.xlsx"))
+	base, err := os.ReadFile("approved_template.xlsx")
 	if err != nil {
 		f.Fatalf("read approved blank workbook seed: %v", err)
 	}

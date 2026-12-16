@@ -55,6 +55,7 @@ const errorMessage = ref('')
 const successMessage = ref('')
 
 const filters = ref({
+  customer_name: '',
   delivery_date: '',
   province_id: '',
   regency_id: '',
@@ -83,6 +84,7 @@ async function loadRegions() {
   regionsLoading.value = true
   try {
     regionOptions.value = await listDispatchRegionOptions({
+      customer_name: filters.value.customer_name.trim() || undefined,
       delivery_date: filters.value.delivery_date || undefined,
       paid: filters.value.paid || undefined,
       province_id: filters.value.province_id || undefined,
@@ -227,6 +229,7 @@ async function load(page = 1) {
   errorMessage.value = ''
   try {
     const { rows: r, meta: m } = await listDispatchQueue(page, {
+      customer_name: filters.value.customer_name.trim() || undefined,
       delivery_date: filters.value.delivery_date || undefined,
       province_id: filters.value.province_id || undefined,
       regency_id: filters.value.regency_id || undefined,
@@ -280,7 +283,9 @@ async function assign(row: DispatchRow) {
   successMessage.value = ''
   try {
     await assignCourier(row.shipment_id, Number(courierId))
-    successMessage.value = 'Kurir ditugaskan. Order keluar dari antrean dispatch.'
+    successMessage.value = row.courier_id
+      ? 'Kurir berhasil diubah.'
+      : 'Kurir ditugaskan. Order keluar dari antrean dispatch.'
     delete selectedCourier.value[row.shipment_id]
     await load(meta.value.current_page)
   } catch (e) {
@@ -495,6 +500,12 @@ onMounted(() => {
          a specific value, and changing a parent resets all deeper selections. -->
     <div class="mb-4 flex flex-wrap items-end gap-3 rounded-2xl border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-900">
       <AgentPicker v-if="isSuperAdmin" v-model="agentId" :allow-all="false" label="Agen" @update:model-value="onAgentChange" />
+      <label v-if="isKoordinator" class="flex flex-col gap-1 text-xs text-stone-500">
+        Nama konsumen
+        <input v-model="filters.customer_name" data-testid="dispatch-customer-search" type="search" maxlength="100"
+          placeholder="Cari nama konsumen" @keyup.enter="applyFilters"
+          class="rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-sm dark:border-stone-700 dark:bg-stone-950" />
+      </label>
       <label class="flex flex-col gap-1 text-xs text-stone-500">
         Tanggal kirim
         <input v-model="filters.delivery_date" type="date"
@@ -621,6 +632,9 @@ onMounted(() => {
         </ul>
 
         <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3 dark:border-stone-800">
+          <p v-if="isKoordinator && row.courier" class="w-full text-xs text-stone-500 dark:text-stone-400">
+            Kurir saat ini: <b>{{ row.courier.name }}</b>
+          </p>
           <!-- REM-001/002: warehouse demand of this order + the Koordinator's request to Gudang. -->
           <p v-if="row.fulfillment" class="w-full text-xs text-stone-500">
             Barang diterima: <b>{{ row.fulfillment.accepted_qty }}</b> · outstanding di Gudang: <b>{{ row.fulfillment.outstanding_qty }}</b>
@@ -638,14 +652,14 @@ onMounted(() => {
             <option v-for="c in couriers" :key="c.id" :value="c.id">{{ c.name }}</option>
           </select>
           <AppButton v-if="isKoordinator" size="sm" :disabled="!selectedCourier[row.shipment_id] || assigningShipmentId !== null" @click="assign(row)">
-            {{ assigningShipmentId === row.shipment_id ? 'Menugaskan...' : 'Tugaskan Kurir' }}
+            {{ assigningShipmentId === row.shipment_id ? 'Menyimpan...' : row.courier_id ? 'Ubah Kurir' : 'Tugaskan Kurir' }}
           </AppButton>
           <!-- UAT-006: explicit self-assignment for the Koordinator — separate from assigning another
                courier. Calls the existing canonical contract (courier_id: 0 sentinel); the server
                resolves the Koordinator's own executor profile, validates eligibility under lock, and
                the shipment then appears in Pengiriman Saya. -->
           <AppButton
-            v-if="isKoordinator && row.self_assignable"
+            v-if="isKoordinator && row.self_assignable && !row.courier_id"
             size="sm"
             variant="secondary"
             :disabled="assigningShipmentId !== null"

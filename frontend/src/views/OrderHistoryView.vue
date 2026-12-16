@@ -16,6 +16,7 @@ const loading = ref(true)
 const auth = useAuthStore()
 /** Filters are a staff surface (Admin/Keuangan/Sales/Korsal/…); konsumen keeps the plain history. */
 const showFilters = computed(() => !auth.isKonsumen && auth.user?.role !== 'gudang')
+const showSalesFilter = computed(() => auth.user?.role === 'admin' || auth.user?.role === 'korsal')
 const STATUS_OPTIONS = ['diterima', 'diproses', 'dikirim', 'terkirim', 'pengembalian', 'kembali', 'dibatalkan']
 // Status Pelunasan = canonical orders.payment_status (rejected transfer proof => 'failed').
 const SETTLEMENT_OPTIONS: { value: string; label: string }[] = [
@@ -25,8 +26,8 @@ const SETTLEMENT_OPTIONS: { value: string; label: string }[] = [
   { value: 'paid', label: 'Lunas' },
   { value: 'failed', label: 'Ditolak / gagal' },
 ]
-const filters = ref<Required<Pick<OrderListFilters, 'status' | 'payment_status' | 'search' | 'delivery_date' | 'province_id' | 'regency_id' | 'district_id' | 'village_id'>> & { paid: '' | 'paid' | 'unpaid' }>({
-  status: '', payment_status: '', search: '', delivery_date: '', province_id: '', regency_id: '', district_id: '', village_id: '', paid: '',
+const filters = ref<Required<Pick<OrderListFilters, 'status' | 'payment_status' | 'search' | 'sales_name' | 'delivery_date' | 'province_id' | 'regency_id' | 'district_id' | 'village_id'>> & { paid: '' | 'paid' | 'unpaid' }>({
+  status: '', payment_status: '', search: '', sales_name: '', delivery_date: '', province_id: '', regency_id: '', district_id: '', village_id: '', paid: '',
 })
 const regionOptions = ref<OrderRegionOptions>({ provinces: [], regencies: [], districts: [], villages: [] })
 
@@ -47,7 +48,7 @@ function onProvinceChange() { filters.value.regency_id = ''; filters.value.distr
 function onRegencyChange() { filters.value.district_id = ''; filters.value.village_id = ''; void loadRegions() }
 function onDistrictChange() { filters.value.village_id = ''; void loadRegions() }
 function resetFilters() {
-  filters.value = { status: '', payment_status: '', search: '', delivery_date: '', province_id: '', regency_id: '', district_id: '', village_id: '', paid: '' }
+  filters.value = { status: '', payment_status: '', search: '', sales_name: '', delivery_date: '', province_id: '', regency_id: '', district_id: '', village_id: '', paid: '' }
   void loadRegions()
   void load()
 }
@@ -88,6 +89,7 @@ const PAYMENT_STYLES: Record<'paid' | 'pending' | 'unpaid', string> = {
 
     <form v-if="showFilters" class="mb-4 grid gap-2 rounded-2xl border border-stone-200 bg-white p-3 text-xs sm:grid-cols-3 dark:border-stone-800 dark:bg-stone-900" @submit.prevent="load()">
       <input v-model="filters.search" type="search" placeholder="Cari no. order / penerima" class="rounded-lg border border-stone-200 bg-white px-2 py-1.5 dark:border-stone-700 dark:bg-stone-950" />
+      <input v-if="showSalesFilter" v-model="filters.sales_name" type="search" placeholder="Cari nama Sales" data-testid="orders-sales-filter" class="rounded-lg border border-stone-200 bg-white px-2 py-1.5 dark:border-stone-700 dark:bg-stone-950" />
       <select v-model="filters.status" class="rounded-lg border border-stone-200 bg-white px-2 py-1.5 dark:border-stone-700 dark:bg-stone-950">
         <option value="">Status Order: semua</option>
         <option v-for="st in STATUS_OPTIONS" :key="st" :value="st">{{ orderStatusLabel(st) }}</option>

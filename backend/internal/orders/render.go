@@ -254,6 +254,7 @@ func renderItems(items []Item, viewer Viewer, withShipment bool) []any {
 			"status":                  item.Status,
 			"requested_delivery_date": renderDate(item.RequestedDate),
 			"shipment_id":             nullableInt(item.ShipmentID),
+			"reschedule_allowed":      item.RescheduleAllowed,
 		}
 		// Loaded shipment context (R-03): only when the calling controller loaded items.shipment
 		// (show/cancel), never on the fresh-create payload.

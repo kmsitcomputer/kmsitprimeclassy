@@ -447,8 +447,10 @@ export default {
     rescheduleSplitNote: 'The rest stays on the original date as a separate line with its own courier.',
     newDeliveryDate: 'New delivery date',
     assignCourierLabel: 'Assign courier',
+    currentCourier: 'Current courier',
     chooseCourier: '— Choose courier —',
     assignCourierButton: 'Assign',
+    changeCourierButton: 'Change courier',
     // UAT-005 LOCKED: the Shipment is the delivery-date unit; every dispatch card / Print Resi
     // row is labelled with its canonical delivery date.
     shipmentDeliveryLabel: 'Shipment delivery: {date}',

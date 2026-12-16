@@ -80,6 +80,18 @@ func dispatchEligibleOrders(q url.Values, agentID int64) (string, []any) {
 			where = append(where, "o.payment_status IN ('unpaid','pending_verification','partially_paid')")
 		}
 	}
+	if customerName := strings.TrimSpace(q.Get("customer_name")); customerName != "" {
+		if len([]rune(customerName)) > 100 {
+			customerName = string([]rune(customerName)[:100])
+		}
+		like := "%" + customerName + "%"
+		where = append(where, `(o.buyer_name_snapshot LIKE ? OR EXISTS(
+			SELECT 1 FROM users ku WHERE ku.id = o.konsumen_id AND ku.agent_id = o.agent_id AND ku.name LIKE ?
+		) OR EXISTS(
+			SELECT 1 FROM crm_customers cc WHERE cc.id = o.crm_customer_id AND cc.agent_id = o.agent_id AND cc.name LIKE ?
+		))`)
+		args = append(args, like, like, like)
+	}
 	return strings.Join(where, " AND "), args
 }
 
