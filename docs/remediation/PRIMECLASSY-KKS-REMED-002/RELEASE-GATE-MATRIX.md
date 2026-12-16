@@ -5,7 +5,7 @@
 | Role mapping, conversion API/service, same-branch authorization | PASS | Commits `113d96f`, `3af2010`; scoped tests |
 | Cross-Agent and cross-Korsal object scope | PASS | User/order query fixes and regression tests |
 | Additive migration | PASS | Migration 004 applied in DEV; recorded in Go migration table |
-| Scoped backend tests | PASS | Users, auth, inventory, orders, reporting, API, CRM, courier packages on `primeclassy_testing` |
+| Scoped backend tests | PASS | Users/auth/inventory/orders/reporting/API/CRM/courier packages on `primeclassy_testing`; after baseline merge dispatch/orders unit and dispatch DB integration tests passed |
 | Conversion persistence integration | PASS | Real DB integration test in existing API container, `primeclassy_testing` |
 | Frontend static validation/build | PASS | Re-run after baseline merge: `npm run type-check`; `npm run build-only` |
 | DEV deploy and health smoke | PASS | API `/healthz`, `/up`, SPA HTTP 200, worker running |

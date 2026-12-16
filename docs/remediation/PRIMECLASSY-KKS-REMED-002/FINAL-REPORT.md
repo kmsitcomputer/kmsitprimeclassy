@@ -17,7 +17,8 @@ Base recorded before consolidation: `21071a0`
 ## Verification evidence
 
 - Reconciled and merged the ten-commit `21071a0..60f736d` dispatch/order baseline into `main` as `6a9b7f6`, preserving KKS filters in `orders/read.go`; pushed to `origin/main`. Per-file mapping is in `SOURCE-RECONCILIATION-MATRIX.md`.
-- Scoped Go packages: `go test -p 1 ./internal/users ./internal/auth ./internal/inventory ./internal/orders ./internal/reporting ./internal/api ./internal/crm ./internal/courier` — PASS against `primeclassy_testing`.
+- Scoped Go packages: `go test -p 1 ./internal/users ./internal/auth ./internal/inventory ./internal/orders ./internal/reporting ./internal/api ./internal/crm ./internal/courier` — PASS against `primeclassy_testing` (pre-baseline merge); after merge, `GO_ENV_FILE=/tmp/kks-no-test-env go test -p 1 ./internal/dispatch ./internal/orders` — PASS for scoped unit tests.
+- Real-database dispatch integration tests `TestCoordinatorCanReassignPendingShipmentBeforeDispatch` and preserved Owner regression `TestOwnerCoordinatorSelfAssignmentAndRecipientFilter` — PASS inside the existing API container against `primeclassy_testing`.
 - Real-database conversion integration test: `TestKorsalToKKSConversionPreservesIdentityAndProvisionsEmptySub` — PASS inside the existing API container, against `primeclassy_testing`.
 - Frontend `npm run type-check` — PASS; `npm run build-only` — PASS (existing large-chunk warning). Re-run after integrating `60f736d`.
 - DEV additive role migration applied; migration 004 recorded and exactly one `kurir-sub` role present. API health and SPA HTTP smoke passed; worker was running and API/worker log tail had no ERROR/panic/fatal.
