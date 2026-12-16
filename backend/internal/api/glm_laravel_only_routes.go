@@ -65,17 +65,17 @@ func (s *Server) registerGLMLaravelOnlyRoutes() {
 
 	// Delivery-refusal write paths (REM-003 reverse custody): hand-back is the shipment EXECUTOR's;
 	// receive + disposition are the branch Koordinator's. Verified Laravel split (api_v1.php:316-326).
-	s.mux.Handle("POST /api/v1/delivery-refusals/{refusal}/hand-back", chain(http.HandlerFunc(s.handleRefusalHandBack), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin,kurir,sales-kurir-sub,koordinator-kurir")))
+	s.mux.Handle("POST /api/v1/delivery-refusals/{refusal}/hand-back", chain(http.HandlerFunc(s.handleRefusalHandBack), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin,kurir,sales-kurir-sub,korsal-kurir-sub,koordinator-kurir")))
 	s.mux.Handle("POST /api/v1/delivery-refusals/{refusal}/receive", chain(http.HandlerFunc(s.handleRefusalReceive), RequireAuth, s.RequireAgentLinked, RequireRole("koordinator-kurir")))
 	s.mux.Handle("POST /api/v1/delivery-refusals/{refusal}/disposition", chain(http.HandlerFunc(s.handleRefusalDispose), RequireAuth, s.RequireAgentLinked, RequireRole("koordinator-kurir")))
 
 	// Shipment status transitions — route gate super_admin,agen,admin,kurir,sales-kurir-sub,
 	// koordinator-kurir; ShipmentPolicy::updateStatus executor rules live in the service.
-	shipGate := RequireRole("super_admin,agen,admin,kurir,sales-kurir-sub,koordinator-kurir")
+	shipGate := RequireRole("super_admin,agen,admin,kurir,sales-kurir-sub,korsal-kurir-sub,koordinator-kurir")
 	koordGate := RequireRole("koordinator-kurir")
 	s.mux.Handle("PATCH /api/v1/shipments/{shipment}/expedition-handover", chain(http.HandlerFunc(s.handleExpeditionHandover), RequireAuth, s.RequireAgentLinked, koordGate))
 	s.mux.Handle("POST /api/v1/shipments/{shipment}/expedition-handover", chain(http.HandlerFunc(s.handleExpeditionHandoverSpoofed), RequireAuth, s.RequireAgentLinked, koordGate))
-	receiptGate := RequireRole("super_admin,agen,admin,kurir,sales-kurir-sub,koordinator-kurir")
+	receiptGate := RequireRole("super_admin,agen,admin,kurir,sales-kurir-sub,korsal-kurir-sub,koordinator-kurir")
 	s.mux.Handle("GET /api/v1/shipments/{shipment}/receipt", chain(http.HandlerFunc(s.handleShipmentReceipt), RequireAuth, s.RequireAgentLinked, receiptGate))
 	s.mux.Handle("POST /api/v1/shipments/{shipment}/items/{orderItem}/refuse", chain(http.HandlerFunc(s.handleShipmentItemRefuse), RequireAuth, s.RequireAgentLinked, shipGate))
 	dvGate := RequireRole("super_admin,admin")
@@ -87,7 +87,7 @@ func (s *Server) registerGLMLaravelOnlyRoutes() {
 	s.mux.Handle("PATCH /api/v1/return-items/{item}/courier", chain(http.HandlerFunc(s.handleReturnItemAssignCourier), RequireAuth, s.RequireAgentLinked, retGate))
 
 	// Kurir's own dashboard surfaces (assignment-only; scoped to own branch + own Courier profile).
-	kurirAllGate := RequireRole("kurir,sales-kurir-sub,koordinator-kurir")
+	kurirAllGate := RequireRole("kurir,sales-kurir-sub,korsal-kurir-sub,koordinator-kurir")
 	s.mux.Handle("GET /api/v1/kurir/orders", chain(http.HandlerFunc(s.handleKurirOrders), RequireAuth, s.RequireAgentLinked, kurirAllGate))
 	kurirGate := RequireRole("kurir")
 	s.mux.Handle("GET /api/v1/kurir/returns", chain(http.HandlerFunc(s.handleKurirReturns), RequireAuth, s.RequireAgentLinked, kurirGate))
