@@ -82,7 +82,7 @@ func attributedToSellerSQL(ordersAlias string, sellerID int64) (string, []any) {
 // their own downline.
 func (s *Service) scopeUsersAgentKorsal(actor Actor, q url.Values) ([]string, []any) {
 	where, args := s.scopeUsersAgent(actor, q)
-	if actor.Role == "korsal" && actor.AgentID != nil {
+	if actor.Role == "korsal" || actor.Role == "korsal-kurir-sub" {
 		where = append(where, "users.korsal_id = ?")
 		args = append(args, actor.ID)
 	}
@@ -94,13 +94,13 @@ func (s *Service) scopeUsersAgentKorsal(actor Actor, q url.Values) ([]string, []
 // a korsal with zero activity still appears.
 func (s *Service) KorsalRoster(ctx context.Context, actor Actor, q url.Values, page, perPage int) ([]map[string]any, map[string]int, error) {
 	orderStats, orderArgs := attributedOrdersSQL(q)
-	orderStatsSub := `SELECT CASE WHEN sr.slug = 'korsal' THEN su.id ELSE su.korsal_id END AS korsal_id,
-			COUNT(DISTINCT CASE WHEN sr.slug <> 'korsal' THEN att.referrer_id END) AS active_sales_count,
+	orderStatsSub := `SELECT CASE WHEN sr.slug IN ('korsal','korsal-kurir-sub') THEN su.id ELSE su.korsal_id END AS korsal_id,
+			COUNT(DISTINCT CASE WHEN sr.slug NOT IN ('korsal','korsal-kurir-sub') THEN att.referrer_id END) AS active_sales_count,
 			COUNT(DISTINCT att.order_id) AS transaction_count
 		 FROM (` + orderStats + `) att
 		 JOIN users su ON su.id = att.referrer_id
 		 JOIN roles sr ON sr.id = su.role_id
-		 GROUP BY CASE WHEN sr.slug = 'korsal' THEN su.id ELSE su.korsal_id END
+		 GROUP BY CASE WHEN sr.slug IN ('korsal','korsal-kurir-sub') THEN su.id ELSE su.korsal_id END
 		 HAVING korsal_id IS NOT NULL`
 	feeStatsSub := `SELECT su.korsal_id, SUM(commissions.amount) AS total_sales_fee
 		 FROM commissions
@@ -109,7 +109,7 @@ func (s *Service) KorsalRoster(ctx context.Context, actor Actor, q url.Values, p
 		 GROUP BY su.korsal_id`
 
 	scope, sargs := s.scopeUsersAgent(actor, q)
-	where := []string{"r.slug = 'korsal'", "users.deleted_at IS NULL"}
+	where := []string{"r.slug IN ('korsal','korsal-kurir-sub')", "users.deleted_at IS NULL"}
 	where = append(where, scope...)
 	args := append([]any{}, sargs...)
 	if v := q.Get("search"); v != "" {
@@ -678,7 +678,7 @@ func (s *Service) CrmVisits(ctx context.Context, actor Actor, q url.Values) (map
 	case "sales", "sales-kurir-sub":
 		custScope = append(custScope, "c.owner_user_id = ?")
 		custArgs = append(custArgs, actor.ID)
-	case "korsal":
+	case "korsal", "korsal-kurir-sub":
 		if actor.AgentID == nil {
 			return nil, ErrForbidden
 		}
@@ -840,7 +840,7 @@ func (s *Service) CrmVisits(ctx context.Context, actor Actor, q url.Values) (map
 	}, nil
 }
 
-const networkSellerRoles = "'agen','korsal','sales','sales-kurir-sub','sales-kurir'"
+const networkSellerRoles = "'agen','korsal','korsal-kurir-sub','sales','sales-kurir-sub','sales-kurir'"
 
 // NetworkTransactions ports NetworkTransactionReportService::report: ORDER-grained network totals with
 // TANPA SALES/KORSAL groups kept visible, grouped over distinct order ids (Owner 2026-10-29 §7).
@@ -851,7 +851,7 @@ func (s *Service) NetworkTransactions(ctx context.Context, actor Actor, q url.Va
 	}
 	base := `SELECT o.id, o.status, o.total_amount, o.paid_amount,
 			CASE WHEN buyer_roles.slug IN (` + networkSellerRoles + `) THEN buyers.id ELSE o.sales_id END AS sales_attr,
-			CASE WHEN buyer_roles.slug = 'korsal' THEN buyers.id ELSE o.korsal_id END AS korsal_attr,
+			CASE WHEN buyer_roles.slug IN ('korsal','korsal-kurir-sub') THEN buyers.id ELSE o.korsal_id END AS korsal_attr,
 			` + collectibleSQL("o") + ` AS collectible
 		 FROM orders o
 		 JOIN (` + filter + `) scoped ON scoped.id=o.id
@@ -944,7 +944,7 @@ func (s *Service) NetworkTransactions(ctx context.Context, actor Actor, q url.Va
 		})
 	}
 
-	seeSales := actor.Role == "super_admin" || actor.Role == "agen" || actor.Role == "admin" || actor.Role == "korsal"
+	seeSales := actor.Role == "super_admin" || actor.Role == "agen" || actor.Role == "admin" || actor.Role == "korsal" || actor.Role == "korsal-kurir-sub"
 	seeKorsal := actor.Role == "super_admin" || actor.Role == "agen" || actor.Role == "admin"
 	nameOf := func(ids map[int64]string, id *int64, fallback string) string {
 		if id == nil {
@@ -983,7 +983,7 @@ func (s *Service) NetworkTransactions(ctx context.Context, actor Actor, q url.Va
 		scope = "semua cabang"
 	case "agen", "admin":
 		scope = "cabang sendiri"
-	case "korsal":
+	case "korsal", "korsal-kurir-sub":
 		scope = "jaringan korsal sendiri"
 	}
 	return map[string]any{
@@ -1209,11 +1209,11 @@ func networkTransactionOrderQuery(actor Actor, q url.Values) (string, []any, err
 	case "sales", "sales-kurir-sub":
 		where = append(where, "CASE WHEN buyer_roles.slug IN ("+networkSellerRoles+") THEN buyers.id ELSE o.sales_id END = ?")
 		args = append(args, actor.ID)
-	case "korsal":
+	case "korsal", "korsal-kurir-sub":
 		if actor.AgentID == nil {
 			return "", nil, ErrForbidden
 		}
-		where = append(where, "o.agent_id = ?", "CASE WHEN buyer_roles.slug = 'korsal' THEN buyers.id ELSE o.korsal_id END = ?")
+		where = append(where, "o.agent_id = ?", "CASE WHEN buyer_roles.slug IN ('korsal','korsal-kurir-sub') THEN buyers.id ELSE o.korsal_id END = ?")
 		args = append(args, *actor.AgentID, actor.ID)
 	case "agen", "admin":
 		if actor.AgentID == nil {
@@ -1424,7 +1424,7 @@ func (s *Service) NetworkSummary(ctx context.Context, actor Actor, q url.Values)
 		}
 		return out
 	}
-	korsalCounts := countBy("'korsal'")
+	korsalCounts := countBy("'korsal','korsal-kurir-sub'")
 	salesCounts := countBy(sellerSlugs)
 	stockByAgent := s.stockQuantityByAgent(ctx, agentIDs)
 	feeByAgent := map[int64]float64{}
@@ -1581,7 +1581,7 @@ func (s *Service) NetworkSummary(ctx context.Context, actor Actor, q url.Values)
 	}
 
 	return map[string]any{
-		"korsal_count":           countRole("'korsal'"),
+		"korsal_count":           countRole("'korsal','korsal-kurir-sub'"),
 		"sales_count":            countRole(sellerSlugs),
 		"courier_count":          countRole("'kurir'"),
 		"sales_with_sales_count": salesWithSales,

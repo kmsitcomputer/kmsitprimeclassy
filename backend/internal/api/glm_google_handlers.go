@@ -126,7 +126,7 @@ func (s *Server) handleGoogleRedirect(w http.ResponseWriter, r *http.Request) {
 		if referral != "" {
 			var cnt int
 			_ = s.database.QueryRow(`SELECT COUNT(*) FROM users u JOIN roles r ON r.id = u.role_id
-				WHERE r.slug IN ('agen','korsal','sales','sales-kurir-sub') AND u.status = 'active'
+				WHERE r.slug IN ('agen','korsal','korsal-kurir-sub','sales','sales-kurir-sub','sales-kurir') AND u.status = 'active'
 				AND u.referral_code = ?`, referral).Scan(&cnt)
 			if cnt == 0 {
 				s.googleToSpa(w, r, googlePathFor(mode), url.Values{"google_error": {"invalid_referral"}})

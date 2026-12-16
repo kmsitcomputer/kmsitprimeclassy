@@ -37,7 +37,9 @@ func CommissionRoles(role string) []string {
 		return []string{"sales"}
 	case "kurir", "koordinator-kurir":
 		return []string{"courier"}
-	case "sales-kurir-sub":
+	case "sales-kurir-sub", "korsal-kurir-sub":
+		// Sales-ledger rows for their own/attribution entitlements, plus courier-ledger rows for the
+		// self_sub deliveries they execute themselves (ODL-KKS-009: no new rate, no new ledger role).
 		return []string{"sales", "courier"}
 	default:
 		return nil
@@ -67,7 +69,7 @@ func (s *Service) commissionScope(actor Actor, agentFilter string) (string, []an
 		}
 		predicate += " AND EXISTS (SELECT 1 FROM users bu WHERE bu.id=c.beneficiary_user_id AND bu.agent_id=?)"
 		args = append(args, *actor.AgentID)
-	case "korsal":
+	case "korsal", "korsal-kurir-sub":
 		predicate += " AND (c.beneficiary_user_id=? OR EXISTS (SELECT 1 FROM users bu WHERE bu.id=c.beneficiary_user_id AND bu.korsal_id=?))"
 		args = append(args, actor.ID, actor.ID)
 	default:
@@ -183,7 +185,7 @@ func (s *Service) Transactions(ctx context.Context, actor Actor, q url.Values) (
 	appendFilter(&where, &args, "sh.courier_id=?", q.Get("courier_id"), q.Get("courier_id") != "")
 	appendFilter(&where, &args, "o.korsal_id=?", q.Get("korsal_id"), q.Get("korsal_id") != "")
 	if q.Get("sales_id") != "" {
-		where = append(where, `CASE WHEN buyer_roles.slug IN ('agen','korsal','sales','sales-kurir-sub','sales-kurir')
+		where = append(where, `CASE WHEN buyer_roles.slug IN ('agen','korsal','korsal-kurir-sub','sales','sales-kurir-sub','sales-kurir')
 			THEN buyers.id ELSE COALESCE(o.sales_id,o.korsal_id,o.agent_id) END=?`)
 		args = append(args, q.Get("sales_id"))
 	}
@@ -204,10 +206,10 @@ func (s *Service) Transactions(ctx context.Context, actor Actor, q url.Values) (
 		COALESCE(DATE_FORMAT(i.requested_delivery_date,'%d/%m/%Y'),'-'),
 		COALESCE(NULLIF(CASE WHEN sh.delivery_mode='self_sub' THEN self_user.name ELSE courier.name END,''),'-'),
 		o.status,
-		COALESCE(CASE WHEN buyer_roles.slug IN ('agen','korsal','sales','sales-kurir-sub','sales-kurir') THEN buyers.name ELSE COALESCE(sales.name,korsal.name,agent.name) END,'-'),
-		COALESCE(CASE WHEN buyer_roles.slug='agen' THEN NULL WHEN buyer_roles.slug='korsal' THEN buyers.name ELSE korsal.name END,'-'),
+		COALESCE(CASE WHEN buyer_roles.slug IN ('agen','korsal','korsal-kurir-sub','sales','sales-kurir-sub','sales-kurir') THEN buyers.name ELSE COALESCE(sales.name,korsal.name,agent.name) END,'-'),
+		COALESCE(CASE WHEN buyer_roles.slug='agen' THEN NULL WHEN buyer_roles.slug IN ('korsal','korsal-kurir-sub') THEN buyers.name ELSE korsal.name END,'-'),
 		o.agent_id,
-		CASE WHEN buyer_roles.slug IN ('agen','korsal','sales','sales-kurir-sub','sales-kurir') THEN buyers.id ELSE COALESCE(o.sales_id,o.korsal_id,o.agent_id) END,
+		CASE WHEN buyer_roles.slug IN ('agen','korsal','korsal-kurir-sub','sales','sales-kurir-sub','sales-kurir') THEN buyers.id ELSE COALESCE(o.sales_id,o.korsal_id,o.agent_id) END,
 		courier.id,
 		o.sales_id,
 		o.korsal_id
@@ -264,12 +266,12 @@ func (s *Service) DashboardSummary(ctx context.Context, actor Actor, q url.Value
 	filter := []string{scope}
 	appendFilter(&filter, &args, "o.created_at >= ?", q.Get("from")+" 00:00:00", q.Get("from") != "")
 	appendFilter(&filter, &args, "o.created_at < DATE_ADD(?, INTERVAL 1 DAY)", q.Get("to"), q.Get("to") != "")
-	if actor.Role == "korsal" {
+	if actor.Role == "korsal" || actor.Role == "korsal-kurir-sub" {
 		filter = append(filter, "(o.korsal_id=? OR o.konsumen_id=? OR o.konsumen_id IN (SELECT id FROM users WHERE korsal_id=?))")
 		args = append(args, actor.ID, actor.ID, actor.ID)
 	} else if actor.Role == "sales" || actor.Role == "sales-kurir-sub" {
 		filter = append(filter, `(o.konsumen_id=? OR (o.sales_id=? AND o.konsumen_id NOT IN
-			(SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id WHERE r.slug IN ('agen','korsal','sales','sales-kurir-sub','sales-kurir'))))`)
+			(SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id WHERE r.slug IN ('agen','korsal','korsal-kurir-sub','sales','sales-kurir-sub','sales-kurir'))))`)
 		args = append(args, actor.ID, actor.ID)
 	}
 	where := strings.Join(filter, " AND ")
@@ -279,7 +281,7 @@ func (s *Service) DashboardSummary(ctx context.Context, actor Actor, q url.Value
 		COUNT(DISTINCT o.konsumen_id) FROM orders o WHERE `+where, args...).Scan(&orders, &revenue, &customers); err != nil {
 		return nil, err
 	}
-	if actor.Role != "korsal" && actor.Role != "sales" && actor.Role != "sales-kurir-sub" {
+	if actor.Role != "korsal" && actor.Role != "korsal-kurir-sub" && actor.Role != "sales" && actor.Role != "sales-kurir-sub" {
 		scopeAgent := ""
 		roleArgs := []any{}
 		if actor.Role != "super_admin" {
@@ -324,7 +326,7 @@ func reportOrderScope(actor Actor, agentFilter string) (string, []any, error) {
 			return "", nil, ErrForbidden
 		}
 		return "o.agent_id=?", []any{*actor.AgentID}, nil
-	case "korsal":
+	case "korsal", "korsal-kurir-sub":
 		if actor.AgentID == nil {
 			return "", nil, ErrForbidden
 		}

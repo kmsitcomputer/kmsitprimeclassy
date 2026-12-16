@@ -194,7 +194,7 @@ func KorsalNameFor(ctx context.Context, q queryer, u *User) *string {
 	var name string
 	err := q.QueryRowContext(ctx, `SELECT u.name FROM users u
 		JOIN roles r ON r.id = u.role_id
-		WHERE u.id = ? AND u.deleted_at IS NULL AND u.agent_id <=> ? AND r.slug IN ('korsal')`,
+		WHERE u.id = ? AND u.deleted_at IS NULL AND u.agent_id <=> ? AND r.slug IN ('korsal','korsal-kurir-sub')`,
 		*u.KorsalID, nullable(u.AgentID)).Scan(&name)
 	if err != nil {
 		return nil

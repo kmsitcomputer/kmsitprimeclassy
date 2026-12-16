@@ -1225,7 +1225,7 @@ func (s *Server) sheetsDatasetQuery(ctx context.Context, dataset string, agentID
 		}
 	case "korsal":
 		q = `SELECT u.id, u.name, u.status FROM users u JOIN roles r ON r.id = u.role_id
-			WHERE r.slug = 'korsal' AND u.deleted_at IS NULL`
+			WHERE r.slug IN ('korsal','korsal-kurir-sub') AND u.deleted_at IS NULL`
 		if agentID.Valid {
 			q += ` AND u.agent_id = ?`
 			args = append(args, agentID.Int64)
@@ -1323,10 +1323,10 @@ func (s *Server) sheetsDatasetQuery(ctx context.Context, dataset string, agentID
 			COALESCE(DATE_FORMAT(i.requested_delivery_date, '%d/%m/%Y'), '-') AS delivery_date,
 			COALESCE(NULLIF(CASE WHEN sh.delivery_mode = 'self_sub' THEN self_delivered_users.name ELSE c.name END, ''), '-') AS courier,
 			o.status AS order_status, i.status AS item_status,
-			COALESCE(CASE WHEN customer_roles.slug IN ('agen','korsal','sales','sales-kurir-sub','sales-kurir')
+			COALESCE(CASE WHEN customer_roles.slug IN ('agen','korsal','korsal-kurir-sub','sales','sales-kurir-sub','sales-kurir')
 				THEN customers.name ELSE COALESCE(sales_users.name, korsal_users.name, agent_users.name) END, '-') AS sales,
 			COALESCE(CASE WHEN customer_roles.slug = 'agen' THEN NULL
-				WHEN customer_roles.slug = 'korsal' THEN customers.name ELSE korsal_users.name END, '-') AS korsal
+				WHEN customer_roles.slug IN ('korsal','korsal-kurir-sub') THEN customers.name ELSE korsal_users.name END, '-') AS korsal
 			FROM order_items i
 			JOIN orders o ON o.id = i.order_id
 			LEFT JOIN shipments sh ON sh.id = i.shipment_id

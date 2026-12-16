@@ -296,7 +296,7 @@ func ReferralPreview(ctx context.Context, d *db.DB, rawCode string) (map[string]
 		FROM users u JOIN roles r ON r.id = u.role_id
 		LEFT JOIN agent_profiles ap ON ap.user_id = u.agent_id
 		WHERE u.referral_code = ? AND u.status = 'active' AND u.deleted_at IS NULL
-			AND r.slug IN ('agen','korsal','sales','sales-kurir-sub','sales-kurir') LIMIT 1`, code).
+			AND r.slug IN ('agen','korsal','korsal-kurir-sub','sales','sales-kurir-sub','sales-kurir') LIMIT 1`, code).
 		Scan(&name, &storeName)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrReferralCodeNotFound

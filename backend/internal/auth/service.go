@@ -357,7 +357,7 @@ func (s *Service) resolveReferralChain(ctx context.Context, tx *sql.Tx, code str
 	err := tx.QueryRowContext(ctx, `SELECT u.id, r.slug, u.agent_id, u.korsal_id
 		FROM users u JOIN roles r ON r.id = u.role_id
 		WHERE u.referral_code = ? AND u.status = 'active' AND u.deleted_at IS NULL
-			AND r.slug IN ('agen','korsal','sales','sales-kurir-sub','sales-kurir')
+			AND r.slug IN ('agen','korsal','korsal-kurir-sub','sales','sales-kurir-sub','sales-kurir')
 		LIMIT 1`, code).Scan(&referrerID, &roleSlug, &agentID, &korsalID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, &httpx.Error{

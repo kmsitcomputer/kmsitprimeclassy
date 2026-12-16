@@ -911,7 +911,7 @@ func (s *Server) handleTransactionImportResolution(w http.ResponseWriter, r *htt
 			writeError(w, r, httpx.NewError(http.StatusUnprocessableEntity, "ID atribusi kanonis tidak valid."))
 			return
 		}
-		roles := "r.slug='korsal'"
+		roles := "r.slug IN ('korsal','korsal-kurir-sub')"
 		if request.Field == "sales" {
 			roles = "r.slug IN ('sales','sales-kurir-sub')"
 		}

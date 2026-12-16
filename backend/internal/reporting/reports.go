@@ -26,7 +26,7 @@ func orderScopeReport(actor Actor, q url.Values) (string, []any, error) {
 		}
 		where = append(where, "orders.agent_id = ?")
 		args = append(args, *actor.AgentID)
-	case "korsal":
+	case "korsal", "korsal-kurir-sub":
 		if actor.AgentID == nil {
 			return "", nil, ErrForbidden
 		}
@@ -964,7 +964,7 @@ func (s *Service) scopeUsersAgent(actor Actor, q url.Values) ([]string, []any) {
 	}
 	where = append(where, "users.agent_id = ?")
 	args = append(args, *actor.AgentID)
-	if actor.Role == "korsal" {
+	if actor.Role == "korsal" || actor.Role == "korsal-kurir-sub" {
 		where = append(where, "users.korsal_id = ?")
 		args = append(args, actor.ID)
 	}
