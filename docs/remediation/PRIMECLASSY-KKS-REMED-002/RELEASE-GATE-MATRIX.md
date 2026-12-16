@@ -7,7 +7,7 @@
 | Additive migration | PASS | Migration 004 applied in DEV; recorded in Go migration table |
 | Scoped backend tests | PASS | Users/auth/inventory/orders/reporting/API/CRM/courier packages on `primeclassy_testing`; after baseline merge dispatch/orders unit and dispatch DB integration tests passed |
 | Conversion persistence integration | PASS | Real DB integration test in existing API container, `primeclassy_testing` |
-| Frontend static validation/build | PASS | Re-run after baseline merge: `npm run type-check`; `npm run build-only` |
+| Frontend static validation/build | PASS | `npm run type-check`, `npm run build-only`, plus 4 focused Vitest files / 56 tests PASS after merge |
 | DEV deploy and health smoke | PASS | API `/healthz`, `/up`, SPA HTTP 200, worker running |
 | DEV database backup/restore drill | PASS | Isolated restore; 131 tables, 11 roles, 580 orders; temp DB removed |
 | Production backup/restore drill | PARTIAL | Valid gzip restore, 131 tables; snapshot/live sampled counts differ because samples were not simultaneous |
