@@ -237,7 +237,7 @@ function mountDetail(orderId: number) {
     global: {
       stubs: {
         ShopLayout: { template: '<div class="shop-stub"><slot /></div>' },
-        GoogleMapView: true,
+        MapLibreMapView: true,
       },
     },
   })

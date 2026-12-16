@@ -34,7 +34,7 @@ onMounted(async () => {
 })
 
 function mapsUrl(agent: PublicAgentContact): string {
-  return `https://www.google.com/maps/search/?api=1&query=${agent.latitude},${agent.longitude}`
+  return `https://www.openstreetmap.org/?mlat=${agent.latitude}&mlon=${agent.longitude}#map=17/${agent.latitude}/${agent.longitude}`
 }
 
 const copiedIndex = ref<number | null>(null)

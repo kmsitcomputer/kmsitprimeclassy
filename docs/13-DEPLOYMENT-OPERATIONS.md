@@ -1,6 +1,6 @@
 # 13 — Deployment & Operations
 
-This document covers the Go-only local stack and data-safety boundaries. The Owner's scoped KKS mandate plus the 2026-12-17 Maps addendum authorize KKS/Vite Maps production deployment only after the stated preflight, backup/restore and rollback requirements pass. Laravel production is a read-only compatibility reference for Maps and must not be mutated. There is no Laravel or PHP deployment package in this repository, and this runbook does not provide an unrelated production cutover procedure.
+This document covers the Go-only local stack and data-safety boundaries. The Owner's KKS/Maps mandate authorizes the scoped KKS deployment after preflight, backup/restore and rollback requirements pass; the explicit MapLibre provider replacement is part of that same Vite Maps scope. Laravel production is a read-only compatibility reference for Maps and must not be mutated. There is no Laravel or PHP deployment package in this repository, and this runbook does not provide an unrelated production cutover procedure.
 
 ## Local services
 

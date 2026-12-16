@@ -13,7 +13,7 @@ vi.mock('@/api/regions', () => ({ listProvinces: vi.fn().mockResolvedValue([]), 
 vi.mock('@/api/users', () => ({ listUsers: vi.fn().mockResolvedValue({ items: [] }) }))
 vi.mock('@/layouts/ShopLayout.vue', () => ({ default: { template: '<div><slot /></div>' } }))
 vi.mock('@/components/checkout/AddressMapPicker.vue', () => ({ default: { template: '<div />' } }))
-vi.mock('@/components/maps/GoogleMapView.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/components/maps/MapLibreMapView.vue', () => ({ default: { template: '<div />' } }))
 import CheckoutView from '../CheckoutView.vue'
 type CheckoutSetupState = {
   selectedPaymentCode: string

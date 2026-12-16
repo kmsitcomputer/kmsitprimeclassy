@@ -14,12 +14,11 @@ import { listAddresses, createAddress } from '@/api/addresses'
 import { listProvinces, listRegencies, listDistricts, listVillages } from '@/api/regions'
 import { ApiError } from '@/api/client'
 import { formatRupiah } from '@/utils/format'
-import { isGoogleMapsConfigured } from '@/utils/googleMaps'
 import { secureUuid } from '@/utils/uuid'
 import { createLatestRequestGuard } from '@/utils/latestRequest'
 import PrimeFileUpload from '@/components/ui/PrimeFileUpload.vue'
 import AddressMapPicker from '@/components/checkout/AddressMapPicker.vue'
-import GoogleMapView from '@/components/maps/GoogleMapView.vue'
+import MapLibreMapView from '@/components/maps/MapLibreMapView.vue'
 import type {
   CheckoutStepsResponse,
   CheckoutQuote,
@@ -268,14 +267,11 @@ async function onMapPicked(picked: { lat: number; lng: number }) {
   }
 }
 
-// Available whenever Google Maps is configured — not tied to which shipping
-// method is active. Coordinates are always collected regardless of method
+// Available independently of shipping provider configuration. Coordinates are always collected regardless of method
 // (RajaOngkir's own destination mapping is separate, but the order snapshot
 // still records lat/lng); "Gunakan Lokasi Sekarang" alone was too easy to
 // mis-tap or have browser geolocation deny/fail, so a manual map picker is
 // offered as a second way to set the same two fields either way.
-const mapPickerEnabled = computed(() => isGoogleMapsConfigured())
-
 /* Cascading Provinsi -> Kota/Kabupaten -> Kecamatan -> Kelurahan selects. */
 const provinces = ref<RegionOption[]>([])
 const regencies = ref<RegionOption[]>([])
@@ -353,7 +349,7 @@ watch(shippingMethods, (methods) => {
   else if (methods.length === 0) selectedShippingMethod.value = null
 })
 
-/** Where "Pickup" actually is — the order's own agent's store (Google Maps only ever visualizes this; never used for a shipping-cost calculation). */
+/** Where "Pickup" actually is — the order's own agent's store (the map is visual-only; it never supplies shipping-cost calculations). */
 const pickupLocation = computed(() => stepsConfig.value?.pickup_location ?? null)
 
 /* ---------- Referral step: "order on behalf of a konsumen" picker (agen/korsal/sales only) ---------- */
@@ -813,22 +809,15 @@ async function refreshOrderStatus() {
               <textarea v-model="destination.address_line" rows="3" class="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950" />
             </div>
 
-            <!-- Google Maps picker/autocomplete — a second way to set the same lat/lng
-                 "Gunakan Lokasi Sekarang" below sets, available regardless of shipping
-                 method. Pre-fills its marker from whatever coordinate the form already
-                 has (a prior geolocation click, or re-entering this step). -->
+            <!-- OpenFreeMap/MapLibre picker — a second way to set lat/lng alongside GPS. -->
             <p class="text-xs text-stone-500">
               GPS: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" class="underline">© OpenStreetMap contributors</a>
             </p>
             <AddressMapPicker
-              v-if="mapPickerEnabled"
               :latitude="destination.latitude"
               :longitude="destination.longitude"
               @picked="onMapPicked"
             />
-            <p v-else class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800" role="status" data-testid="map-picker-unavailable">
-              {{ t('checkout.address.mapUnavailable') }}
-            </p>
 
             <div v-if="destination.latitude !== null" class="grid grid-cols-2 gap-3">
               <div>
@@ -989,21 +978,18 @@ async function refreshOrderStatus() {
             </template>
           </div>
 
-          <!-- Pickup: show where to collect — Google Maps for visual location only, never used for a shipping-cost calculation (Pickup is always Rp0). -->
+          <!-- Pickup: visual location only, never used for a shipping-cost calculation (Pickup is always Rp0). -->
           <div v-if="selectedShippingMethod === 'pickup' && pickupLocation" class="space-y-2 border-t border-stone-100 pt-3 dark:border-stone-800">
             <p class="text-sm font-medium text-stone-700 dark:text-stone-200">{{ t('checkout.shipping.pickupAt') }}</p>
             <p class="text-sm text-stone-800 dark:text-stone-100">{{ pickupLocation.store_name ?? t('checkout.shipping.pickupDefaultName') }}</p>
             <p v-if="pickupLocation.address" class="text-sm text-stone-600 dark:text-stone-300">{{ pickupLocation.address }}</p>
             <p v-if="pickupLocation.phone" class="text-xs text-stone-400">{{ pickupLocation.phone }}</p>
             <div v-if="pickupLocation.latitude != null && pickupLocation.longitude != null" class="h-48 w-full overflow-hidden rounded-xl border border-stone-200 dark:border-stone-700">
-              <GoogleMapView v-if="isGoogleMapsConfigured()" :latitude="pickupLocation.latitude" :longitude="pickupLocation.longitude" />
-              <p v-else class="flex h-full items-center justify-center bg-stone-50 px-3 text-center text-xs text-stone-500 dark:bg-stone-800 dark:text-stone-400">
-                {{ pickupLocation.address }}
-              </p>
+              <MapLibreMapView :latitude="pickupLocation.latitude" :longitude="pickupLocation.longitude" class="h-48" />
             </div>
             <a
               v-if="pickupLocation.latitude != null && pickupLocation.longitude != null"
-              :href="`https://www.google.com/maps?q=${pickupLocation.latitude},${pickupLocation.longitude}`"
+              :href="`https://www.openstreetmap.org/?mlat=${pickupLocation.latitude}&mlon=${pickupLocation.longitude}#map=17/${pickupLocation.latitude}/${pickupLocation.longitude}`"
               target="_blank"
               rel="noopener noreferrer"
               class="inline-block text-xs font-medium text-brand-600 dark:text-brand-400"

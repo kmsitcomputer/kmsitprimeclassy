@@ -303,7 +303,7 @@ export interface CheckoutStepsResponse {
   steps: CheckoutStep[]
   on_behalf_of_konsumen: boolean
   shipping_enabled: boolean
-  /** True only when OpenRoute is the active provider — gates the Google Maps picker/autocomplete. */
+  /** Legacy shipping-provider capability flag; current MapLibre location picker is independent of it. */
   map_picker_enabled: boolean
   /** "Ekspedisi" (RajaOngkir) / "Kurir Online" (OpenRoute) / "Pickup" — only more than one entry when more than one is available. */
   shipping_methods: ShippingMethod[]

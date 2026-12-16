@@ -51,13 +51,13 @@ What this mandate does NOT change — these remain absolute:
 
 - Production deployment remains prohibited by default. The Owner's explicit `PRIMECLASSY-KORSAL-KURIR-SUB-REMED-002`
   order authorizes DEV and production deployment only for KKS consolidation/remediation, after its backup, restore,
-  verification, and rollback gates pass. The Owner's 2026-12-17 KKS Maps addendum also authorizes read-only
-  inspection of Laravel production at `/opt/primeccookies` as the Maps compatibility reference, and read-only
-  browser/network verification of `https://primeccookies.com`. These permissions do not authorize any Laravel
-  source/config/database/container mutation. Any Go/Vite Maps correction must be made in this repository, pass DEV
-  verification, and may be included only in the same scoped KKS production deployment after the production
-  preflight, backup/restore and rollback requirements in §9–10 pass. No unrelated/future production work is
-  authorized. No destructive operation outside the isolated test environment (§9, §10).
+  verification, and rollback gates pass. The Owner's 2026-12-17 KKS Maps addendum authorizes read-only inspection
+  of Laravel production at `/opt/primeccookies` and browser/network checks on `https://primeccookies.com`; it does
+  not authorize Laravel source/config/database/container mutation. The Owner's later explicit request authorizes
+  replacing Google Maps with the NKA-DMS MapLibre/OpenFreeMap pattern as part of the existing KKS Maps scope. The
+  verified Vite change may accompany that same KKS deployment after DEV verification and the backup/restore/rollback
+  preflight in §9–10 pass. It does not authorize Laravel production mutation or an unrelated deployment. No
+  destructive operation outside the isolated test environment (§9, §10).
 - Production data stays authoritative; never migrate, wipe or backfill production (§9).
 - The locked business rules in [docs/05-BUSINESS-RULES.md](docs/05-BUSINESS-RULES.md) are implemented, never
   redefined. Verified Laravel compatibility behavior was the migration specification; the Go contract now governs.
@@ -150,15 +150,17 @@ Production data is authoritative.
   Owner's `PRIMECLASSY-KORSAL-KURIR-SUB-REMED-002` is current explicit authorization for this KKS scope only; each
   action must still meet the applicable preflight, backup, restore, and rollback requirements. The 2026-12-17 KKS
   Maps addendum authorizes read-only inspection of production Laravel and browser/network verification on the live
-  domain, and allows an in-scope Go/Vite Maps fix to accompany the same KKS deployment after DEV verification.
-  Laravel production remains read-only. Approval does not carry over to unrelated work.
+  domain. The later Google-to-MapLibre/OpenFreeMap request changes the provider within that same scoped KKS Maps
+  deployment; the Vite implementation must pass DEV verification and the existing backup/restore/rollback
+  preflight. Production Laravel remains read-only. Approval does not carry over to unrelated work.
 - Use dry-runs / whitelists when production holds local/runtime differences. Keep maintenance mode on during incompatible code/schema transition windows. Verify migrations Pending before and Ran after. Reconcile data before bringing the app fully live.
 - **Production remains outside this local Go-only worktree.** Do not change the live VPS, its current routing bridge,
   DNS, database or storage during ordinary repository cleanup. The scoped KKS deployment authorized by REMED-002
   is permitted after current preflight. This repository no longer contains the Laravel bridge or a production sync
-  script; any other production cutover requires a separate explicit mandate and current preflight. For the 2026-12-17
-  KKS Maps addendum, production Laravel inspection and live browser/network checks are read-only; Laravel code,
-  configuration, database and containers must not be changed.
+  script; any other production cutover requires a separate explicit mandate and current preflight. Production
+  Laravel inspection and live browser/network checks are read-only; Laravel code, configuration, database and
+  containers must not be changed. The Google-to-MapLibre/OpenFreeMap implementation may ship only in the same
+  scoped KKS deployment after its required DEV verification and production preflight.
 
 ## 11. Concurrency and inventory invariants
 

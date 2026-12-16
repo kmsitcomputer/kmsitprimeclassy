@@ -37,8 +37,7 @@ import { formatRupiah, formatDate, orderStatusLabel, paymentStatusLabel } from '
 import { secureUuid } from '@/utils/uuid'
 import { ApiError } from '@/api/client'
 import ProtectedFileViewer from '@/components/ui/ProtectedFileViewer.vue'
-import { isGoogleMapsConfigured } from '@/utils/googleMaps'
-import GoogleMapView from '@/components/maps/GoogleMapView.vue'
+import MapLibreMapView from '@/components/maps/MapLibreMapView.vue'
 
 const props = defineProps<{ id: number }>()
 const { t } = useI18n()
@@ -236,27 +235,11 @@ const canSeeDeliveryMap = computed(() => auth.can('orders.manage.shipment'))
 const showDeliveryMap = computed(
   () => canSeeDeliveryMap.value && order.value?.shipping_provider === 'openroute' && !!order.value?.latitude && !!order.value?.longitude,
 )
-/**
- * Same Google Maps JS SDK rendering path as the checkout address picker
- * (AddressMapPicker.vue / GoogleMapView.vue) — used whenever a key is
- * configured, instead of the separate Embed iframe API, so there's one
- * consistent Google Maps code path across the whole app. Falls back to a
- * plain OpenStreetMap embed only when no API key is configured at all
- * (osm.org's own vector-tile renderer needs WebGL, unlike this JS-SDK path).
- */
-const showGoogleMap = computed(() => isGoogleMapsConfigured())
 const deliveryLat = computed(() => Number(order.value?.latitude))
 const deliveryLng = computed(() => Number(order.value?.longitude))
-const openStreetMapEmbedUrl = computed(() => {
+const openStreetMapUrl = computed(() => {
   if (!order.value?.latitude || !order.value?.longitude) return ''
-  const lat = Number(order.value.latitude)
-  const lng = Number(order.value.longitude)
-  const d = 0.003
-  return `https://www.openstreetmap.org/export/embed.html?bbox=${lng - d}%2C${lat - d}%2C${lng + d}%2C${lat + d}&marker=${lat}%2C${lng}`
-})
-const googleMapsUrl = computed(() => {
-  if (!order.value?.latitude || !order.value?.longitude) return ''
-  return `https://www.google.com/maps?q=${order.value.latitude},${order.value.longitude}`
+  return `https://www.openstreetmap.org/?mlat=${order.value.latitude}&mlon=${order.value.longitude}#map=17/${order.value.latitude}/${order.value.longitude}`
 })
 
 /* ---------- Shipment status: kurir picks up (diproses -> dikirim), then delivers with proof (dikirim -> terkirim) ---------- */
@@ -1334,21 +1317,20 @@ async function submitReturn(item: OrderItem) {
         <p v-if="order.sales" class="mt-1 text-xs text-stone-400">Sales: {{ order.sales.name }}</p>
         <p v-if="order.korsal" class="mt-1 text-xs text-stone-400">Korsal: {{ order.korsal.name }}</p>
 
-        <!-- Map: admin/agen/kurir only, only for "Kurir Online" (openroute) shipments — click opens Google Maps. -->
+        <!-- Map: admin/agen/kurir only, only for "Kurir Online" (openroute) shipments. -->
         <a
           v-if="showDeliveryMap"
-          :href="googleMapsUrl"
+          :href="openStreetMapUrl"
           target="_blank"
           rel="noopener noreferrer"
           class="mt-3 block overflow-hidden rounded-xl border border-stone-200 dark:border-stone-700"
-          :title="t('orders.openInGoogleMaps')"
+          title="OpenStreetMap"
         >
           <div class="pointer-events-none h-48 w-full">
-            <GoogleMapView v-if="showGoogleMap" :latitude="deliveryLat" :longitude="deliveryLng" />
-            <iframe v-else :src="openStreetMapEmbedUrl" class="h-full w-full" loading="lazy" :title="t('orders.deliveryLocation')" />
+            <MapLibreMapView :latitude="deliveryLat" :longitude="deliveryLng" />
           </div>
           <span class="block bg-stone-50 px-3 py-1.5 text-center text-xs font-medium text-brand-600 dark:bg-stone-800 dark:text-brand-400">
-            {{ t('orders.openInGoogleMaps') }}
+            OpenStreetMap
           </span>
         </a>
       </div>

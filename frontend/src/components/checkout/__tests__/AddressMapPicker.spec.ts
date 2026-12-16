@@ -1,29 +1,23 @@
-/** AddressMapPicker: load failure must be visible and retryable (never a silent blank box). */
-import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createI18n } from 'vue-i18n'
-
+import { mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
 import AddressMapPicker from '@/components/checkout/AddressMapPicker.vue'
-import en from '@/i18n/locales/en'
 
-const loader = vi.hoisted(() => ({ loadGoogleMaps: vi.fn(), onGoogleMapsAuthFailure: vi.fn(() => () => undefined), getGoogleMapsMapId: vi.fn(() => 'DEMO_MAP_ID') }))
-vi.mock('@/utils/googleMaps', () => loader)
-
-const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } })
+vi.mock('@/components/maps/MapLibreMapView.vue', () => ({
+  default: {
+    name: 'MapLibreMapView',
+    props: { latitude: Number, longitude: Number, zoom: Number, interactive: Boolean },
+    emits: ['picked'],
+    template: '<button data-testid="map" @click="$emit(\'picked\', { lat: -6.2, lng: 106.8 })">map</button>',
+  },
+}))
 
 describe('AddressMapPicker', () => {
-  beforeEach(() => loader.loadGoogleMaps.mockReset())
+  it('shows the existing coordinate, enables map picking, and emits picked coordinates', async () => {
+    const wrapper = mount(AddressMapPicker, { props: { latitude: -6.3, longitude: 106.9 } })
+    const map = wrapper.getComponent({ name: 'MapLibreMapView' })
 
-  it('shows the load error with a Retry button and re-attempts the load', async () => {
-    loader.loadGoogleMaps.mockRejectedValueOnce(new Error('boom'))
-    const w = mount(AddressMapPicker, { global: { plugins: [i18n] } })
-    await flushPromises()
-    expect(w.find('[role="alert"]').text()).toContain(en.checkout.address.mapLoadError)
-
-    loader.loadGoogleMaps.mockRejectedValueOnce(new Error('boom again'))
-    await w.find('[role="alert"] button').trigger('click')
-    await flushPromises()
-    expect(loader.loadGoogleMaps).toHaveBeenCalledTimes(2)
-    expect(w.find('[role="alert"]').exists()).toBe(true)
+    expect(map.props()).toMatchObject({ latitude: -6.3, longitude: 106.9, zoom: 16, interactive: true })
+    await wrapper.get('[data-testid="map"]').trigger('click')
+    expect(wrapper.emitted('picked')?.[0]).toEqual([{ lat: -6.2, lng: 106.8, formattedAddress: '' }])
   })
 })
