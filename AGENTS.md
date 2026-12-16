@@ -156,7 +156,7 @@ Any path touching Agent or Sub inventory must preserve the established lock and 
 
 ## 12. Preserved package invariants
 
-Packages A, B and C are implemented; A and B are closed in production. Their invariants in [docs/05-BUSINESS-RULES.md](docs/05-BUSINESS-RULES.md) (11 roles, Sub ownership and stock source, reservation lifecycle, self-delivery, delivery verification, Order-level payment truth, operational vs financial projections, SC-03 Admin-only add-line) must not change without Human business approval.
+Packages A, B and C are implemented; A and B are closed in production. Their invariants in [docs/05-BUSINESS-RULES.md](docs/05-BUSINESS-RULES.md) (12 roles after ODL-KKS-001, Sub ownership and stock source, reservation lifecycle, self-delivery, delivery verification, Order-level payment truth, operational vs financial projections, SC-03 Admin-only add-line) must not change without Human business approval.
 
 ## 13. Review and remediation workflow
 

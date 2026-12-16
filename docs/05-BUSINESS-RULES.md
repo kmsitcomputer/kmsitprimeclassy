@@ -15,9 +15,9 @@ Aturan bisnis kanonis PrimeClassy V2 — diteruskan dari dokumen `docs/BUSINESS-
 
 ## §2 Matriks role & otoritas
 
-**LOCKED: tepat 11 role** (`super_admin, agen, admin, keuangan, gudang, kurir, koordinator-kurir, korsal, sales, sales-kurir-sub, konsumen`). `sales-kurir` di-rename in-place menjadi `sales-kurir-sub` (slug lama hanya alias kompatibilitas). IMP-003 menambah role ke-11 `koordinator-kurir` (Human-approved 2026-10-05).
+**LOCKED: tepat 12 role** (`super_admin, agen, admin, keuangan, gudang, kurir, koordinator-kurir, korsal, korsal-kurir-sub, sales, sales-kurir-sub, konsumen`). `sales-kurir` di-rename in-place menjadi `sales-kurir-sub` (slug lama hanya alias kompatibilitas). IMP-003 menambah role ke-11 `koordinator-kurir` (Human-approved 2026-10-05). **ODL-KKS-001 (Owner, 2026-12-16)** menambah role ke-12 `korsal-kurir-sub`: kedudukan sama dengan `korsal`, plus kepemilikan Sub Location & self-delivery warisan `sales-kurir-sub`. Registry Go: `internal/auth/permissions.go`; baris DB: migrasi `004_korsal_kurir_sub_role.sql`.
 
-Tabel lengkap posisi/pembuat/scope: [04-ROLES-PERMISSIONS](04-ROLES-PERMISSIONS.md) §1. Siapa-membuat-siapa: **LOCKED** (`HierarchyRules`) — super_admin→agen; agen→{korsal, sales, admin, keuangan, kurir, gudang, sales-kurir-sub, koordinator-kurir}; korsal→{sales, sales-kurir-sub}; koordinator-kurir→kurir (Agen sama). Tidak ada pembuat lain.
+Tabel lengkap posisi/pembuat/scope: [04-ROLES-PERMISSIONS](04-ROLES-PERMISSIONS.md) §1. Siapa-membuat-siapa: **LOCKED** (`HierarchyRules`) — super_admin→agen; agen→{korsal, korsal-kurir-sub, sales, admin, keuangan, kurir, gudang, sales-kurir-sub, koordinator-kurir}; korsal→{sales, sales-kurir-sub}; korsal-kurir-sub→{sales, sales-kurir-sub}; koordinator-kurir→kurir (Agen sama). Tidak ada pembuat lain.
 
 Matriks "aksi → role" lengkap (verifikasi, fulfilment, retur, stok, laporan, WA): lihat [04-ROLES-PERMISSIONS](04-ROLES-PERMISSIONS.md) §3 — semua baris di sana enforce route **dan** policy/service.
 
@@ -294,7 +294,7 @@ Tiga metrik finansial berbeda (jangan dicampur):
 - **OD-04** — revokasi link oleh aktor berwenang, ter-audit; hanya mengubah otorisasi masa depan; historis tidak pernah ditulis ulang.
 - **OD-05** — lihat §15a (framework refund commission adjustment; implementasi terpisah).
 - **OD-06** — parity format laporan/Sheets: lihat §20b.
-- Pelestarian alur kerja: 29 grup alur kerja existing mempertahankan otoritasnya; tepat 11 role; visibility frontend tidak pernah memberi otoritas backend; verifikasi pembayaran tetap `super_admin`/`keuangan`; hanya manual transfer + COD.
+- Pelestarian alur kerja: 29 grup alur kerja existing mempertahankan otoritasnya; tepat 12 role (ODL-KKS-001); visibility frontend tidak pernah memberi otoritas backend; verifikasi pembayaran tetap `super_admin`/`keuangan`; hanya manual transfer + COD.
 - Keputusan Owner 2026-10-31 (**LOCKED; implemented in source, DEV-migrated, browser-verified**): (1) **Assisted Order (D3)**: hanya Sales/SKS pemilik, Korsal pemilik, dan Agen cabang; semua cek server-side; tanpa pelebaran RBAC; tanpa akses lintas cabang; tanpa takeover identitas konsumen. (2) **Consent untuk CRM tanpa akun**: foto+catatan **tidak cukup**; wajib OTP di channel terverifikasi — email terverifikasi akun konsumen yang ter-link; tanpa channel itu aksi **diblokir**; tanpa bypass otomatis. (3) **Unlink**: seller pemilik, Agen berwenang, Admin dalam scope cabang; alasan+otorisasi+audit wajib; tidak pernah mengubah order/pembayaran/refund/komisi/snapshot historis.
 - ~~Defek AU-01~~ — **FIXED (REM-004, terverifikasi source 2026-10-29/30):** registrasi tanpa Agen aktif kini mengembalikan **HTTP 503 + `registration_unavailable`** (`AuthController::register`, `backend/app/Http/Controllers/Api/V1/Auth/AuthController.php:61-66`). Kontrak 503 BUSNES-RULES §27 terpenuhi.
 

@@ -9,7 +9,7 @@ Model data berdasarkan migrasi (`backend/database/migrations/`, 172 file) dan mo
 | Tabel | Kolom kunci | FK/Constraint |
 |---|---|---|
 | `users` | name, email (NULL, unique), email_verified_at, password, role_id, phone (normalisasi, unique), referral_code (unique), status enum(active/inactive/suspended), parent_id/agent_id/korsal_id/sales_id, avatar_media_id, softDeletes | FK → roles (RESTRICT), users (NULL ON DELETE), media |
-| `roles` | slug (unique), name | slug: 11 role (§ [04-ROLES-PERMISSIONS](04-ROLES-PERMISSIONS.md)) |
+| `roles` | slug (unique), name | slug: 12 role (ODL-KKS-001) (§ [04-ROLES-PERMISSIONS](04-ROLES-PERMISSIONS.md)) |
 | `user_closures` | ancestor_id, descendant_id, depth | UNIQUE(ancestor, descendant) — closure hierarki |
 | `agent_profiles` | user_id (unique), store_name, address, lat/long, phone | FK → users CASCADE |
 | `konsumen_addresses` | user_id, label, recipient_name, phone, address_line, is_default + FK wilayah | FK → users CASCADE, provinces/regencies/districts/villages |
