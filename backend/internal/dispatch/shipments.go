@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kmsitcomputer/primeclassy-go/internal/auth"
 	"github.com/kmsitcomputer/primeclassy-go/internal/media"
 	"github.com/kmsitcomputer/primeclassy-go/internal/whatsappnotify"
 )
@@ -154,7 +155,7 @@ func (s *Service) transition(ctx context.Context, tx *sql.Tx, a Actor, shipmentI
 	}
 	// Executor authorization: executor roles must be active; office flows allowed via the route gate.
 	switch a.Role {
-	case "kurir", "sales-kurir-sub", "koordinator-kurir":
+	case "kurir", "sales-kurir-sub", "korsal-kurir-sub", "koordinator-kurir":
 		if a.Status != "active" {
 			return &DomainError{Status: 403, Message: "Akun pelaksana pengiriman sudah dinonaktifkan sehingga tidak dapat melanjutkan pengiriman."}
 		}
@@ -181,7 +182,7 @@ func (s *Service) transition(ctx context.Context, tx *sql.Tx, a Actor, shipmentI
 	// Business rule: a delivery executor marking 'terkirim' MUST upload proof (Kurir service rule).
 	// Office roles (agen/admin/super_admin bulk override) are exempt — they fall through Laravel's
 	// assertMayOperateShipment without the kurir proof branch.
-	if newStatus == "terkirim" && (a.Role == "kurir" || a.Role == "sales-kurir-sub" || a.Role == "koordinator-kurir") {
+	if newStatus == "terkirim" && (a.Role == "kurir" || a.Role == "koordinator-kurir" || auth.IsSubInventoryRole(a.Role)) {
 		if evidence == nil {
 			return &DomainError{Status: 422, Message: "Kurir wajib mengunggah bukti pengiriman untuk menandai order sebagai terkirim."}
 		}
@@ -524,7 +525,7 @@ func (s *Service) EligibleCouriers(ctx context.Context, a Actor, shipmentID int6
 		return nil, err
 	}
 	es, err := s.database.DB.QueryContext(ctx, `SELECT u.id, u.name, r.slug FROM users u JOIN roles r ON r.id = u.role_id
-		WHERE u.agent_id = ? AND u.status = 'active' AND r.slug IN ('sales-kurir-sub','sales-kurir')`, agentID)
+		WHERE u.agent_id = ? AND u.status = 'active' AND r.slug IN ('sales-kurir-sub','sales-kurir','korsal-kurir-sub')`, agentID)
 	if err != nil {
 		return nil, err
 	}
@@ -679,7 +680,7 @@ func (s *Service) resolveSksExecutor(ctx context.Context, tx *sql.Tx, a Actor, s
 	if err != nil {
 		return 0, err
 	}
-	if candRole != "sales-kurir-sub" || candStatus != "active" || !candAgent.Valid {
+	if !auth.IsSubInventoryRole(candRole) || candStatus != "active" || !candAgent.Valid {
 		return 0, invalid
 	}
 	// Per-shipment eligibility (same agent, own purchase / sales snapshot / referral scope).
@@ -788,7 +789,7 @@ func (s *Service) assignCourierTx(ctx context.Context, tx *sql.Tx, a Actor, ship
 		if err != nil && err != sql.ErrNoRows {
 			return 0, err
 		}
-		if eRole == "sales-kurir-sub" {
+		if auth.IsSubInventoryRole(eRole) {
 			var konsumenID int64
 			var salesID sql.NullInt64
 			if err := tx.QueryRowContext(ctx, `SELECT konsumen_id, sales_id FROM orders WHERE id = ? FOR UPDATE`, orderID).
@@ -1163,7 +1164,7 @@ func (s *Service) Receipt(ctx context.Context, a Actor, shipmentID int64) (map[s
 			allowed = true
 		case "agen", "admin":
 			allowed = orderAgent == a.AgentID
-		case "kurir", "sales-kurir-sub", "koordinator-kurir":
+		case "kurir", "sales-kurir-sub", "korsal-kurir-sub", "koordinator-kurir":
 			if mode == "self_sub" {
 				allowed = selfDelivered.Valid && selfDelivered.Int64 == a.ID &&
 					konsumenPlacedBy.Valid && konsumenPlacedBy.Int64 == a.ID

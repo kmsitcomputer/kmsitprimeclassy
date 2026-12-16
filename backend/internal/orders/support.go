@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kmsitcomputer/primeclassy-go/internal/auth"
 	"github.com/kmsitcomputer/primeclassy-go/internal/checkout"
 	"github.com/kmsitcomputer/primeclassy-go/internal/db"
 	"github.com/kmsitcomputer/primeclassy-go/internal/money"
@@ -139,8 +140,8 @@ func (s *Service) resolveStockSource(ctx context.Context, in Input) (string, *in
 		return "", nil, err
 	}
 
-	if actorRole != "sales-kurir-sub" {
-		return "", nil, &Problem{Status: 403, Message: "Hanya Sales-Kurir-Sub yang dapat memakai stok Sub."}
+	if !auth.IsSubInventoryRole(actorRole) {
+		return "", nil, &Problem{Status: 403, Message: "Hanya pemilik Sub Location yang dapat memakai stok Sub."}
 	}
 	ownsBuyerOrder := in.KonsumenID == in.ActorID ||
 		(buyerRole == "konsumen" && buyerSales.Valid && buyerSales.Int64 == in.ActorID &&
@@ -225,8 +226,10 @@ func (s *Service) konsumenIsChainRole(ctx context.Context, userID int64) (bool, 
 		WHERE u.id = ? AND u.deleted_at IS NULL`, userID).Scan(&role); err != nil {
 		return false, err
 	}
-	switch role {
-	case "agen", "korsal", "sales", "sales-kurir-sub":
+	switch {
+	case role == auth.RoleAgen, auth.IsKorsalRole(role):
+		return true, nil
+	case role == auth.RoleSales, auth.IsSubInventoryRole(role):
 		return true, nil
 	}
 	return false, nil

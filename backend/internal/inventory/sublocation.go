@@ -17,10 +17,11 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/kmsitcomputer/primeclassy-go/internal/auth"
 	"github.com/kmsitcomputer/primeclassy-go/internal/db"
 )
 
-const errOwnerTaken = "Sales-Kurir-Sub ini sudah memiliki Sub Location."
+const errOwnerTaken = "Akun ini sudah memiliki Sub Location."
 
 // SubLocationInput is the validated create/update payload.
 type SubLocationInput struct {
@@ -91,16 +92,16 @@ func lockEligibleOwner(ctx context.Context, tx *sql.Tx, agentID, ownerUserID int
 		FROM users u LEFT JOIN roles r ON r.id = u.role_id WHERE u.id = ? FOR UPDATE`, ownerUserID).
 		Scan(&status, &agent, &roleSlug, &deleted)
 	if errors.Is(err, sql.ErrNoRows) {
-		return &DomainError{Status: 422, Message: "Pemilik harus Sales-Kurir-Sub aktif pada network Agen yang sama.",
+		return &DomainError{Status: 422, Message: "Pemilik harus Sales-Kurir-Sub atau Korsal-Kurir-Sub aktif pada network Agen yang sama.",
 			Fields: map[string]string{"owner_user_id": "Pemilik tidak valid."}}
 	}
 	if err != nil {
 		return err
 	}
 	eligible := status == "active" && agent.Valid && agent.Int64 == agentID &&
-		(roleSlug == "sales-kurir-sub" || roleSlug == "sales-kurir") && !deleted.Valid
+		auth.IsSubInventoryRole(roleSlug) && !deleted.Valid
 	if !eligible {
-		return &DomainError{Status: 422, Message: "Pemilik harus Sales-Kurir-Sub aktif pada network Agen yang sama.",
+		return &DomainError{Status: 422, Message: "Pemilik harus Sales-Kurir-Sub atau Korsal-Kurir-Sub aktif pada network Agen yang sama.",
 			Fields: map[string]string{"owner_user_id": "Pemilik tidak valid."}}
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM warehouse_sub_locations WHERE owner_user_id = ?)`,

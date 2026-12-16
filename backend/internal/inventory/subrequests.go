@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kmsitcomputer/primeclassy-go/internal/auth"
 	"github.com/kmsitcomputer/primeclassy-go/internal/db"
 )
 
@@ -112,8 +113,8 @@ type subRequestApprovalTarget struct {
 
 // CreateSubRequest is SubStockRequestService::create.
 func CreateSubRequest(ctx context.Context, d *db.DB, in SubRequestInput) (*SubRequest, error) {
-	if in.ActorRole != "sales-kurir-sub" || in.ActorAgentID == nil {
-		return nil, requestProblem(403, "Hanya Sales-Kurir-Sub yang dapat membuat permintaan stok Sub.")
+	if !auth.IsSubInventoryRole(in.ActorRole) || in.ActorAgentID == nil {
+		return nil, requestProblem(403, "Hanya pemilik Sub Location yang dapat membuat permintaan stok Sub.")
 	}
 	if in.Direction != "replenish" && in.Direction != "return" {
 		return nil, requestProblem(422, "Arah permintaan tidak valid.")
