@@ -2,4 +2,4 @@
 
 The API and worker are built from the same Go Docker build stage and source tree. DEV worker was recreated with API and reported zero restarts at inspection. Scoped tests passed in the isolated test DB for `TestProcessDispatchesLaravelRegistrationMailable`, `TestProcessLogsLaravelFailedJobsAfterOneAttempt`, and `TestClaimNextReclaimsOnlyLaravelExpiredReservations`.
 
-Limit: these checks do not replay every pending queue, scheduler, commission, inventory, or external integration path. Do not claim exhaustive worker compatibility.
+Source inventory: `internal/jobs.Scheduler()` reports zero scheduled events, and `internal/jobs.Process` dispatches only registration email, WhatsApp, and transactional email jobs. Commission updates and inventory mutations are performed by synchronous application services/transactions; no commission or inventory worker job type is registered to replay. Therefore scheduler and commission/inventory queue replay are not applicable to this Go worker. The queue tests cover its supported job families and retry/expired-reservation behavior; they do not claim exhaustive external integration verification.

@@ -15,8 +15,8 @@
 | Three-source inventory reconciliation | NOT RUN | No complete Warehouse/Agent/Sub scope accounting evidence |
 | KKS CRM-assisted return request/replay and cross-Sub scope | PASS | Synthetic `primeclassy_testing` DB CRM integration verifies same-Sub KKS request, foreign-Sub denial without changing returned quantity, consent replay rejection and fixture cleanup |
 | Return review/refund obligation, payout ledger, physical receipt and idempotent Sub restock | PARTIAL | Real-DB API test verifies review, refund obligation approval→attempt→payout ledger, wrong-branch denial, Warehouse inspection, Sub stock 7→8, one movement, duplicate inspection rejection and finalization replay. No real cash transfer was performed; authenticated financial browser and external payout evidence remain open |
-| Final worker compatibility verification | PARTIAL | Worker rebuilt/running; three targeted queue integration tests re-run and passed. Scheduler, commission and inventory queue replay remain unverified |
-| Production deployment | BLOCKED | Combined three-source stock accounting, authenticated conversion/browser flow, external payout evidence, worker scheduler/business queue replay, and unavailable original gate definitions remain open; production not mutated |
+| Final worker compatibility verification | PASS | Worker/API share source image and DEV worker is healthy. Three supported queue integration tests pass. Go scheduler has zero registered events; commission/inventory have no worker queue handlers and run synchronously |
+| Production deployment | BLOCKED | Combined three-source stock accounting, authenticated conversion/browser flow, external payout evidence, and unavailable original gate definitions remain open; production not mutated |
 | Full test suite | NOT RUN BY INSTRUCTION | Owner explicitly excluded Full Test |
 
 Gate reconciliation: see `ACCEPTANCE-GATE-RECONCILIATION.md` (R01–R40 plus exact limitation on unavailable original 50 gate definitions).
