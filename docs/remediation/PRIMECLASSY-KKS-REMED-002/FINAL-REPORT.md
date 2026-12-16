@@ -27,7 +27,7 @@ Base recorded before consolidation: `21071a0`
 - DEV database snapshot backup was gzip-validated and restored to a temporary isolated schema; 131 tables, 11 roles and 580 orders reconciled. The temporary schema was removed.
 - The earlier production restore drill is documented in the previous remediation report. The latest backup is `/opt/primeclassy-go/backups/PRIMECLASSY-KKS-REMED-002/production-20261216T165936Z.sql.gz`, SHA-256 `eeeac56577d450122dbbfa7ed15e9fbeaa4fb5c5f4fe2bca296a8ef4bc3f8273`, mode 0600. `gzip -t` passed; restore to isolated schema produced 131 tables and counts (KKS role/users 1/0, orders/shipments 829/829, commissions 2,925, returns 0). The restore schema was dropped and absence verified. A separate nearby live snapshot query returned the same counts; it is not represented as a same-transaction comparison.
 - Isolated Qwen database backup and restore drill passed (131 tables, 12 roles, 582 orders); the isolated Qwen API container and database were removed after backup. Shared production/DEV network resources were preserved.
-- Chromium headless rendered the DEV login page in an earlier verification. Authenticated browser verification of the user-management conversion flow was not performed.
+- Chromium headless rendered the DEV login page in an earlier verification. Later, Safari Driver 27.2 authenticated as a synthetic Agen on an isolated temporary SPA/API stack, converted a same-branch synthetic Korsal, accepted confirmation, and verified success plus the refreshed KKS role. The synthetic account, location, courier, audit rows, and sessions were removed.
 - Full suite was not run, as directed.
 
 ### Continuation verification — 2026-12-17
@@ -43,13 +43,19 @@ Base recorded before consolidation: `21071a0`
 
 Production was **not deployed** because these conditions in the owner order remain incomplete:
 
-1. Authenticated browser verification of Agen role conversion, action visibility, and post-conversion state. Safari verified the anonymous route guard only.
-2. Three-source Warehouse/Agent/KKS/SKS inventory arithmetic with reservations, fulfillment, cancellation, return, and reversal in one isolated fixture.
-3. KKS return request/consent replay, cross-Sub denial, return review/refund obligation, synthetic payout-ledger lifecycle, physical receipt, and idempotent Sub restock are verified. External cash-transfer evidence and authenticated financial browser flow remain open.
-4. Worker compatibility is verified for the supported queue families. There are no Go scheduler events or commission/inventory queue handlers to replay; external integrations remain outside the scoped evidence.
-5. The original IMP-001 50 acceptance gate definitions are not present in the supplied source material, so those individual requirements cannot be truthfully reconciled.
+1. One isolated fixture composing three-source Warehouse/Agent/KKS/SKS arithmetic with reservations, fulfillment, cancellation, return, and reversal. Reservation, dispatch, cancellation, return/restock, and reversal have passing scoped real-DB coverage; the full lifecycle is not yet composed.
+2. KKS return request/consent replay, cross-Sub denial, return review/refund obligation, synthetic payout-ledger lifecycle, physical receipt, and idempotent Sub restock are verified. External cash-transfer evidence and authenticated financial browser flow remain open.
+3. Worker compatibility is verified for the supported queue families. There are no Go scheduler events or commission/inventory queue handlers to replay; external integrations remain outside the scoped evidence.
+4. The original IMP-001 50 acceptance gate definitions are not present in the supplied source material, so those individual requirements cannot be truthfully reconciled.
 
 Production was rechecked read-only on 2026-12-17: homepage/API health returned HTTP 200/`status=ok`; API and worker remained `primeclassy-go-api:kks-001` digest `46bfcb18f4df5fae94f94a80c1fb108eaf8a52fff2ae3df92498b9f9c378cd17`; SPA remained `primeclassy-go-spa:kks-001` digest `6eb674eb3e666009b9fa25abca29cabb38c6f6712ef069ad29645e254bf5f0da`; all restart counts were zero. Image metadata did not expose a source revision. No production resource was changed by this assignment.
+
+### Final focused continuation — 2026-12-17
+
+- `TestThreeSourceInventoryReservationAndDispatchIsolation` — PASS against `primeclassy_testing`: Agent Transit 1,000 / KKS Sub 100 / SKS Sub 50; reservations 15/10/5; KKS/SKS dispatch to 90/45; replay rejected without a second deduction; cancellation releases Agent/KKS/SKS reservations; cleanup restores seeded Agent reserved baseline to 3.
+- Combined scoped backend run `go test -p 1 ./internal/users ./internal/inventory ./internal/orders ./internal/dispatch ./internal/crm ./internal/api -count=1` and corresponding `go vet` — PASS against `primeclassy_testing`.
+- `TestKKSReturnReviewInspectionAndRestockAreScopedAndIdempotent` independently verifies return review, synthetic payout ledger lifecycle, warehouse inspection, KKS Sub restock 7→8 once, replay rejection, and fixture cleanup. Return was not composed into the 1,000/100/50 fixture; no external cash transfer occurred.
+- `UserManagementView.kksConversion.spec.ts` — 2/2 Vitest tests PASS; `git diff --check` PASS.
 
 Do not treat the DEV migration or the production restore drill as production deployment approval evidence. Production remains unchanged by this assignment.
 
