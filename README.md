@@ -19,6 +19,17 @@ Production is unchanged. Production Laravel remains outside this local worktree 
    npm run nuxt:build
    ```
 
+   Vite Maps configuration (`VITE_GOOGLE_MAPS_API_KEY` and optional
+   `VITE_GOOGLE_MAPS_MAP_ID`) is read at build time. Supply it through the
+   release build environment before `npm run build-only`; the SPA Dockerfile
+   packages the existing `frontend/dist` and does not inject runtime
+   environment variables. Rebuild the SPA bundle and image when these values
+   change. Keep the client-visible Google key out of Git and restrict it in
+   Google Cloud Console to the production HTTP referrer and only the Maps
+   JavaScript API and Places API (New). Production also needs its real
+   JavaScript Map ID; the demo ID is for development. Use a distinct
+   development key/origin.
+
 4. Build and start the local Go API and both frontend servers on the existing `primeclassy-net` and `caddy-ingress` networks:
 
    ```sh
@@ -44,4 +55,4 @@ The optional `async` Compose profile starts the Go notification worker. Enable i
 - `storage/public` is the only directory served by the Go `/storage/*` handler. `storage/private` remains private and is served only through authorized Go endpoints.
 - `storage/` and all `.env` files are ignored by Git. Backups are stored outside the repository.
 - Historical Laravel source, route inventories and differential scripts in Git history are migration evidence, not application runtime dependencies.
-- Production VPS/data/DNS changes are outside this local finalization. GitHub `main` publication is part of the Owner-authorized consolidation; do not deploy or connect to production.
+- Production VPS/data/DNS changes are outside ordinary local cleanup. The Owner's scoped KKS mandate and 2026-12-17 Maps addendum authorize read-only Laravel Maps inspection and the KKS/Vite Maps deployment after required DEV verification, backups, restore checks, and rollback preflight. Laravel production remains read-only; this does not authorize unrelated production work.

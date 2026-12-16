@@ -1,3 +1,6 @@
+# The Vite SPA must be built before this image is assembled. VITE_GOOGLE_MAPS_API_KEY
+# and VITE_GOOGLE_MAPS_MAP_ID are consumed by `npm run build-only` and baked into
+# the static bundle; Nginx runtime environment variables cannot change them.
 FROM nginx:stable-alpine AS spa
 COPY frontend/dist/ /usr/share/nginx/html/
 COPY docker/nginx-spa.conf /etc/nginx/conf.d/default.conf

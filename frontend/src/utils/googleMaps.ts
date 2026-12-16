@@ -1,3 +1,5 @@
+import { isGoogleMapsConfigReady, resolveGoogleMapsMapId } from './googleMapsConfig'
+
 /**
  * Lazily loads the Google Maps JS API (Places + Marker) exactly once per
  * page load. Invoked whenever a Google Maps API key is configured — see
@@ -71,12 +73,16 @@ type GoogleNamespace = GoogleMapsNamespace
 let loadPromise: Promise<GoogleNamespace> | null = null
 
 export function isGoogleMapsConfigured(): boolean {
-  return Boolean(import.meta.env.VITE_GOOGLE_MAPS_API_KEY)
+  return isGoogleMapsConfigReady(
+    import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
+    import.meta.env.VITE_GOOGLE_MAPS_MAP_ID,
+    import.meta.env.DEV,
+  )
 }
 
-/** Cloud-styled Map ID (required by AdvancedMarkerElement); falls back to Google's demo ID for local DEV. */
+/** Cloud-styled Map ID (required by AdvancedMarkerElement); only DEV may use Google's demo ID. */
 export function getGoogleMapsMapId(): string {
-  return (import.meta.env.VITE_GOOGLE_MAPS_MAP_ID as string | undefined) || 'DEMO_MAP_ID'
+  return resolveGoogleMapsMapId(import.meta.env.VITE_GOOGLE_MAPS_MAP_ID, import.meta.env.DEV)
 }
 
 /**

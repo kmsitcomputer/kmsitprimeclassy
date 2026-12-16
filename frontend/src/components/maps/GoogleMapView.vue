@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { loadGoogleMaps, onGoogleMapsAuthFailure } from '@/utils/googleMaps'
+import { getGoogleMapsMapId, loadGoogleMaps, onGoogleMapsAuthFailure } from '@/utils/googleMaps'
 import type { GoogleMapInstance, GoogleMapsNamespace, GoogleMarkerInstance } from '@/utils/googleMaps'
 
 const { t } = useI18n()
@@ -62,7 +62,7 @@ onMounted(async () => {
     map = new google.maps.Map(mapEl.value, {
       center: { lat: props.latitude, lng: props.longitude },
       zoom: props.zoom ?? 16,
-      mapId: 'DEMO_MAP_ID',
+      mapId: getGoogleMapsMapId(),
       disableDefaultUI: true,
       gestureHandling: 'none',
       keyboardShortcuts: false,
