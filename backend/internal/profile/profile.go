@@ -215,6 +215,7 @@ func RegenerateReferralCode(ctx context.Context, d *db.DB, user *auth.User, meta
 	}
 	prefix, ok := map[string]string{
 		auth.RoleAgen: "AG-", auth.RoleKorsal: "KO-", auth.RoleSales: "SA-", auth.RoleSalesKurirSub: "SS-",
+		auth.RoleKorsalKurirSub: "KKS-",
 	}[auth.CanonicalSlug(user.Role)]
 	if !ok {
 		return nil, httpx.NewError(403, "This action is unauthorized.")
@@ -391,7 +392,7 @@ func truncate(value string, max int) string {
 
 func ownsReferralCode(role string) bool {
 	switch auth.CanonicalSlug(role) {
-	case auth.RoleAgen, auth.RoleKorsal, auth.RoleSales, auth.RoleSalesKurirSub:
+	case auth.RoleAgen, auth.RoleKorsal, auth.RoleKorsalKurirSub, auth.RoleSales, auth.RoleSalesKurirSub:
 		return true
 	default:
 		return false

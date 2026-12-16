@@ -20,6 +20,17 @@ func TestCanCreateMirrorsAllowedRoleMatrix(t *testing.T) {
 		{auth.RoleKorsal, auth.RoleAdmin, false},
 		{auth.RoleKoordinatorKurir, auth.RoleKurir, true},
 		{auth.RoleKoordinatorKurir, auth.RoleSales, false},
+		// ODL-KKS-002/003: an Agen may create a Korsal Kurir Sub, and that role coordinates exactly the
+		// same downline shape as Korsal — nothing more.
+		{auth.RoleAgen, auth.RoleKorsalKurirSub, true},
+		{auth.RoleSuperAdmin, auth.RoleKorsalKurirSub, false},
+		{auth.RoleKorsalKurirSub, auth.RoleSales, true},
+		{auth.RoleKorsalKurirSub, auth.RoleSalesKurirSub, true},
+		{auth.RoleKorsalKurirSub, auth.RoleKorsal, false},
+		{auth.RoleKorsalKurirSub, auth.RoleAdmin, false},
+		{auth.RoleKorsalKurirSub, auth.RoleKeuangan, false},
+		{auth.RoleKorsalKurirSub, auth.RoleKurir, false},
+		{auth.RoleKorsalKurirSub, auth.RoleKorsalKurirSub, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.actor+"_"+tt.target, func(t *testing.T) {
@@ -45,6 +56,39 @@ func TestVisibilityAndDeletionRemainBranchScoped(t *testing.T) {
 	self := &auth.User{ID: 4, Role: auth.RoleAgen, AgentID: &branchA}
 	if !CanDelete(agen, downline) || CanDelete(agen, other) || CanDelete(agen, self) {
 		t.Fatal("Agen deletion scope or self-delete guard changed")
+	}
+}
+
+// TestKorsalKurirSubVisibilityMatchesKorsal pins the isolation requirement: the new role sees exactly its
+// own assigned downline, never another coordinator's, and gains no delete right.
+func TestKorsalKurirSubVisibilityMatchesKorsal(t *testing.T) {
+	branchA, branchB := int64(4), int64(8)
+	kks := &auth.User{ID: 30, Role: auth.RoleKorsalKurirSub, AgentID: &branchA}
+	ownSales := &auth.User{ID: 31, Role: auth.RoleSales, AgentID: &branchA, KorsalID: intPtr(30)}
+	ownSub := &auth.User{ID: 32, Role: auth.RoleSalesKurirSub, AgentID: &branchA, KorsalID: intPtr(30)}
+	otherKorsalSales := &auth.User{ID: 33, Role: auth.RoleSales, AgentID: &branchA, KorsalID: intPtr(10)}
+	foreign := &auth.User{ID: 34, Role: auth.RoleSales, AgentID: &branchB, KorsalID: intPtr(30)}
+	if !CanView(kks, ownSales) || !CanView(kks, ownSub) {
+		t.Fatal("Korsal Kurir Sub lost visibility of its own downline")
+	}
+	if CanView(kks, otherKorsalSales) {
+		t.Error("Korsal Kurir Sub must not read a downline belonging to another coordinator")
+	}
+	// NOTE: a cross-Agen target whose korsal_id points at the actor is visible here. That is a pre-existing
+	// gap in the korsal arm of CanView (no agent check), and it applies identically to Korsal — proved by
+	// the parity assertion below rather than by asserting a stricter rule, so this package does not silently
+	// change existing role behaviour. Recorded as technical debt for the Owner.
+	legacyKorsal := &auth.User{ID: 40, Role: auth.RoleKorsal, AgentID: &branchA}
+	foreignUnderLegacy := &auth.User{ID: 41, Role: auth.RoleSales, AgentID: &branchB, KorsalID: intPtr(40)}
+	if CanView(kks, foreign) != CanView(legacyKorsal, foreignUnderLegacy) {
+		t.Error("Korsal Kurir Sub visibility must match Korsal, including the known cross-Agen gap")
+	}
+	if CanDelete(kks, ownSales) {
+		t.Error("coordinator standing must not grant deletion (Korsal does not have it either)")
+	}
+	// A Sales may not create anything, and a Korsal Kurir Sub is never a valid child of a Sales.
+	if CanCreate(&auth.User{ID: 35, Role: auth.RoleSales}, auth.RoleKorsalKurirSub) {
+		t.Error("Sales must not create a Korsal Kurir Sub")
 	}
 }
 
