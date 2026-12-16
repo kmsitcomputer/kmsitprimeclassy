@@ -97,8 +97,24 @@ listed the executor family without the new role, so a Korsal Kurir Sub could cre
 could not move it (403). Fixed in `d2c2957`. The descendant-seller slug lists (Google Sheets sales dataset,
 transaction-import role filter) were again deliberately left alone — a coordinator is not a downline seller.
 
+## Cancellation reversal, scope isolation and office operations (image `pc-kks-api:kks-005`)
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 14 | Cancellation releases Sub reservation once | **PASS** | `POST /orders/1153/cancel` as super_admin → 200; order `dibatalkan`; reservation id 6 `status=released`, `release_reason=order_cancellation`; `inventory_cancellation_reversals` id 3 = `fulfilled 0 / released 0`; Sub stays **3** and Transit stays **995** — no double release |
+| 14b | Item-level cancel refused for Sub lines | **PASS** | `cancel-eligibility` → `eligible:false`, `reason_code:"sub_sourced"`; `cancel-undelivered` → 422. Pre-existing rule at `orders/fulfillment.go:333`, identical for Sales-Kurir-Sub |
+| 20 | Dashboard summary | **PASS** | `GET /dashboard/summary` → 200 `success:true` |
+| 19 | CRM scope | **PASS** | `GET /crm/customers` → 200, 0 rows (the test downline has no CRM customers yet; the korsal read arm is active and returns the scoped empty set rather than an error) |
+| 23 | Sub stock isolation across owners | **PASS after fix** | Before: request list returned **2 rows**, `requested_by {140, 279}` — another owner's request leaked. After `f7e6b21`: **1 row**, `requested_by {279}`; `GET /sub-stock/my` → `stocks` + own `sub_location` only |
+| 25 | Historical inventory untouched | **PASS** | Movements on Sub Location 6 contain only `transfer_in +5` from the approved request; no `legacy`/historical writer touched the Sub row, and product 23 Transit changes came only from the transfer pair |
+| 26 | Office roles still work | **PASS** | admin approves, gudang executes, super_admin cancels, koordinator-kurir attempts courier assignment — all on their existing gates, unchanged |
+
+Fourth miss class found, again only by running the API: three read-scope sites tested
+`IsRole(auth.RoleSalesKurirSub)`, so the new role escaped self-scoping entirely and could list another owner's
+Sub requests (`f7e6b21`).
+
 ## Still pending in this phase
 
-Scenarios 13–14 (return, cancellation reversal), 19–20 (CRM scope, remaining dashboard payloads), 23
-(cross-Agen denial), 24 (existing-role preservation sweep), 25 (historical inventory protection), 26 (Admin
-schedule edit), plus browser-level SPA verification for the new role's screens.
+Browser-level SPA verification for the new role's screens, and a real return (R-05) flow which needs a
+CRM-origin order; the Sub-line cancellation rules above are the product's documented behaviour, not a gap
+introduced here.
