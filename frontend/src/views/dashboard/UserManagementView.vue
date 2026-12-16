@@ -93,6 +93,7 @@ const creatableRoles = computed(() => ALLOWED_CREATIONS[auth.user?.role ?? ''] ?
 
 const loading = ref(false)
 const errorMessage = ref('')
+const successMessage = ref('')
 const users = ref<AuthUser[]>([])
 
 const showCreate = ref(false)
@@ -136,6 +137,7 @@ watch(needsKorsalId, async (required) => {
 })
 
 const editingId = ref<number | null>(null)
+const convertingKorsalId = ref<number | null>(null)
 const editForm = ref<{ name: string; phone: string; status: 'active' | 'inactive' | 'suspended' }>({
   name: '',
   phone: '',
@@ -234,11 +236,17 @@ async function convertSales(user: AuthUser) {
 
 async function convertKorsal(user: AuthUser) {
   if (!confirm(`Ubah ${user.name} menjadi Korsal Kurir Sub? Akun, jaringan bawahan, pelanggan, dan riwayat tetap sama. Stok Sub tidak diisi otomatis.`)) return
+  convertingKorsalId.value = user.id
+  errorMessage.value = ''
+  successMessage.value = ''
   try {
     await convertKorsalToKorsalKurirSub(user.id)
     await load()
+    successMessage.value = `${user.name} sekarang memiliki role Korsal Kurir Sub.`
   } catch (e) {
     errorMessage.value = e instanceof ApiError ? formatApiError(e) : 'Gagal mengubah role pengguna.'
+  } finally {
+    convertingKorsalId.value = null
   }
 }
 
@@ -403,6 +411,9 @@ onMounted(() => void load(1))
     >
       {{ errorMessage }}
     </p>
+    <p v-if="successMessage" class="mb-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700 dark:bg-green-950 dark:text-green-300" role="status">
+      {{ successMessage }}
+    </p>
     <div class="mb-4 flex flex-wrap items-end gap-3 rounded-2xl border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-900">
       <label class="flex min-w-[12rem] flex-1 flex-col gap-1 text-xs text-stone-500">
         Cari (nama, email, telepon)
@@ -517,10 +528,11 @@ onMounted(() => void load(1))
               <button
                 v-if="canConvertKorsalToKks(user)"
                 type="button"
+                :disabled="convertingKorsalId === user.id"
                 class="mr-2 rounded-lg bg-brand-50 px-3 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-100 dark:bg-brand-950 dark:text-brand-200"
                 @click="convertKorsal(user)"
               >
-                Jadikan Korsal Kurir Sub
+                {{ convertingKorsalId === user.id ? 'Memproses…' : 'Jadikan Korsal Kurir Sub' }}
               </button>
               <button
                 v-if="canConvertToSalesKurir(user)"
