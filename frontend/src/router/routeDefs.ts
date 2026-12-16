@@ -128,20 +128,20 @@ export const routeDefs: RouteDef[] = [
       props: (route) => ({ id: Number(route.params.id) }),
       // Same roles as GET /shipments/{shipment}/receipt (ShipmentPolicy::printReceipt)
       // — keuangan/korsal/sales/konsumen never get this print permission.
-      meta: { requiresAuth: true, requiresAnyRole: ['super_admin', 'agen', 'admin', 'kurir', 'sales-kurir-sub', 'koordinator-kurir'] },
+      meta: { requiresAuth: true, requiresAnyRole: ['super_admin', 'agen', 'admin', 'kurir', 'sales-kurir-sub', 'korsal-kurir-sub', 'koordinator-kurir'] },
     },
     {
       path: '/dashboard',
       name: 'dashboard-home',
       meta: {
         requiresAuth: true,
-        requiresAnyRole: ['super_admin', 'agen', 'korsal', 'sales', 'admin', 'kurir', 'sales-kurir-sub', 'gudang', 'keuangan', 'koordinator-kurir'],
+        requiresAnyRole: ['super_admin', 'agen', 'korsal', 'korsal-kurir-sub', 'sales', 'admin', 'kurir', 'sales-kurir-sub', 'gudang', 'keuangan', 'koordinator-kurir'],
       },
     },
     {
       path: '/dashboard/kurir',
       name: 'kurir-dashboard',
-      meta: { requiresAuth: true, requiresAnyRole: ['kurir', 'sales-kurir-sub', 'koordinator-kurir'] },
+      meta: { requiresAuth: true, requiresAnyRole: ['kurir', 'sales-kurir-sub', 'korsal-kurir-sub', 'koordinator-kurir'] },
     },
     {
       path: '/dashboard/stock',
@@ -226,7 +226,7 @@ export const routeDefs: RouteDef[] = [
     {
       path: '/dashboard/sub-stock',
       name: 'sub-stock',
-      meta: { requiresAuth: true, requiresAnyRole: ['sales-kurir-sub'] },
+      meta: { requiresAuth: true, requiresAnyRole: ['sales-kurir-sub', 'korsal-kurir-sub'] },
     },
     {
       path: '/dashboard/sub-stock/requests/:id',
@@ -234,7 +234,7 @@ export const routeDefs: RouteDef[] = [
       props: true,
       meta: {
         requiresAuth: true,
-        requiresAnyRole: ['sales-kurir-sub', 'admin', 'gudang', 'agen', 'super_admin'],
+        requiresAnyRole: ['sales-kurir-sub', 'korsal-kurir-sub', 'admin', 'gudang', 'agen', 'super_admin'],
       },
     },
     {
@@ -277,7 +277,7 @@ export const routeDefs: RouteDef[] = [
       name: 'commissions',
       meta: {
         requiresAuth: true,
-        requiresAnyRole: ['super_admin', 'agen', 'sales', 'sales-kurir-sub', 'korsal', 'kurir', 'admin', 'keuangan'],
+        requiresAnyRole: ['super_admin', 'agen', 'sales', 'sales-kurir-sub', 'korsal', 'korsal-kurir-sub', 'kurir', 'admin', 'keuangan'],
       },
     },
     {
@@ -317,7 +317,7 @@ export const routeDefs: RouteDef[] = [
       name: 'sales-report',
       meta: {
         requiresAuth: true,
-        requiresAnyRole: ['super_admin', 'agen', 'admin', 'korsal'],
+        requiresAnyRole: ['super_admin', 'agen', 'admin', 'korsal', 'korsal-kurir-sub'],
       },
     },
     {
@@ -330,7 +330,7 @@ export const routeDefs: RouteDef[] = [
       name: 'orders-report',
       meta: {
         requiresAuth: true,
-        requiresAnyRole: ['super_admin', 'agen', 'admin', 'korsal'],
+        requiresAnyRole: ['super_admin', 'agen', 'admin', 'korsal', 'korsal-kurir-sub'],
       },
     },
     {
@@ -340,7 +340,7 @@ export const routeDefs: RouteDef[] = [
       name: 'network-report',
       meta: {
         requiresAuth: true,
-        requiresAnyRole: ['super_admin', 'agen', 'admin', 'korsal', 'sales', 'sales-kurir-sub'],
+        requiresAnyRole: ['super_admin', 'agen', 'admin', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub'],
       },
     },
     {
@@ -360,7 +360,7 @@ export const routeDefs: RouteDef[] = [
       name: 'crm-funnel',
       meta: {
         requiresAuth: true,
-        requiresAnyRole: ['super_admin', 'agen', 'admin', 'korsal', 'sales', 'sales-kurir-sub'],
+        requiresAnyRole: ['super_admin', 'agen', 'admin', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub'],
       },
     },
     {
@@ -378,28 +378,28 @@ export const routeDefs: RouteDef[] = [
     {
       path: '/dashboard/crm/customers',
       name: 'crm-customers',
-      meta: { requiresAuth: true, requiresAnyRole: ['super_admin', 'agen', 'admin', 'korsal', 'sales', 'sales-kurir-sub'] },
+      meta: { requiresAuth: true, requiresAnyRole: ['super_admin', 'agen', 'admin', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub'] },
     },
     {
       path: '/dashboard/crm/customers/:id(\\d+)',
       name: 'crm-customer-detail',
-      meta: { requiresAuth: true, requiresAnyRole: ['super_admin', 'agen', 'admin', 'korsal', 'sales', 'sales-kurir-sub'] },
+      meta: { requiresAuth: true, requiresAnyRole: ['super_admin', 'agen', 'admin', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub'] },
     },
     {
       path: '/dashboard/crm/customers/:id(\\d+)/order',
       name: 'crm-assisted-order',
       // Mirrors CrmAccess::canPlaceOrder: owner Sales/SKS, their Korsal, or the branch Agen. The server re-checks.
-      meta: { requiresAuth: true, requiresAnyRole: ['agen', 'korsal', 'sales', 'sales-kurir-sub'] },
+      meta: { requiresAuth: true, requiresAnyRole: ['agen', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub'] },
     },
     {
       path: '/dashboard/crm/follow-ups',
       name: 'crm-follow-ups',
-      meta: { requiresAuth: true, requiresAnyRole: ['super_admin', 'agen', 'admin', 'korsal', 'sales', 'sales-kurir-sub'] },
+      meta: { requiresAuth: true, requiresAnyRole: ['super_admin', 'agen', 'admin', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub'] },
     },
     {
       path: '/dashboard/reports/my-customers',
       name: 'sales-customers-report',
-      meta: { requiresAuth: true, requiresAnyRole: ['sales', 'sales-kurir-sub', 'korsal'] },
+      meta: { requiresAuth: true, requiresAnyRole: ['sales', 'sales-kurir-sub', 'korsal', 'korsal-kurir-sub'] },
     },
     {
       path: '/dashboard/agent/store-profile',

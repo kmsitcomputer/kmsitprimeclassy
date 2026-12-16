@@ -67,7 +67,7 @@ async function copyReferralLink() {
 const showKorsal = computed(() => ['sales', 'sales-kurir-sub'].includes(auth.user?.role ?? ''))
 
 /* Self-service referral code CRUD — agen/korsal/sales/sales-kurir-sub (see ProfileController route gate). */
-const canManageReferralCode = computed(() => ['agen', 'korsal', 'sales', 'sales-kurir-sub'].includes(auth.user?.role ?? ''))
+const canManageReferralCode = computed(() => ['agen', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub'].includes(auth.user?.role ?? ''))
 const editingReferralCode = ref(false)
 const referralCodeDraft = ref('')
 const referralCodeSaving = ref(false)

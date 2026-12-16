@@ -22,8 +22,9 @@ const { t } = useI18n()
 
 const ALLOWED_CREATIONS: Record<string, CreateUserPayload['role'][]> = {
   super_admin: ['agen'],
-  agen: ['korsal', 'sales', 'admin', 'keuangan', 'kurir', 'gudang', 'sales-kurir-sub', 'koordinator-kurir'],
+  agen: ['korsal', 'korsal-kurir-sub', 'sales', 'admin', 'keuangan', 'kurir', 'gudang', 'sales-kurir-sub', 'koordinator-kurir'],
   korsal: ['sales', 'sales-kurir-sub'],
+  'korsal-kurir-sub': ['sales', 'sales-kurir-sub'],
   // A1-02 — the Human-approved Agen → Koordinator Kurir → Kurir leg: a Koordinator
   // may create/manage Kurir in its own branch (backend HierarchyRules mirrors this).
   'koordinator-kurir': ['kurir'],
@@ -78,6 +79,7 @@ const ROLE_LABELS: Record<string, string> = {
   kurir: 'Kurir',
   gudang: t('roles.gudang'),
   'sales-kurir-sub': t('roles.salesKurir'),
+  'korsal-kurir-sub': 'Korsal Kurir Sub',
   'koordinator-kurir': t('roles.koordinatorKurir'),
   konsumen: 'Konsumen',
 }

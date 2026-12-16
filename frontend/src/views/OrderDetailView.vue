@@ -84,12 +84,12 @@ const paidBy = ref<'konsumen' | 'sales' | 'korsal'>('konsumen')
 const paidByOptions = computed(() => {
   const role = auth.user?.role
   const opts: { value: 'konsumen' | 'sales' | 'korsal'; label: string }[] = [{ value: 'konsumen', label: 'Konsumen' }]
-  if (role === 'sales' || role === 'sales-kurir-sub') opts.push({ value: 'sales', label: 'Sales' })
+  if (role === 'sales' || role === 'sales-kurir-sub' || role === 'korsal-kurir-sub') opts.push({ value: 'sales', label: 'Sales' })
   if (role === 'korsal') opts.push({ value: 'korsal', label: 'Korsal' })
   return opts
 })
 const paidByLabel = (v?: string | null) => ({ konsumen: 'Konsumen', sales: 'Sales', korsal: 'Korsal' } as Record<string, string>)[v ?? ''] ?? '-'
-const roleLabel = (r?: string | null) => ({ konsumen: 'Konsumen', sales: 'Sales', 'sales-kurir-sub': 'Sales', korsal: 'Korsal', keuangan: 'Keuangan', admin: 'Admin', agen: 'Agen', super_admin: 'Super Admin' } as Record<string, string>)[r ?? ''] ?? (r ?? '')
+const roleLabel = (r?: string | null) => ({ konsumen: 'Konsumen', sales: 'Sales', 'sales-kurir-sub': 'Sales', korsal: 'Korsal', 'korsal-kurir-sub': 'Korsal Kurir Sub', keuangan: 'Keuangan', admin: 'Admin', agen: 'Agen', super_admin: 'Super Admin' } as Record<string, string>)[r ?? ''] ?? (r ?? '')
 
 /**
  * REMEDIATION R-1 — lifecycle + stale-response protection.
@@ -158,7 +158,7 @@ watch(
 /* ---------- Payment verification/settlement — Keuangan's authority (separation of duties), super_admin override.
    Admin/agen may submit proof and view status but must never settle it (backend routes are super_admin,keuangan only). */
 /** IMP-001: Korsal/Sales may submit a proof on behalf of an in-scope konsumen — the backend (OrderPolicy::payOnBehalf) decides. */
-const canPayOnBehalf = computed(() => ['korsal', 'sales', 'sales-kurir-sub'].includes(auth.user?.role ?? ''))
+const canPayOnBehalf = computed(() => ['korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub'].includes(auth.user?.role ?? ''))
 /** Sales/Korsal are NOT payment approvers: only super_admin / Keuangan verify (backend re-enforces). */
 const canVerifyBankTransfer = computed(() => auth.user?.role === 'super_admin' || auth.can('finance.payment.verify'))
 const canSettleCod = computed(() => auth.user?.role === 'super_admin' || auth.can('finance.cod.settle'))
@@ -292,7 +292,7 @@ const shipmentGroups = computed(() => {
   return Array.from(groups.values())
 })
 
-const isSubRole = computed(() => auth.user?.role === 'sales-kurir-sub')
+const isSubRole = computed(() => ['sales-kurir-sub', 'korsal-kurir-sub'].includes(auth.user?.role ?? ''))
 
 function isSelfSubGroup(group: { deliveryMode: string | null }): boolean {
   return group.deliveryMode === 'self_sub'
@@ -514,7 +514,7 @@ async function submitVerification(shipmentId: number) {
 // (Name kept: it gates exactly the assignment UI.)
 const isOfficeRole = computed(() => auth.user?.role === 'koordinator-kurir')
 /** R-04: operational roles (gudang/kurir) receive no financial projection — hide money UI for them. */
-const seesFinancials = computed(() => ['super_admin', 'agen', 'admin', 'keuangan', 'konsumen', 'sales', 'sales-kurir-sub', 'korsal'].includes(auth.user?.role ?? ''))
+const seesFinancials = computed(() => ['super_admin', 'agen', 'admin', 'keuangan', 'konsumen', 'sales', 'sales-kurir-sub', 'korsal', 'korsal-kurir-sub'].includes(auth.user?.role ?? ''))
 /**
  * Refund ledger (RefundLedgerController) is a money-out control: super_admin/agen/admin/keuangan only.
  * `seesFinancials` also covers konsumen/sales, so it cannot be reused here.

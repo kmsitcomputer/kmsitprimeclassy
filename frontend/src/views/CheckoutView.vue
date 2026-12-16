@@ -549,7 +549,7 @@ watch(currentStep, (step) => {
 const idempotencyKey = secureUuid()
 const submitting = ref(false)
 // REM-09: a Sales-Kurir-Sub picks ONE stock source for the whole order (own Sub, or the parent Agent).
-const isSalesKurirSub = computed(() => auth.user?.role === 'sales-kurir-sub')
+const isSalesKurirSub = computed(() => ['sales-kurir-sub', 'korsal-kurir-sub'].includes(auth.user?.role ?? ''))
 const stockSource = computed<'agent' | 'sub'>({
   get: () => isSalesKurirSub.value && auth.user ? cart.stockSourceFor(auth.user.id) : 'agent',
   set: (source) => { if (isSalesKurirSub.value && auth.user) cart.setStockSource(auth.user.id, source) },

@@ -68,6 +68,7 @@ const ROLE_LABELS: Record<string, string> = {
   gudang: 'Gudang',
   'koordinator-kurir': 'Koordinator Kurir',
   'sales-kurir-sub': 'Sales-Kurir-Sub',
+  'korsal-kurir-sub': 'Korsal Kurir Sub',
   konsumen: 'Konsumen',
 }
 
@@ -83,6 +84,7 @@ const ROLE_DESIGN: Record<string, { title: string; sections: [string, string, st
   korsal: { title: 'Sales Team Hub', sections: ['Pipeline Tim', 'Follow-up', 'Performa Sales'] },
   sales: { title: 'Sales CRM Workspace', sections: ['Daftar Customer', 'Pipeline Penjualan', 'Aktivitas Hari Ini'] },
   'sales-kurir-sub': { title: 'Sales & Sub Delivery', sections: ['CRM Saya', 'Sub Stock', 'Tugas Pengiriman'] },
+  'korsal-kurir-sub': { title: 'Sales Team & Sub Stock', sections: ['Pipeline Tim', 'Sub Stock', 'Tugas Pengiriman'] },
 }
 const design = computed(() => ROLE_DESIGN[role.value] ?? { title: 'Dashboard', sections: ['Aktivitas', 'Distribusi', 'Aktivitas Terbaru'] as [string, string, string] })
 
@@ -203,7 +205,7 @@ const chartTooltipDates = computed(() => chartPoints.value.map((p) => {
   if (chartPeriod.value === 'yearly') return p.date.slice(0, 4)
   return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })
 }))
-const chartTitle = computed(() => R.value === 'agen' ? 'Tren Transaksi Cabang' : R.value === 'korsal' ? 'Tren Transaksi Tim' : R.value === 'sales' || R.value === 'sales-kurir-sub' ? 'Tren Transaksi Saya' : 'Tren Transaksi')
+const chartTitle = computed(() => R.value === 'agen' ? 'Tren Transaksi Cabang' : R.value === 'korsal' || R.value === 'korsal-kurir-sub' ? 'Tren Transaksi Tim' : R.value === 'sales' || R.value === 'sales-kurir-sub' ? 'Tren Transaksi Saya' : 'Tren Transaksi')
 const chartDatasets = computed(() => [
   ...(chartFinancial.value ? [
     { label: 'Nilai Transaksi', values: chartPoints.value.map((p) => p.total_amount ?? 0) },
@@ -215,11 +217,11 @@ const chartDatasets = computed(() => [
 const chartQuantitySold = computed(() => chartPoints.value.reduce((total, point) => total + point.quantity_sold, 0))
 
 const R = computed(() => role.value)
-const hasSummary = computed(() => ['super_admin', 'agen', 'admin', 'korsal', 'sales', 'sales-kurir-sub'].includes(R.value))
+const hasSummary = computed(() => ['super_admin', 'agen', 'admin', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub'].includes(R.value))
 const hasTx = computed(() => ['super_admin', 'agen', 'admin', 'korsal'].includes(R.value))
 const hasFinance = computed(() => ['super_admin', 'agen', 'admin', 'keuangan'].includes(R.value))
 const hasSalesCustomers = computed(() => ['sales', 'sales-kurir-sub'].includes(R.value))
-const hasCourier = computed(() => ['kurir', 'sales-kurir-sub', 'koordinator-kurir'].includes(R.value))
+const hasCourier = computed(() => ['kurir', 'sales-kurir-sub', 'korsal-kurir-sub', 'koordinator-kurir'].includes(R.value))
 const hasDispatch = computed(() => ['agen', 'admin', 'koordinator-kurir'].includes(R.value))
 
 let failures = 0
@@ -294,13 +296,13 @@ onMounted(async () => {
   if (R.value === 'gudang') {
     jobs.push(safe(listFulfillmentProposals({ status: 'pending' })).then((v) => void (proposalsPending.value = v?.meta.total ?? null)))
   }
-  if (['agen', 'korsal', 'sales', 'sales-kurir-sub', 'gudang', 'kurir'].includes(R.value)) {
+  if (['agen', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub', 'gudang', 'kurir'].includes(R.value)) {
     jobs.push(safe(getDashboardKpis()).then((v) => void (kpis.value = v)))
   }
-  if (R.value === 'korsal') {
+  if (R.value === 'korsal' || R.value === 'korsal-kurir-sub') {
     jobs.push(safe(getCrmVisitsReport({})).then((v) => void (crmFunnel.value = v)))
   }
-  if (R.value === 'sales-kurir-sub') {
+  if (R.value === 'sales-kurir-sub' || R.value === 'korsal-kurir-sub') {
     jobs.push(safe(mySubStock()).then((v) => void (subStockUnits.value = v ? v.stocks.reduce((n, r) => n + Number(r.physical ?? 0), 0) : null)))
   }
   if (['admin', 'gudang'].includes(R.value)) {

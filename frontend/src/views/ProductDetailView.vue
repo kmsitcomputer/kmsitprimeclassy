@@ -26,7 +26,11 @@ const auth = useAuthStore()
 const cart = useCartStore()
 const wishlist = useWishlistStore()
 
-const stockSource = computed(() => auth.user?.role === 'sales-kurir-sub' ? cart.stockSourceFor(auth.user.id) : undefined)
+const stockSource = computed(() => {
+  const user = auth.user
+  if (!user || !['sales-kurir-sub', 'korsal-kurir-sub'].includes(user.role)) return undefined
+  return cart.stockSourceFor(user.id)
+})
 const loadGuard = createLatestRequestGuard()
 
 // Nuxt storefront SSR seam (no-op in the SPA): see utils/ssrData.ts. The server renders the ANONYMOUS
