@@ -47,3 +47,13 @@ The Qwen KKS feature delta was consolidated onto `main`, but the source comparis
 ## Preserved owner state and cleanup
 
 Owner changes present before the remediation were archived outside the repository before work began and left in the working tree; no broad reset/clean was used. The Qwen worktree and stale/prunable worktree entries were removed using Git worktree commands. The isolated Qwen application container and isolated DB were removed only after a successful backup/restore drill. Confirm final status and service health after cleanup before treating the environment cleanup as closed.
+
+## DEV resynchronization after source merge
+
+- Build/recreate: `docker compose build api worker spa` then `docker compose up -d --no-deps --force-recreate api worker spa` from the canonical main working tree at source HEAD `ff63f9a`.
+- API: `/healthz` returned `status=ok`, `database=ok`; `/up` returned 200.
+- SPA: `http://primeclassy-go-local.kmsit.localhost/` returned HTTP 200.
+- API, worker and SPA containers running; restart count 0 at inspection. API/worker log tail contained no ERROR/panic/fatal.
+- Image digests: API `ec79f9ac60c308dcbe148d30df97fc428999c02a216a1e61246050fe967407d0`; worker `13851d128dd1c593bfeaef9f5a1083e06a6db1b493773627a4d077fac2dd48b5`; SPA `ecea9986a92f18f0307cb5cfdc3b3cbdc4f935823774dea31afa42b4e79dff6`.
+- No new migration was required; DEV already recorded KKS migration 004 and the KKS role before this rebuild. No database reset/seed was run.
+- DEV uses the canonical local working tree build context, which still contains Owner untracked files; those files were not staged or deleted. Container contents are therefore traceable to the main HEAD plus that preserved local build context, not a claim that the build was from a clean checkout.

@@ -19,3 +19,5 @@
 | Full test suite | NOT RUN BY INSTRUCTION | Owner explicitly excluded Full Test |
 
 Gate reconciliation: see `ACCEPTANCE-GATE-RECONCILIATION.md` (R01–R40 plus exact limitation on unavailable original 50 gate definitions).
+
+DEV resynchronization after `60f736d` merge completed from main HEAD `ff63f9a`: API database readiness and `/up` passed, SPA returned 200, and API/worker/SPA had zero restarts at inspection. See `FINAL-REPORT.md` for image digests and the preserved working-tree build-context note.
