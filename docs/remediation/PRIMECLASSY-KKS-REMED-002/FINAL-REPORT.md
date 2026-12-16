@@ -1,8 +1,8 @@
 # PRIMECLASSY-KKS-REMED-002 — Consolidation Report
 
-Date: 2026-12-16
+Date: 2026-12-17
 Branch: `main`
-Current main after baseline integration: `6a9b7f6` (KKS implementation commits `113d96f`, `3af2010`; report commit `0c6e6de`)
+Source/test HEAD before this evidence update: `eb48070` (main includes KKS commits `113d96f`, `3af2010`, baseline merge `6a9b7f6`, dispatch follow-up `ff63f9a`)
 Base recorded before consolidation: `21071a0`
 
 ## Completed source work
@@ -12,7 +12,7 @@ Base recorded before consolidation: `21071a0`
 - Closed cross-Agent/cross-Korsal visibility gaps in user and order reads and added focused regression coverage.
 - Added migration `004_korsal_kurir_sub_role.sql` and kept it additive.
 - Updated the execution exception in `AGENTS.md`, README and deployment operations documentation for this specifically authorized KKS remediation.
-- Changes are committed as `113d96f` and `3af2010`, and pushed to `origin/main`.
+- KKS changes are committed in `113d96f`, `3af2010`, dispatch baseline integration `6a9b7f6`, follow-up `ff63f9a`, and the CRM return regression `eb48070`; all were pushed to `origin/main`.
 
 ## Verification evidence
 
@@ -25,7 +25,7 @@ Base recorded before consolidation: `21071a0`
 - Frontend focused Vitest: 4 files / 56 tests PASS (`OrderDetailView`, `KurirDashboardView`, `OrderDiprosesView`, `OrderHistoryView.salesFilter`). The preserved coordinator dashboard spec had an extra brace from conflict resolution; fixed before the passing run. `npm run type-check` — PASS; `npm run build-only` — PASS (existing large-chunk warning).
 - DEV additive role migration applied; migration 004 recorded and exactly one `kurir-sub` role present. API health and SPA HTTP smoke passed; worker was running and API/worker log tail had no ERROR/panic/fatal.
 - DEV database snapshot backup was gzip-validated and restored to a temporary isolated schema; 131 tables, 11 roles and 580 orders reconciled. The temporary schema was removed.
-- Earlier production restore evidence remains recorded below in history. The latest backup is `/opt/primeclassy-go/backups/PRIMECLASSY-KKS-REMED-002/production-20261216T165936Z.sql.gz`, SHA-256 `eeeac56577d450122dbbfa7ed15e9fbeaa4fb5c5f4fe2bca296a8ef4bc3f8273`, mode 0600. `gzip -t` passed; restore to isolated schema produced 131 tables and counts (KKS role/users 1/0, orders/shipments 829/829, commissions 2,925, returns 0). The restore schema was dropped and absence verified. A separate nearby live snapshot query returned the same counts; it is not represented as a same-transaction comparison.
+- The earlier production restore drill is documented in the previous remediation report. The latest backup is `/opt/primeclassy-go/backups/PRIMECLASSY-KKS-REMED-002/production-20261216T165936Z.sql.gz`, SHA-256 `eeeac56577d450122dbbfa7ed15e9fbeaa4fb5c5f4fe2bca296a8ef4bc3f8273`, mode 0600. `gzip -t` passed; restore to isolated schema produced 131 tables and counts (KKS role/users 1/0, orders/shipments 829/829, commissions 2,925, returns 0). The restore schema was dropped and absence verified. A separate nearby live snapshot query returned the same counts; it is not represented as a same-transaction comparison.
 - Isolated Qwen database backup and restore drill passed (131 tables, 12 roles, 582 orders); the isolated Qwen API container and database were removed after backup. Shared production/DEV network resources were preserved.
 - Chromium headless rendered the DEV login page in an earlier verification. Authenticated browser verification of the user-management conversion flow was not performed.
 - Full suite was not run, as directed.
