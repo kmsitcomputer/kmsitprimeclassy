@@ -13,10 +13,10 @@
 | Production backup/restore drill | PASS | Fresh checksum/gzip-validated backup restored to isolated schema with 131 tables; schema removed afterward |
 | Authenticated browser conversion flow | PARTIAL | Safari Driver 27.2 opened real local DEV `/dashboard/users`; anonymous navigation redirected to `/login?redirect=/dashboard/users` and rendered login. Authenticated role conversion was not run because no test credentials/session are available; no DEV account or database was altered |
 | Three-source inventory reconciliation | NOT RUN | No complete Warehouse/Agent/Sub scope accounting evidence |
-| KKS CRM-assisted return request/replay | PASS | Synthetic `primeclassy_testing` DB integration test verifies request, scoped consent replay rejection, cleanup |
-| Return review/refund obligation, physical receipt and idempotent Sub restock | PARTIAL | New real-DB API integration test covers scoped Admin review, refund obligation, wrong-branch denial, Warehouse inspection, Sub stock 7→8, one movement, duplicate inspection rejection and finalization replay; cash refund execution and cross-Sub return denial remain unverified |
+| KKS CRM-assisted return request/replay and cross-Sub scope | PASS | Synthetic `primeclassy_testing` DB CRM integration verifies same-Sub KKS request, foreign-Sub denial without changing returned quantity, consent replay rejection and fixture cleanup |
+| Return review/refund obligation, payout ledger, physical receipt and idempotent Sub restock | PARTIAL | Real-DB API test verifies review, refund obligation approval→attempt→payout ledger, wrong-branch denial, Warehouse inspection, Sub stock 7→8, one movement, duplicate inspection rejection and finalization replay. No real cash transfer was performed; authenticated financial browser and external payout evidence remain open |
 | Final worker compatibility verification | PARTIAL | Worker rebuilt/running; three targeted queue integration tests re-run and passed. Scheduler, commission and inventory queue replay remain unverified |
-| Production deployment | BLOCKED | Inventory three-source accounting, return review/physical reversal, and authenticated browser gates remain open; production not mutated |
+| Production deployment | BLOCKED | Combined three-source stock accounting, authenticated conversion/browser flow, external payout evidence, worker scheduler/business queue replay, and unavailable original gate definitions remain open; production not mutated |
 | Full test suite | NOT RUN BY INSTRUCTION | Owner explicitly excluded Full Test |
 
 Gate reconciliation: see `ACCEPTANCE-GATE-RECONCILIATION.md` (R01–R40 plus exact limitation on unavailable original 50 gate definitions).

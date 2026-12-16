@@ -18,6 +18,7 @@ import (
 	"github.com/kmsitcomputer/primeclassy-go/internal/auth"
 	"github.com/kmsitcomputer/primeclassy-go/internal/config"
 	"github.com/kmsitcomputer/primeclassy-go/internal/db"
+	"github.com/kmsitcomputer/primeclassy-go/internal/orders"
 )
 
 func TestKKSReturnReviewInspectionAndRestockAreScopedAndIdempotent(t *testing.T) {
@@ -89,6 +90,7 @@ func TestKKSReturnReviewInspectionAndRestockAreScopedAndIdempotent(t *testing.T)
 			{`DELETE FROM whatsapp_messages WHERE order_id=?`, []any{orderID}},
 			{`DELETE FROM email_messages WHERE order_id=?`, []any{orderID}},
 			{`DELETE FROM activity_logs WHERE subject_type='App\\Models\\ReturnRequest' AND subject_id=?`, []any{returnID}},
+			{`DELETE FROM refund_payouts WHERE order_id=?`, []any{orderID}},
 			{`DELETE FROM refund_attempts WHERE obligation_id IN (SELECT id FROM refund_obligations WHERE order_id=?)`, []any{orderID}},
 			{`DELETE FROM refund_ledger_events WHERE order_id=?`, []any{orderID}},
 			{`DELETE FROM refund_obligations WHERE order_id=?`, []any{orderID}},
@@ -111,17 +113,18 @@ func TestKKSReturnReviewInspectionAndRestockAreScopedAndIdempotent(t *testing.T)
 				t.Errorf("cleanup return fixture: %v", err)
 			}
 		}
-		var ordersLeft, usersLeft, locationsLeft, returnsLeft int
+		var ordersLeft, usersLeft, locationsLeft, returnsLeft, payoutsLeft int
 		if err := database.QueryRowContext(cleanupCtx, `SELECT
 			(SELECT COUNT(*) FROM orders WHERE order_no=?),
 			(SELECT COUNT(*) FROM users WHERE email=?),
 			(SELECT COUNT(*) FROM warehouse_sub_locations WHERE owner_user_id=?),
-			(SELECT COUNT(*) FROM returns WHERE id=?)`, orderNo, kksEmail, kksID, returnID).
-			Scan(&ordersLeft, &usersLeft, &locationsLeft, &returnsLeft); err != nil {
+			(SELECT COUNT(*) FROM returns WHERE id=?),
+			(SELECT COUNT(*) FROM refund_payouts WHERE order_id=?)`, orderNo, kksEmail, kksID, returnID, orderID).
+			Scan(&ordersLeft, &usersLeft, &locationsLeft, &returnsLeft, &payoutsLeft); err != nil {
 			t.Errorf("verify synthetic return fixture cleanup: %v", err)
-		} else if ordersLeft != 0 || usersLeft != 0 || locationsLeft != 0 || returnsLeft != 0 {
-			t.Errorf("synthetic return fixture remains after cleanup: orders=%d users=%d locations=%d returns=%d",
-				ordersLeft, usersLeft, locationsLeft, returnsLeft)
+		} else if ordersLeft != 0 || usersLeft != 0 || locationsLeft != 0 || returnsLeft != 0 || payoutsLeft != 0 {
+			t.Errorf("synthetic return fixture remains after cleanup: orders=%d users=%d locations=%d returns=%d payouts=%d",
+				ordersLeft, usersLeft, locationsLeft, returnsLeft, payoutsLeft)
 		}
 	})
 	res, err := database.ExecContext(ctx, `INSERT INTO users(role_id,parent_id,agent_id,name,email,password,status,created_at,updated_at)
@@ -151,9 +154,9 @@ func TestKKSReturnReviewInspectionAndRestockAreScopedAndIdempotent(t *testing.T)
 	if err != nil {
 		t.Fatal("insert synthetic Sub stock", err)
 	}
-	res, err = database.ExecContext(ctx, `INSERT INTO orders(order_no,agent_id,status,subtotal_amount,total_amount,
+	res, err = database.ExecContext(ctx, `INSERT INTO orders(order_no,agent_id,status,subtotal_amount,total_amount,paid_amount,remaining_amount,payment_status,
 		recipient_name_snapshot,recipient_phone_snapshot,address_snapshot,buyer_name_snapshot,created_at,updated_at)
-		VALUES (?,10,'terkirim',100,100,'Return test recipient','08000000000','Synthetic test address','Synthetic KKS buyer',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`, orderNo)
+		VALUES (?,10,'terkirim',100,100,100,0,'paid','Return test recipient','08000000000','Synthetic test address','Synthetic KKS buyer',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`, orderNo)
 	if err != nil {
 		t.Fatal("insert synthetic delivered order", err)
 	}
@@ -227,6 +230,38 @@ func TestKKSReturnReviewInspectionAndRestockAreScopedAndIdempotent(t *testing.T)
 	var obligationCount int
 	if err := database.QueryRowContext(ctx, `SELECT COUNT(*) FROM refund_obligations WHERE order_id=? AND source_type='return_stage'`, orderID).Scan(&obligationCount); err != nil || obligationCount != 1 {
 		t.Fatalf("return refund obligation count=(%d,%v), want one", obligationCount, err)
+	}
+	var ownerID int64
+	if err := database.QueryRowContext(ctx, `SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id WHERE r.slug='super_admin' ORDER BY u.id LIMIT 1`).Scan(&ownerID); err != nil {
+		t.Fatal("load synthetic-test Owner fixture", err)
+	}
+	refundService := &orders.Service{Database: database, Messages: func(string, ...string) string { return "test" }}
+	var obligationID int64
+	if err := database.QueryRowContext(ctx, `SELECT id FROM refund_obligations WHERE order_id=? AND source_type='return_stage'`, orderID).Scan(&obligationID); err != nil {
+		t.Fatal(err)
+	}
+	if err := refundService.ApproveRefundObligation(ctx, obligationID, ownerID); err != nil {
+		t.Fatal("approve synthetic return refund", err)
+	}
+	attemptID, err := refundService.CreateRefundAttempt(ctx, obligationID, ownerID, orders.CreateRefundAttemptInput{
+		AmountCents: 10000, Method: "cash", IdempotencyKey: "kks-test:" + suffix,
+	})
+	if err != nil {
+		t.Fatal("create synthetic return refund attempt", err)
+	}
+	if err := refundService.InitiateRefundAttempt(ctx, attemptID, ownerID, nil); err != nil {
+		t.Fatal("initiate synthetic return refund", err)
+	}
+	if _, err := refundService.CompleteRefundAttempt(ctx, attemptID, ownerID, nil, nil, nil); err != nil {
+		t.Fatal("complete synthetic return refund", err)
+	}
+	var payoutCount int
+	var payoutAmount string
+	if err := database.QueryRowContext(ctx, `SELECT COUNT(*),CAST(COALESCE(SUM(amount),0) AS CHAR) FROM refund_payouts WHERE obligation_id=?`, obligationID).Scan(&payoutCount, &payoutAmount); err != nil {
+		t.Fatal("read synthetic return refund payout", err)
+	}
+	if payoutCount != 1 || payoutAmount != "100.00" {
+		t.Fatalf("synthetic return payout count=%d amount=%s, want 1 / 100.00", payoutCount, payoutAmount)
 	}
 
 	inspection := invoke(server.handleWarehouseReturnInspect, warehouse, http.MethodPost, "/warehouse/returns/inspect", `{"received_quantity":1,"good_quantity":1,"damaged_quantity":0}`)

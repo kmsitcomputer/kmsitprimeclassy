@@ -134,16 +134,32 @@ func (s *Service) InitiateAssistedReturn(ctx context.Context, actor Actor, order
 		}
 		var total float64
 		for _, line := range lines {
-			var status string
+			var status, stockSource string
 			var fulfilled, returned int64
 			var unitPriceRaw string
-			if err := tx.QueryRowContext(ctx, `SELECT status,fulfilled_quantity,returned_quantity,CAST(unit_price_snapshot AS CHAR)
+			var subLocationID sql.NullInt64
+			if err := tx.QueryRowContext(ctx, `SELECT status,fulfilled_quantity,returned_quantity,CAST(unit_price_snapshot AS CHAR),stock_source,sub_location_id
 				FROM order_items WHERE order_id=? AND id=? FOR UPDATE`, orderID, line.OrderItemID).
-				Scan(&status, &fulfilled, &returned, &unitPriceRaw); err != nil {
+				Scan(&status, &fulfilled, &returned, &unitPriceRaw, &stockSource, &subLocationID); err != nil {
 				if errors.Is(err, sql.ErrNoRows) {
 					return &AssistedReturnProblem{Status: 404, Code: "system.endpoint_not_found"}
 				}
 				return err
+			}
+			if stockSource == "sub" {
+				var subOwnerID int64
+				if !subLocationID.Valid {
+					return &AssistedReturnProblem{Status: 404, Code: "system.endpoint_not_found"}
+				}
+				if err := tx.QueryRowContext(ctx, `SELECT owner_user_id FROM warehouse_sub_locations WHERE id=?`, subLocationID.Int64).Scan(&subOwnerID); err != nil {
+					if errors.Is(err, sql.ErrNoRows) {
+						return &AssistedReturnProblem{Status: 404, Code: "system.endpoint_not_found"}
+					}
+					return err
+				}
+				if subOwnerID != actor.ID {
+					return &AssistedReturnProblem{Status: 403, Code: "system.unauthorized_action"}
+				}
 			}
 			if status != "terkirim" {
 				return &AssistedReturnProblem{Status: 422, Code: "return.item_not_delivered"}
