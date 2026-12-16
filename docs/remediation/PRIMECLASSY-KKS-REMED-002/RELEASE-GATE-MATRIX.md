@@ -5,17 +5,17 @@
 | Role mapping, conversion API/service, same-branch authorization | PASS | Commits `113d96f`, `3af2010`; scoped tests |
 | Cross-Agent and cross-Korsal object scope | PASS | User/order query fixes and regression tests |
 | Additive migration | PASS | Migration 004 applied in DEV; recorded in Go migration table |
-| Scoped backend tests | PASS | Users/auth/inventory/orders/reporting/API/CRM/courier packages on `primeclassy_testing`; after baseline merge dispatch/orders unit and dispatch DB integration tests passed |
+| Scoped backend tests | PASS | Existing scoped packages and dispatch tests passed; re-run after this continuation: Sub stock request approval/execute/receive/replay integration and three targeted worker queue integration tests passed on `primeclassy_testing` |
 | Conversion persistence integration | PASS | Real DB integration test in existing API container, `primeclassy_testing` |
 | Frontend static validation/build | PASS | `npm run type-check`, `npm run build-only`, plus 4 focused Vitest files / 56 tests PASS after merge |
 | DEV deploy and health smoke | PASS | API `/healthz`, `/up`, SPA HTTP 200, worker running |
 | DEV database backup/restore drill | PASS | Isolated restore; 131 tables, 11 roles, 580 orders; temp DB removed |
 | Production backup/restore drill | PASS | Fresh checksum/gzip-validated backup restored to isolated schema with 131 tables; schema removed afterward |
-| Authenticated browser conversion flow | NOT RUN | Only unauthenticated DEV login page rendered |
+| Authenticated browser conversion flow | PARTIAL | Safari Driver 27.2 opened real local DEV `/dashboard/users`; anonymous navigation redirected to `/login?redirect=/dashboard/users` and rendered login. Authenticated role conversion was not run because no test credentials/session are available; no DEV account or database was altered |
 | Three-source inventory reconciliation | NOT RUN | No complete Warehouse/Agent/Sub scope accounting evidence |
 | KKS CRM-assisted return request/replay | PASS | New synthetic `primeclassy_testing` DB integration test verifies request, scoped consent replay rejection, cleanup |
 | Return review/refund, physical receipt, reservation reversal | NOT RUN | This test stops at request workflow; no physical inventory receipt/reversal evidence |
-| Final worker compatibility verification | PARTIAL | Worker rebuilt/running and three scoped job tests pass; scheduler, commission and inventory queue replay remain unverified |
+| Final worker compatibility verification | PARTIAL | Worker rebuilt/running; three targeted queue integration tests re-run and passed. Scheduler, commission and inventory queue replay remain unverified |
 | Production deployment | BLOCKED | Inventory three-source accounting, return review/physical reversal, and authenticated browser gates remain open; production not mutated |
 | Full test suite | NOT RUN BY INSTRUCTION | Owner explicitly excluded Full Test |
 

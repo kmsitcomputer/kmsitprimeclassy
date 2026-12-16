@@ -68,16 +68,16 @@ The provided REMED-001 text requires reconciliation of 50 gates from the origina
 | R05 | Role check completeness | Role/capability tests and scoped API tests | PASS |
 | R06 | Three-source inventory reconciliation | No 1000/100/50 final stock + reservation/movement reconciliation captured | BLOCKED |
 | R07 | Stock return | New real-DB KKS CRM-assisted return test verifies request, consent scope, replay rejection, and cleanup; review/refund/physical receipt/reversal remain unverified | PARTIAL |
-| R08 | Reservation and reversal | Qwen cancellation release evidence; scoped reservation tests | PARTIAL |
+| R08 | Reservation and reversal | Qwen cancellation release evidence; scoped reservation tests; latest Sub request approval/transfer/receipt/replay integration passed on `primeclassy_testing`; return reversal remains unverified | PARTIAL |
 | R09 | Commission parity | Qwen isolated ledger evidence for sales and courier, no new rate | PASS |
-| R10 | Worker compatibility | Shared API/worker source build, DEV worker zero restarts, three scoped real-DB job tests pass; scheduler and business queue replay remain unverified | PARTIAL |
-| R11 | Browser verification | DEV login screen only; no authenticated role screens | PARTIAL |
+| R10 | Worker compatibility | Shared API/worker source build, DEV worker zero restarts, three targeted real-DB queue tests re-run and passed; scheduler and commission/inventory business queue replay remain unverified | PARTIAL |
+| R11 | Browser verification | Safari Driver 27.2 opened local DEV `/dashboard/users`; anonymous request redirected to `/login?redirect=/dashboard/users` and login rendered. Authenticated conversion screen was not exercised because no test session/credentials were available | PARTIAL |
 | R12 | Source integration | 15 KKS commits plus baseline `60f736d` merged at `6a9b7f6`; matrix included | PASS |
 | R13 | DEV deployment | DEV API/SPA/worker deployed and healthy | PASS |
 | R14 | DEV data preservation | Backup/restore drill and order count evidence | PASS |
 | R15 | Original documentation package | Seven canonical IMP docs present; mandated full 20-doc package not completed | PARTIAL |
 | R16 | Agen can convert Korsal to KKS | Backend/frontend action and conversion DB regression | PASS |
-| R17 | Conversion authorization | Same-branch Agen service test; no authenticated browser test | PARTIAL |
+| R17 | Conversion authorization | Same-branch Agen service integration test; Safari confirmed the unauthenticated User Management route redirects to login; no authenticated browser test | PARTIAL |
 | R18 | Conversion identity preservation | Real DB conversion integration test | PASS |
 | R19 | Conversion hierarchy preservation | Real DB conversion integration test | PASS |
 | R20 | Conversion CRM preservation | Conversion leaves CRM references untouched; no populated CRM conversion fixture | PARTIAL |
@@ -92,7 +92,7 @@ The provided REMED-001 text requires reconciliation of 50 gates from the origina
 | R29 | Conversion atomicity | Single transaction implementation; failure-injection test not run | PARTIAL |
 | R30 | Session refresh | Login/session claims not browser-tested after conversion | PARTIAL |
 | R31 | Conversion audit trail | Real DB conversion integration test checks audit row | PASS |
-| R32 | Conversion frontend browser verification | Not run | BLOCKED |
+| R32 | Conversion frontend browser verification | Safari Driver real DEV route guard/login rendering verified; conversion action and post-conversion UI state not tested with an authenticated session | PARTIAL |
 | R33 | Historical inventory protection | Qwen isolated scenario 25; no new post-consolidation history fixture | PARTIAL |
 | R34 | Production backup verification | Fresh checksum/gzip-validated backup restored to isolated schema (131 tables); schema removed after validation | PASS |
 | R35 | Production remediation deployment | No production write/deployment performed | BLOCKED |

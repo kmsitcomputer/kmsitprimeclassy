@@ -30,11 +30,18 @@ Base recorded before consolidation: `21071a0`
 - Chromium headless rendered the DEV login page in an earlier verification. Authenticated browser verification of the user-management conversion flow was not performed.
 - Full suite was not run, as directed.
 
+### Continuation verification — 2026-12-17
+
+- Real database inventory integration test `TestSubRequestApprovesAndExecutesPerItemQuantity` — PASS against `primeclassy_testing`. This covered per-item approval adjustment, cross-branch rejection, concurrent idempotent execution and receipt, exact Transit/Sub balance movement, paired movement ledger rows, and fixture restoration.
+- Targeted worker integration tests — PASS against `primeclassy_testing`: `TestProcessDispatchesLaravelRegistrationMailable`, `TestProcessLogsLaravelFailedJobsAfterOneAttempt`, and `TestClaimNextReclaimsOnlyLaravelExpiredReservations`.
+- Safari Driver 27.2 — PASS for the real local DEV access-control smoke: navigating to `/dashboard/users` without a session redirected to `/login?redirect=/dashboard/users`; the login form rendered. This does not verify authenticated conversion UI. A Safari session/authorized test account was not available, and no account or DEV database data was changed for this check.
+- The test runner binary and copied environment file were removed from the existing API container after the scoped tests. The API container remained healthy with zero restarts. No second DEV stack was created; production was not touched.
+
 ## Remaining release gates / blockers
 
 Production was **not deployed** because these conditions in the owner order remain incomplete:
 
-1. Authenticated browser verification of Agen role conversion, action visibility, and post-conversion state.
+1. Authenticated browser verification of Agen role conversion, action visibility, and post-conversion state. Safari verified the anonymous route guard only.
 2. Three-source Warehouse/Agent/KKS/SKS inventory arithmetic with reservations, fulfillment, cancellation, return, and reversal in one isolated fixture.
 3. The CRM-origin KKS return request and consent replay are verified; review/refund, physical stock receipt, and inventory reversal still need evidence.
 4. Worker build/runtime and three job tests pass, but scheduler and business queue replay for commission/inventory remain unverified.
