@@ -67,7 +67,7 @@ The provided REMED-001 text requires reconciliation of 50 gates from the origina
 | R04 | Cross-Sub isolation | Qwen isolated scenario 23; no post-consolidation real-DB rerun | PARTIAL |
 | R05 | Role check completeness | Role/capability tests and scoped API tests | PASS |
 | R06 | Three-source inventory reconciliation | No 1000/100/50 final stock + reservation/movement reconciliation captured | BLOCKED |
-| R07 | Stock return | Qwen final report says real CRM-origin return not exercised | BLOCKED |
+| R07 | Stock return | New real-DB KKS CRM-assisted return test verifies request, consent scope, replay rejection, and cleanup; review/refund/physical receipt/reversal remain unverified | PARTIAL |
 | R08 | Reservation and reversal | Qwen cancellation release evidence; scoped reservation tests | PARTIAL |
 | R09 | Commission parity | Qwen isolated ledger evidence for sales and courier, no new rate | PASS |
 | R10 | Worker compatibility | Shared API/worker source build, DEV worker zero restarts, three scoped real-DB job tests pass; scheduler and business queue replay remain unverified | PARTIAL |
@@ -94,9 +94,9 @@ The provided REMED-001 text requires reconciliation of 50 gates from the origina
 | R31 | Conversion audit trail | Real DB conversion integration test checks audit row | PASS |
 | R32 | Conversion frontend browser verification | Not run | BLOCKED |
 | R33 | Historical inventory protection | Qwen isolated scenario 25; no new post-consolidation history fixture | PARTIAL |
-| R34 | Production backup verification | Checksum, gzip and isolated restore drill; snapshot/live samples differed in time | PASS |
+| R34 | Production backup verification | Fresh checksum/gzip-validated backup restored to isolated schema (131 tables); schema removed after validation | PASS |
 | R35 | Production remediation deployment | No production write/deployment performed | BLOCKED |
-| R36 | Production data reconciliation | Snapshot restore counts differ from separately sampled live counts; no same-time reconciliation | BLOCKED |
+| R36 | Production data reconciliation | Restored snapshot counts are reconciled and match a nearby separate live sample; no same-time transactional live-to-dump comparison | PARTIAL |
 | R37 | Production feature availability | Existing prod KKS role/migration observed before this remediation | PASS |
 | R38 | Laravel fallback preservation | No Laravel paths/resources changed | PASS |
 | R39 | Owner working-tree preservation | Pre-work backup verified; tracked changes restored and remain dirty; untracked preserved | PASS |
