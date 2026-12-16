@@ -185,7 +185,7 @@ func (s *Server) attachProductAvailability(ctx context.Context, r *http.Request,
 				FieldStrings: map[string]string{"sub_location_id": "Tidak valid untuk sumber stok Agent."}}
 		}
 		if !auth.IsSubInventoryRole(u.Role) {
-			return httpx.NewError(http.StatusForbidden, "Hanya Sales-Kurir-Sub yang dapat memakai stok Sub.")
+			return httpx.NewError(http.StatusForbidden, "Hanya pemilik Sub Location yang dapat memakai stok Sub.")
 		}
 		location, err := catalogSubLocation(ctx, s.database, u.ID, u.AgentID)
 		if err != nil {
