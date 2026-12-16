@@ -97,12 +97,17 @@ expected row set.
 2. **Worker image was five days behind the API** (`bfd3ab8`, 2026-12-01 vs 2026-12-06). This deploy aligned it,
    which also delivered the Dec-6 coordinator-dispatch code to the worker — a behaviour change outside this
    feature. Watch background jobs.
-3. **SPA screens not browser-tested** for the new role: verification was type-check, production build, unit
-   specs, and API-level behaviour. Recommend one manual pass as a newly created Korsal Kurir Sub.
+3. **Browser check for role conversion:** Safari WebDriver authenticated as the seeded Agen in an isolated
+   SPA/API stack backed only by `primeclassy_testing`, converted a synthetic same-branch Korsal, accepted the
+   confirmation, and verified the success message and refreshed Korsal Kurir Sub role. The synthetic account,
+   Sub Location, courier, audit rows, and sessions were removed after the run. This does not cover every KKS
+   dashboard screen or prove external shipment/payment-provider behaviour.
 4. **Production behavioural verification of this role is inherently limited** — see finding 5 above. First real
    account should be created deliberately, with a Sub Location assigned by agen/admin.
-5. **Return (R-05) flow for Sub lines** not exercised: Sub-sourced items are blocked from office
-   `cancel-undelivered` by a pre-existing rule (`sub_sourced`), and a CRM-origin order was not in scope here.
+5. **Sub return coverage:** CRM-origin KKS return request/replay and KKS physical inspection/restock/replay now
+   have separate isolated integration evidence. The physical restock path is not combined with the 1,000/100/50
+   order fixture, and Sub-sourced items remain blocked from office `cancel-undelivered` by the existing
+   `sub_sourced` rule. No external refund transfer was performed.
 6. `go.mod` marks several directly-used modules as `// indirect`; left untouched to keep this package's diff
    clean.
 7. Two role-capability areas intentionally untouched, so the new role keeps Korsal's existing limits:

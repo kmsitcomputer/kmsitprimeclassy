@@ -34,7 +34,7 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 	if err != nil {
 		t.Skipf("isolated test database unavailable: %v", err)
 	}
-	defer database.Close()
+	t.Cleanup(func() { _ = database.Close() })
 	ctx := context.Background()
 
 	lockConn, err := database.Conn(ctx)
@@ -141,6 +141,7 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 	t.Cleanup(func() {
 		cleanup, err := database.BeginTx(context.Background(), nil)
 		if err != nil {
+			t.Errorf("begin dispatch fixture cleanup: %v", err)
 			return
 		}
 		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM activity_logs
@@ -153,6 +154,12 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 		}
 		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM couriers WHERE id IN (?,?)`, oldCourierID, newCourierID)
 		_ = cleanup.Commit()
+		var remaining int
+		if err := database.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM orders WHERE id=?`, orderID).Scan(&remaining); err != nil {
+			t.Errorf("verify dispatch fixture cleanup: %v", err)
+		} else if remaining != 0 {
+			t.Errorf("dispatch fixture order %d remains after cleanup", orderID)
+		}
 	})
 
 	actor := Actor{ID: coordinatorID, Role: "koordinator-kurir", AgentID: agentID, Status: "active"}
