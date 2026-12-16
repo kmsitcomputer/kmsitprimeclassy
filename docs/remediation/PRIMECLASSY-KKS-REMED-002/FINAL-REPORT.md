@@ -2,7 +2,7 @@
 
 Date: 2026-12-16
 Branch: `main`
-Final implementation HEAD: `3af2010ac16c2d7879da3d9d5bf465bbbddbf166`
+Current main after baseline integration: `6a9b7f6` (KKS implementation commits `113d96f`, `3af2010`; report commit `0c6e6de`)
 Base recorded before consolidation: `21071a0`
 
 ## Completed source work
@@ -16,9 +16,10 @@ Base recorded before consolidation: `21071a0`
 
 ## Verification evidence
 
+- Reconciled and merged the ten-commit `21071a0..60f736d` dispatch/order baseline into `main` as `6a9b7f6`, preserving KKS filters in `orders/read.go`; pushed to `origin/main`. Per-file mapping is in `SOURCE-RECONCILIATION-MATRIX.md`.
 - Scoped Go packages: `go test -p 1 ./internal/users ./internal/auth ./internal/inventory ./internal/orders ./internal/reporting ./internal/api ./internal/crm ./internal/courier` — PASS against `primeclassy_testing`.
 - Real-database conversion integration test: `TestKorsalToKKSConversionPreservesIdentityAndProvisionsEmptySub` — PASS inside the existing API container, against `primeclassy_testing`.
-- Frontend `npm run type-check` — PASS; `npm run build-only` — PASS (existing large-chunk warning).
+- Frontend `npm run type-check` — PASS; `npm run build-only` — PASS (existing large-chunk warning). Re-run after integrating `60f736d`.
 - DEV additive role migration applied; migration 004 recorded and exactly one `kurir-sub` role present. API health and SPA HTTP smoke passed; worker was running and API/worker log tail had no ERROR/panic/fatal.
 - DEV database snapshot backup was gzip-validated and restored to a temporary isolated schema; 131 tables, 11 roles and 580 orders reconciled. The temporary schema was removed.
 - Production backup was gzip-validated and restored to a temporary isolated schema; 131 tables reconciled, then the temporary schema was removed. The dump snapshot held 824 orders / 824 shipments / 2,909 commissions; the separately sampled live production database held 826 / 826 / 2,915. This delta is consistent with snapshot timing/concurrent production writes and means the restore drill does not establish same-instant live row-count equality.
