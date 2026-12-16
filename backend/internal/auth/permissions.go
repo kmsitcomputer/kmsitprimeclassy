@@ -2,7 +2,8 @@ package auth
 
 import "strings"
 
-// Role slugs. These mirror App\Models\Role exactly — the 11 locked roles from docs/05.
+// Role slugs. These mirror App\Models\Role — the locked role vocabulary from docs/05 §1, extended to 12 by
+// ODL-KKS-001 (Owner, 2026-12-16) which adds Korsal Kurir Sub.
 const (
 	RoleSuperAdmin       = "super_admin"
 	RoleAgen             = "agen"
@@ -15,6 +16,7 @@ const (
 	RoleKurir            = "kurir"
 	RoleKoordinatorKurir = "koordinator-kurir"
 	RoleGudang           = "gudang"
+	RoleKorsalKurirSub   = "korsal-kurir-sub"
 
 	// legacySalesKurir is the pre-rename spelling still present in old rows.
 	legacySalesKurir = "sales-kurir"
@@ -24,7 +26,43 @@ const (
 // role vocabularies have not diverged.
 var AllRoles = []string{
 	RoleSuperAdmin, RoleAgen, RoleKorsal, RoleSales, RoleSalesKurirSub, RoleKonsumen,
-	RoleAdmin, RoleKeuangan, RoleKurir, RoleKoordinatorKurir, RoleGudang,
+	RoleAdmin, RoleKeuangan, RoleKurir, RoleKoordinatorKurir, RoleGudang, RoleKorsalKurirSub,
+}
+
+// SubInventorySlugs is every stored slug that may own a Sub Location and self-deliver its own Sub-sourced
+// orders. Use it in `r.slug IN (...)` lookups so Korsal Kurir Sub is admitted wherever Sales Kurir Sub is,
+// without re-listing the legacy rename spelling at each call site.
+func SubInventorySlugs() []string {
+	return append(SlugsFor(RoleSalesKurirSub), RoleKorsalKurirSub)
+}
+
+// IsSubInventoryRole is the canonical single-point test for the Sub-inventory / self-delivery capability
+// group. Prefer it over comparing a raw `r.slug` read against one literal, which silently drops the legacy
+// spelling.
+func IsSubInventoryRole(slug string) bool {
+	switch CanonicalSlug(slug) {
+	case RoleSalesKurirSub, RoleKorsalKurirSub:
+		return true
+	}
+	return false
+}
+
+// KorsalSlugs is every slug that holds Korsal standing in the network, i.e. may parent Sales and be recorded
+// as `users.korsal_id` / `orders.korsal_id`. ODL-KKS-002 puts Korsal Kurir Sub at the same standing as
+// Korsal, so any check that asks "is this user a korsal?" must use this pair — otherwise a Sales created
+// under a Korsal Kurir Sub fails validation while the same shape under a Korsal passes.
+func KorsalSlugs() []string {
+	return []string{RoleKorsal, RoleKorsalKurirSub}
+}
+
+// IsKorsalRole reports whether the slug holds Korsal standing. Unlike the Sub-inventory group, the plain
+// Sales-Kurir-Sub is deliberately not included: it is a seller, not a coordinator.
+func IsKorsalRole(slug string) bool {
+	switch CanonicalSlug(slug) {
+	case RoleKorsal, RoleKorsalKurirSub:
+		return true
+	}
+	return false
 }
 
 // CanonicalSlug maps a stored slug to its canonical spelling (Role::canonicalSlug).
@@ -112,6 +150,14 @@ func Permissions(roleSlug string) []string {
 		caps = []string{"stock.view.own", "orders.view.assigned"}
 	case RoleSalesKurirSub:
 		caps = []string{"users.view.network", "orders.create", "orders.view.assigned", "orders.manage.shipment"}
+	case RoleKorsalKurirSub:
+		// Korsal's network view + create rights, plus the shipment caps Sales Kurir Sub holds. Nothing
+		// beyond that: fulfilment editing, status changes and Sub-request approval stay out (docs/05 §15,
+		// ODL-KKS-008).
+		caps = []string{
+			"users.view.network", "orders.view.network", "orders.create",
+			"orders.view.assigned", "orders.manage.shipment",
+		}
 	}
 	switch CanonicalSlug(roleSlug) {
 	case RoleSuperAdmin, RoleAgen, RoleAdmin:
