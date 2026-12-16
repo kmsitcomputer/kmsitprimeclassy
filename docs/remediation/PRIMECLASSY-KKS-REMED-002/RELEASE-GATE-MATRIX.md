@@ -5,7 +5,7 @@
 | Role mapping, conversion API/service, same-branch authorization | PASS | Commits `113d96f`, `3af2010`; scoped tests |
 | Cross-Agent and cross-Korsal object scope | PASS | User/order query fixes and regression tests |
 | Additive migration | PASS | Migration 004 applied in DEV; recorded in Go migration table |
-| Scoped backend tests | PASS | Existing scoped packages and dispatch tests passed; re-run after this continuation: complete `internal/inventory` package suite, `go vet ./internal/inventory`, and three targeted worker queue integration tests passed on `primeclassy_testing` |
+| Scoped backend tests | PASS | Re-run against `primeclassy_testing`: complete `internal/inventory`, `internal/crm`, and `internal/users` package suites; `internal/orders` passed with three fixture-dependent skips; scoped `go vet` for all four packages; and three targeted worker queue integration tests |
 | Conversion persistence integration | PASS | Real DB integration test in existing API container, `primeclassy_testing` |
 | Frontend static validation/build | PASS | `npm run type-check`, `npm run build-only`, plus 4 focused Vitest files / 56 tests PASS after merge |
 | DEV deploy and health smoke | PASS | API `/healthz`, `/up`, SPA HTTP 200, worker running |

@@ -70,7 +70,7 @@ The provided REMED-001 text requires reconciliation of 50 gates from the origina
 | R07 | Stock return | New real-DB KKS CRM-assisted return test verifies request, consent scope, replay rejection, and cleanup; review/refund/physical receipt/reversal remain unverified | PARTIAL |
 | R08 | Reservation and reversal | Full `internal/inventory` package suite passed on `primeclassy_testing`, covering real-DB serialization, idempotent stock requests, reservations, release, and movement rollback; return reversal remains unverified | PARTIAL |
 | R09 | Commission parity | Qwen isolated ledger evidence for sales and courier, no new rate | PASS |
-| R10 | Worker compatibility | Shared API/worker source build, DEV worker zero restarts, and three targeted real-DB queue tests passed; scheduler and commission/inventory business queue replay remain unverified | PARTIAL |
+| R10 | Worker compatibility | Shared API/worker source build, DEV worker zero restarts, three targeted real-DB queue tests, and scoped CRM/orders/inventory/users package suites passed; scheduler and commission/inventory business queue replay remain unverified | PARTIAL |
 | R11 | Browser verification | Safari Driver 27.2 opened local DEV `/dashboard/users`; anonymous request redirected to `/login?redirect=/dashboard/users` and login rendered. Authenticated conversion screen was not exercised because no test session/credentials were available | PARTIAL |
 | R12 | Source integration | 15 KKS commits plus baseline `60f736d` merged at `6a9b7f6`; matrix included | PASS |
 | R13 | DEV deployment | DEV API/SPA/worker deployed and healthy | PASS |
