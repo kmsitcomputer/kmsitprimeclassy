@@ -65,7 +65,7 @@ export default defineNuxtConfig({
       viewport: 'width=device-width, initial-scale=1.0',
       title: 'Prime Classy Cake & Cookies',
       link: [
-        { rel: 'icon', type: 'image/png', href: '/favicon.png?v=primeclassy-20261206' },
+        { rel: 'icon', href: '/favicon.ico?v=prime' },
         { rel: 'manifest', href: '/manifest.webmanifest' },
         { rel: 'apple-touch-icon', href: '/icons/apple-touch-icon.png' },
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },

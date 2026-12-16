@@ -53,14 +53,11 @@ describe('KurirDashboardView GAP-A KPI', () => {
     expect(courierApi.courierReturnPickupsToday).not.toHaveBeenCalled()
   })
 
-  it('loads assigned in-progress orders for the coordinator in Pengiriman Saya', async () => {
+  it('loads dispatched orders for the coordinator in Pengiriman Saya', async () => {
     auth.user = { id: 3, role: 'koordinator-kurir' }
-    courierApi.listCourierOrders.mockResolvedValue({
-      orders: [{ id: 77, order_no: 'ORD-77', status: 'diproses', items: [], created_at: '' }],
-      meta: { current_page: 1, last_page: 1, total: 1 },
-    })
+    courierApi.listCourierOrders.mockResolvedValue({ orders: [], meta: emptyMeta })
     await mountView()
-    expect(courierApi.listCourierOrders).toHaveBeenCalledWith(1)
+    expect(courierApi.listCourierOrders).toHaveBeenCalledWith(1, 'dikirim', undefined)
   })
 
   it.each(['kurir', 'koordinator-kurir'])('searches Pengiriman Saya by recipient for %s', async (role) => {
@@ -71,7 +68,8 @@ describe('KurirDashboardView GAP-A KPI', () => {
     await wrapper.get('[data-testid="courier-recipient-search"]').setValue('Dewi Lestari')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(courierApi.listCourierOrders).toHaveBeenLastCalledWith(1, undefined, 'Dewi Lestari')
+    const status = role === 'koordinator-kurir' ? 'dikirim' : undefined
+    expect(courierApi.listCourierOrders).toHaveBeenLastCalledWith(1, status, 'Dewi Lestari')
   })
 
   it('renders the zero state and silently survives a failed KPI read', async () => {

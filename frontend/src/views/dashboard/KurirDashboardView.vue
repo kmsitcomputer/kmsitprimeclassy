@@ -79,13 +79,10 @@ async function loadOrders(page = ordersPage.value) {
   loading.value = true
   errorMessage.value = ''
   try {
-    // Assigned diproses items must appear here too: after Dispatch assigns a courier,
-    // the responsible courier (including a coordinator taking the work themselves)
-    // can start the handoff from this queue.
+    // Keep coordinators on dispatched work and retain recipient search.
     const search = recipientNameSearch.value.trim()
-    const { orders: rows, meta } = search
-      ? await listCourierOrders(page, undefined, search)
-      : await listCourierOrders(page)
+    const status = isKoordinator.value ? 'dikirim' : undefined
+    const { orders: rows, meta } = await listCourierOrders(page, status, search || undefined)
     orders.value = rows
     ordersPage.value = meta.current_page
     ordersLastPage.value = meta.last_page
