@@ -122,15 +122,15 @@ func (s *Server) routes() {
 	// policy check inside the handler is the authority; the route gate only excludes roles that never order.
 	s.mux.Handle("POST /api/v1/checkout/quote", chain(http.HandlerFunc(s.handleCheckoutQuote),
 		RequireAuth, s.RequireAgentLinked,
-		RequireRole("konsumen,agen,korsal,sales,sales-kurir-sub"),
+		RequireRole("konsumen,agen,korsal,korsal-kurir-sub,sales,sales-kurir-sub"),
 		s.Throttle(30, time.Minute)))
 	// Order creation. Same role gate as the preview; the policy check inside the handler is the authority on
 	// WHICH konsumen may be ordered for.
-	s.mux.Handle("GET /api/v1/orders", chain(http.HandlerFunc(s.handleOrderIndex), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin,keuangan,konsumen,sales,sales-kurir-sub,korsal,gudang,koordinator-kurir,kurir")))
-	s.mux.Handle("GET /api/v1/orders/regions", chain(http.HandlerFunc(s.handleOrderRegions), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin,keuangan,konsumen,sales,sales-kurir-sub,korsal,gudang,koordinator-kurir,kurir")))
-	s.mux.Handle("GET /api/v1/orders/{order}", chain(http.HandlerFunc(s.handleOrderShow), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin,keuangan,konsumen,sales,sales-kurir-sub,korsal,gudang,koordinator-kurir")))
+	s.mux.Handle("GET /api/v1/orders", chain(http.HandlerFunc(s.handleOrderIndex), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin,keuangan,konsumen,sales,sales-kurir-sub,korsal,korsal-kurir-sub,gudang,koordinator-kurir,kurir")))
+	s.mux.Handle("GET /api/v1/orders/regions", chain(http.HandlerFunc(s.handleOrderRegions), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin,keuangan,konsumen,sales,sales-kurir-sub,korsal,korsal-kurir-sub,gudang,koordinator-kurir,kurir")))
+	s.mux.Handle("GET /api/v1/orders/{order}", chain(http.HandlerFunc(s.handleOrderShow), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin,keuangan,konsumen,sales,sales-kurir-sub,korsal,korsal-kurir-sub,gudang,koordinator-kurir")))
 	s.mux.Handle("PATCH /api/v1/orders/{order}/status", chain(http.HandlerFunc(s.handleOrderUpdateStatus), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin")))
-	s.mux.Handle("POST /api/v1/orders/{order}/cancel", chain(http.HandlerFunc(s.handleOrderCancel), RequireAuth, s.RequireAgentLinked, RequireRole("konsumen,agen,korsal,sales,sales-kurir-sub,super_admin")))
+	s.mux.Handle("POST /api/v1/orders/{order}/cancel", chain(http.HandlerFunc(s.handleOrderCancel), RequireAuth, s.RequireAgentLinked, RequireRole("konsumen,agen,korsal,korsal-kurir-sub,sales,sales-kurir-sub,super_admin")))
 	s.mux.Handle("POST /api/v1/orders/{order}/items", chain(http.HandlerFunc(s.handleOrderLineAddition), RequireAuth, s.RequireAgentLinked, RequireRole("admin")))
 	s.mux.Handle("PATCH /api/v1/orders/{order}/items/{item}/fulfillment", chain(http.HandlerFunc(s.handleOrderItemAdjust), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin")))
 	s.mux.Handle("PATCH /api/v1/orders/{order}/items/{item}/reschedule", chain(http.HandlerFunc(s.handleOrderItemReschedule), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin")))
@@ -147,10 +147,10 @@ func (s *Server) routes() {
 	s.mux.Handle("PATCH /api/v1/admin/cod-payment-proofs/{codPaymentProof}/confirm", chain(http.HandlerFunc(s.handleCodProofConfirm), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,keuangan")))
 	s.mux.Handle("POST /api/v1/orders", chain(http.HandlerFunc(s.handleOrderStore),
 		RequireAuth, s.RequireAgentLinked,
-		RequireRole("konsumen,agen,korsal,sales,sales-kurir-sub"),
+		RequireRole("konsumen,agen,korsal,korsal-kurir-sub,sales,sales-kurir-sub"),
 		s.Throttle(30, time.Minute)))
 	s.mux.Handle("POST /api/v1/crm/customers/{customer}/orders", chain(http.HandlerFunc(s.handleCrmAssistedOrder),
-		RequireAuth, s.RequireAgentLinked, RequireRole("agen,korsal,sales,sales-kurir-sub"), s.Throttle(30, time.Minute)))
+		RequireAuth, s.RequireAgentLinked, RequireRole("agen,korsal,korsal-kurir-sub,sales,sales-kurir-sub"), s.Throttle(30, time.Minute)))
 	s.mux.HandleFunc("GET /api/v1/products", s.handleProducts)
 	s.mux.HandleFunc("GET /api/v1/products/{slug}", s.handleProductDetail)
 	s.mux.HandleFunc("GET /api/v1/homepage", s.handleHomepage)

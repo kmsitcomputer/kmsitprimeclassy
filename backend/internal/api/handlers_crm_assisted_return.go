@@ -43,7 +43,7 @@ func (s *Server) handleCRMAssistedReturn(w http.ResponseWriter, r *http.Request)
 		writeError(w, r, httpx.NewError(http.StatusNotFound, msg(ctx, "system.endpoint_not_found")))
 		return
 	}
-	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" {
+	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" && actor.Role != "korsal-kurir-sub" {
 		writeError(w, r, httpx.NewError(http.StatusForbidden, msg(ctx, "system.unauthorized_action")))
 		return
 	}

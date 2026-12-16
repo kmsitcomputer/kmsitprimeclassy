@@ -72,7 +72,7 @@ func (s *Service) CreateImported(ctx context.Context, in Input, role string, act
 			return nil, false, err
 		}
 		if archived.Valid || origin.AgentID != branchID || !ownerAgent.Valid || ownerAgent.Int64 != branchID ||
-			(ownerRole != "sales" && ownerRole != "sales-kurir-sub" && ownerRole != "korsal") {
+			(ownerRole != "sales" && ownerRole != "sales-kurir-sub" && ownerRole != "korsal" && ownerRole != "korsal-kurir-sub") {
 			return nil, false, ErrOrderNotFound
 		}
 		if phone.Valid {

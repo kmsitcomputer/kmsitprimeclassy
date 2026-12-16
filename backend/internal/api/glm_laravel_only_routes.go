@@ -97,7 +97,7 @@ func (s *Server) registerGLMLaravelOnlyRoutes() {
 	s.mux.Handle("GET /api/v1/kurir/reports/delivered", chain(http.HandlerFunc(s.handleKurirDeliveredReport), RequireAuth, s.RequireAgentLinked, kurirGate))
 
 	// G17-D4 refund-recipient evidence (CRM-origin orders).
-	recipientGate := RequireRole("sales,sales-kurir-sub,korsal,agen,admin,keuangan,super_admin")
+	recipientGate := RequireRole("sales,sales-kurir-sub,korsal,korsal-kurir-sub,agen,admin,keuangan,super_admin")
 	s.mux.Handle("GET /api/v1/orders/{order}/refund-recipient", chain(http.HandlerFunc(s.handleOrderRecipientIndex), RequireAuth, s.RequireAgentLinked, recipientGate))
 	s.mux.Handle("POST /api/v1/orders/{order}/refund-recipient", chain(http.HandlerFunc(s.handleOrderRecipientStore), RequireAuth, s.RequireAgentLinked, recipientGate))
 	s.mux.Handle("GET /api/v1/order-items/{item}/receipts", chain(http.HandlerFunc(s.handleItemReceiptsIndex), RequireAuth, s.RequireAgentLinked, dvGate))
@@ -130,11 +130,11 @@ func (s *Server) registerGLMLaravelOnlyRoutes() {
 
 	// REM-005 / WS-9 consent evidence. Capturing roles act only inside their own Agent/referral
 	// chain (ConsentAccess); the OTP code is emailed, never returned.
-	consentCaptureGate := RequireRole("sales,sales-kurir-sub,korsal,agen")
+	consentCaptureGate := RequireRole("sales,sales-kurir-sub,korsal,korsal-kurir-sub,agen")
 	s.mux.Handle("POST /api/v1/consent/otp", chain(http.HandlerFunc(s.handleConsentIssueOtp), RequireAuth, s.RequireAgentLinked, consentCaptureGate))
 	s.mux.Handle("POST /api/v1/consent/otp/{challenge}/verify", chain(http.HandlerFunc(s.handleConsentVerifyOtp), RequireAuth, s.RequireAgentLinked, consentCaptureGate))
 	s.mux.Handle("POST /api/v1/consent-events", chain(http.HandlerFunc(s.handleConsentCapture), RequireAuth, s.RequireAgentLinked, consentCaptureGate))
-	consentActGate := RequireRole("konsumen,sales,sales-kurir-sub,korsal,agen,admin,super_admin")
+	consentActGate := RequireRole("konsumen,sales,sales-kurir-sub,korsal,korsal-kurir-sub,agen,admin,super_admin")
 	s.mux.Handle("POST /api/v1/consent-events/{consentEvent}/withdraw", chain(http.HandlerFunc(s.handleConsentWithdraw), RequireAuth, s.RequireAgentLinked, consentActGate))
 	s.mux.Handle("POST /api/v1/consent-events/{consentEvent}/dispute", chain(http.HandlerFunc(s.handleConsentDispute), RequireAuth, s.RequireAgentLinked, consentActGate))
 	s.mux.Handle("GET /api/v1/orders/{order}/consent-events", chain(http.HandlerFunc(s.handleOrderConsentEvents), RequireAuth, s.RequireAgentLinked, consentActGate))
@@ -152,20 +152,20 @@ func (s *Server) registerGLMLaravelOnlyRoutes() {
 	s.mux.Handle("GET /api/v1/reports/cancellations-refunds", chain(http.HandlerFunc(s.handleReportCancellationsRefunds), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,keuangan,super_admin")))
 	s.mux.Handle("GET /api/v1/reports/couriers", chain(http.HandlerFunc(s.handleReportCouriers), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,keuangan,super_admin")))
 	s.mux.Handle("GET /api/v1/reports/couriers-per-agent", chain(http.HandlerFunc(s.handleReportCouriersPerAgent), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,keuangan,super_admin")))
-	s.mux.Handle("GET /api/v1/reports/crm-visits", chain(http.HandlerFunc(s.handleReportCrmVisits), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,korsal,sales,sales-kurir-sub,super_admin")))
+	s.mux.Handle("GET /api/v1/reports/crm-visits", chain(http.HandlerFunc(s.handleReportCrmVisits), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,korsal,korsal-kurir-sub,sales,sales-kurir-sub,super_admin")))
 	s.mux.Handle("GET /api/v1/reports/customers", chain(http.HandlerFunc(s.handleReportCustomers), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,keuangan,super_admin")))
 	s.mux.Handle("GET /api/v1/reports/fees/agent", chain(http.HandlerFunc(s.handleReportAgentFees), RequireAuth, s.RequireAgentLinked, RequireRole("agen,super_admin")))
 	s.mux.Handle("GET /api/v1/reports/fees/courier", chain(http.HandlerFunc(s.handleReportCourierFees), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,keuangan,super_admin")))
 	s.mux.Handle("GET /api/v1/reports/fees/sales-korsal", chain(http.HandlerFunc(s.handleReportSalesKorsalFees), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,keuangan,super_admin")))
 	s.mux.Handle("GET /api/v1/reports/finance-orders", chain(http.HandlerFunc(s.handleReportFinanceOrders), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,keuangan,super_admin")))
 	s.mux.Handle("GET /api/v1/reports/finance-summary", chain(http.HandlerFunc(s.handleReportFinanceSummary), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,keuangan,super_admin")))
-	s.mux.Handle("GET /api/v1/reports/korsal", chain(http.HandlerFunc(s.handleReportKorsal), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,keuangan,super_admin")))
-	s.mux.Handle("GET /api/v1/reports/my-customers", chain(http.HandlerFunc(s.handleReportMyCustomers), RequireAuth, s.RequireAgentLinked, RequireRole("korsal,sales,sales-kurir-sub")))
+	s.mux.Handle("GET /api/v1/reports/korsal,korsal-kurir-sub", chain(http.HandlerFunc(s.handleReportKorsal), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,keuangan,super_admin")))
+	s.mux.Handle("GET /api/v1/reports/my-customers", chain(http.HandlerFunc(s.handleReportMyCustomers), RequireAuth, s.RequireAgentLinked, RequireRole("korsal,korsal-kurir-sub,sales,sales-kurir-sub")))
 	s.mux.Handle("GET /api/v1/reports/network-summary", chain(http.HandlerFunc(s.handleReportNetworkSummary), RequireAuth, s.RequireAgentLinked, RequireRole("agen,keuangan,super_admin")))
-	s.mux.Handle("GET /api/v1/reports/network-transactions", chain(http.HandlerFunc(s.handleReportNetworkTransactions), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,korsal,sales,sales-kurir-sub,super_admin")))
-	s.mux.Handle("GET /api/v1/reports/network-transaction-series", chain(http.HandlerFunc(s.handleReportNetworkTransactionSeries), RequireAuth, RequireRole("super_admin,admin,agen,korsal,sales,sales-kurir-sub,keuangan,kurir,gudang,koordinator-kurir,konsumen")))
+	s.mux.Handle("GET /api/v1/reports/network-transactions", chain(http.HandlerFunc(s.handleReportNetworkTransactions), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,korsal,korsal-kurir-sub,sales,sales-kurir-sub,super_admin")))
+	s.mux.Handle("GET /api/v1/reports/network-transaction-series", chain(http.HandlerFunc(s.handleReportNetworkTransactionSeries), RequireAuth, RequireRole("super_admin,admin,agen,korsal,korsal-kurir-sub,sales,sales-kurir-sub,keuangan,kurir,gudang,koordinator-kurir,konsumen")))
 	s.mux.Handle("GET /api/v1/reports/payment-status", chain(http.HandlerFunc(s.handleReportPaymentStatus), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,keuangan,super_admin")))
-	s.mux.Handle("GET /api/v1/reports/sales", chain(http.HandlerFunc(s.handleReportSales), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,korsal,super_admin")))
+	s.mux.Handle("GET /api/v1/reports/sales", chain(http.HandlerFunc(s.handleReportSales), RequireAuth, s.RequireAgentLinked, RequireRole("admin,agen,korsal,korsal-kurir-sub,super_admin")))
 
 	// Audit logs (AuditLogController) — read-only activity browse, super_admin only.
 	s.mux.Handle("GET /api/v1/admin/audit-logs", chain(http.HandlerFunc(s.handleReportAuditLogs), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin")))

@@ -1855,7 +1855,7 @@ func (s *Service) RequestInstallment(ctx context.Context, in InstallmentInput) (
 				}
 			}
 			paidBy := "konsumen"
-			if in.ActorRole == "korsal" {
+			if in.ActorRole == "korsal" || in.ActorRole == "korsal-kurir-sub" {
 				paidBy = "korsal"
 			} else if in.ActorRole == "sales" || in.ActorRole == "sales-kurir-sub" {
 				paidBy = "sales"
@@ -2120,7 +2120,7 @@ func RenderTransaction(p *PaymentTransaction) map[string]any {
 
 // PayOnBehalf is OrderPolicy::payOnBehalf.
 func (s *Service) PayOnBehalf(ctx context.Context, v RoleScopes, orderID int64) (bool, error) {
-	if !v.isRole("korsal", "sales", "sales-kurir-sub") {
+	if !v.isRole("korsal", "korsal-kurir-sub", "sales", "sales-kurir-sub") {
 		return false, nil
 	}
 	var (
@@ -2155,7 +2155,7 @@ func (s *Service) PayOnBehalf(ctx context.Context, v RoleScopes, orderID int64) 
 		!kAgent.Valid || kAgent.Int64 != *v.AgentID {
 		return false, nil
 	}
-	if v.Role == "korsal" {
+	if v.Role == "korsal" || v.Role == "korsal-kurir-sub" {
 		return kKorsal.Valid && kKorsal.Int64 == v.UserID, nil
 	}
 	return kSales.Valid && kSales.Int64 == v.UserID, nil

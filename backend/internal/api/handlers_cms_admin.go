@@ -24,11 +24,11 @@ func (s *Server) registerCMSProfileRoutes() {
 	s.mux.Handle("GET /api/v1/profile/email/verification", chain(http.HandlerFunc(s.handleEmailVerificationState), RequireAuth, s.RequireAgentLinked))
 	s.mux.Handle("GET /api/v1/profile/whatsapp", chain(http.HandlerFunc(s.handleProfileWhatsAppState), RequireAuth))
 	s.mux.Handle("PATCH /api/v1/profile/referral-code", chain(http.HandlerFunc(s.handleProfileReferralCodeUpdate),
-		RequireAuth, s.RequireAgentLinked, RequireRole("agen,korsal,sales,sales-kurir-sub")))
+		RequireAuth, s.RequireAgentLinked, RequireRole("agen,korsal,korsal-kurir-sub,sales,sales-kurir-sub")))
 	s.mux.Handle("POST /api/v1/profile/referral-code/regenerate", chain(http.HandlerFunc(s.handleProfileReferralCodeRegenerate),
-		RequireAuth, s.RequireAgentLinked, RequireRole("agen,korsal,sales,sales-kurir-sub")))
+		RequireAuth, s.RequireAgentLinked, RequireRole("agen,korsal,korsal-kurir-sub,sales,sales-kurir-sub")))
 	s.mux.Handle("DELETE /api/v1/profile/referral-code", chain(http.HandlerFunc(s.handleProfileReferralCodeDelete),
-		RequireAuth, s.RequireAgentLinked, RequireRole("agen,korsal,sales,sales-kurir-sub")))
+		RequireAuth, s.RequireAgentLinked, RequireRole("agen,korsal,korsal-kurir-sub,sales,sales-kurir-sub")))
 
 	s.mux.Handle("GET /api/v1/cms/homepage-blocks", chain(http.HandlerFunc(s.handleCMSBlockIndex), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin")))
 	s.mux.Handle("POST /api/v1/cms/homepage-blocks", chain(http.HandlerFunc(s.handleCMSBlockStore), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin")))

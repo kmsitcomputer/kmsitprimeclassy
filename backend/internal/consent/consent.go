@@ -97,7 +97,7 @@ func (s *Service) canCapture(a Actor, sub *Subject) bool {
 	switch a.Role {
 	case "sales", "sales-kurir-sub":
 		return sub.SalesID.Valid && sub.SalesID.Int64 == a.ID
-	case "korsal":
+	case "korsal", "korsal-kurir-sub":
 		if sub.SalesID.Valid && sub.SalesID.Int64 == a.ID {
 			return true
 		}

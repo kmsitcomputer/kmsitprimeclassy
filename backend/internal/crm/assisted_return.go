@@ -37,7 +37,7 @@ func (e *AssistedReturnProblem) Error() string { return e.Code }
 // Consent is serialized before quota reads; order-item locks and all return writes share one transaction.
 func (s *Service) InitiateAssistedReturn(ctx context.Context, actor Actor, orderID, consentID int64,
 	lines []AssistedReturnLine, reason string, evidence []byte, extension, ipAddress, userAgent string) (map[string]any, error) {
-	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" {
+	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" && actor.Role != "korsal-kurir-sub" {
 		return nil, &AssistedReturnProblem{Status: 403, Code: "system.unauthorized_action"}
 	}
 	var orderAgent int64

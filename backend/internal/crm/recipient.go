@@ -69,11 +69,11 @@ func (s *Service) canRecord(ctx context.Context, q ctxQueryer, a RecipientActor,
 	switch a.Role {
 	case "sales", "sales-kurir-sub":
 		return salesID.Valid && salesID.Int64 == a.ID
-	case "korsal":
+	case "korsal", "korsal-kurir-sub":
 		var buyerRole string
 		_ = q.QueryRowContext(ctx, `SELECT r.slug FROM users u JOIN roles r ON r.id = u.role_id
 			WHERE u.id = ?`, konsumenID).Scan(&buyerRole)
-		if buyerRole == "agen" || buyerRole == "korsal" || buyerRole == "sales" || buyerRole == "sales-kurir-sub" {
+		if buyerRole == "agen" || buyerRole == "korsal" || buyerRole == "korsal-kurir-sub" || buyerRole == "sales" || buyerRole == "sales-kurir-sub" {
 			return konsumenID.Valid && konsumenID.Int64 == a.ID
 		}
 		return (salesID.Valid && salesID.Int64 == a.ID) || (!salesID.Valid && korsalID.Valid && korsalID.Int64 == a.ID)

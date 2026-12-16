@@ -518,7 +518,7 @@ func (s *Server) crmBindingPrecheck(w http.ResponseWriter, r *http.Request, id i
 		return false
 	}
 	// role middleware equivalent (route gate role:sales,sales-kurir-sub,korsal)
-	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" {
+	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" && actor.Role != "korsal-kurir-sub" {
 		writeError(w, r, httpx.NewError(http.StatusForbidden, msg(ctx, "system.unauthorized_action")))
 		return false
 	}
@@ -534,7 +534,7 @@ func (s *Server) handleCRMLinkCandidates(w http.ResponseWriter, r *http.Request)
 	ctx := r.Context()
 	// Laravel route gate role:sales,sales-kurir-sub,korsal
 	actor := crmActorFrom(r)
-	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" {
+	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" && actor.Role != "korsal-kurir-sub" {
 		writeError(w, r, httpx.NewError(http.StatusForbidden, msg(ctx, "system.unauthorized_action")))
 		return
 	}
@@ -558,7 +558,7 @@ func (s *Server) handleCRMLinkOtp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := crmActorFrom(r)
-	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" {
+	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" && actor.Role != "korsal-kurir-sub" {
 		writeError(w, r, httpx.NewError(http.StatusForbidden, msg(ctx, "system.unauthorized_action")))
 		return
 	}
@@ -607,7 +607,7 @@ func (s *Server) handleCRMLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := crmActorFrom(r)
-	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" {
+	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" && actor.Role != "korsal-kurir-sub" {
 		writeError(w, r, httpx.NewError(http.StatusForbidden, msg(ctx, "system.unauthorized_action")))
 		return
 	}
@@ -663,7 +663,7 @@ func (s *Server) handleCRMUnlink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := crmActorFrom(r)
-	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" &&
+	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" && actor.Role != "korsal-kurir-sub" &&
 		actor.Role != "agen" && actor.Role != "admin" {
 		writeError(w, r, httpx.NewError(http.StatusForbidden, msg(ctx, "system.unauthorized_action")))
 		return
@@ -709,7 +709,7 @@ func (s *Server) handleCRMConsentOtp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := crmActorFrom(r)
-	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" {
+	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" && actor.Role != "korsal-kurir-sub" {
 		writeError(w, r, httpx.NewError(http.StatusForbidden, msg(ctx, "system.unauthorized_action")))
 		return
 	}
@@ -756,7 +756,7 @@ func (s *Server) handleCRMCaptureConsent(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	actor := crmActorFrom(r)
-	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" {
+	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" && actor.Role != "korsal-kurir-sub" {
 		writeError(w, r, httpx.NewError(http.StatusForbidden, msg(ctx, "system.unauthorized_action")))
 		return
 	}

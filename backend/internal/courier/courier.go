@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kmsitcomputer/primeclassy-go/internal/auth"
 	"github.com/kmsitcomputer/primeclassy-go/internal/db"
 )
 
@@ -126,7 +127,7 @@ func (s *Service) Orders(ctx context.Context, a Actor, q map[string][]string) (m
 	}
 	args := []any{}
 	var itemCond string
-	if a.Role == "sales-kurir-sub" {
+	if auth.IsSubInventoryRole(a.Role) {
 		itemCond = `(SELECT 1 FROM order_items i JOIN shipments sh ON sh.id = i.shipment_id
 			WHERE i.order_id = o.id AND i.status IN (` + ph + `)
 			AND ((sh.delivery_mode = 'self_sub' AND sh.self_delivered_by_user_id = ?
@@ -229,7 +230,7 @@ func (s *Service) visibleItems(ctx context.Context, a Actor, orderID, courierID 
 			var shCourier sql.NullInt64
 			if err := s.database.DB.QueryRowContext(ctx, `SELECT delivery_mode, self_delivered_by_user_id,
 				courier_id FROM shipments WHERE id = ?`, shipID.Int64).Scan(&mode, &selfBy, &shCourier); err == nil {
-				if a.Role == "sales-kurir-sub" {
+				if auth.IsSubInventoryRole(a.Role) {
 					visible = (mode == "self_sub" && selfBy.Valid && selfBy.Int64 == a.ID) ||
 						(mode == "standard" && courierID != 0 && shCourier.Valid && shCourier.Int64 == courierID)
 				} else {
