@@ -518,7 +518,7 @@ func (s *Service) assertCancelAuthority(ctx context.Context, tx *sql.Tx, in Canc
 		if actorAgent.Valid && actorAgent.Int64 == agentID {
 			return nil
 		}
-	case "korsal":
+	case "korsal", "korsal-kurir-sub":
 		if korsalID.Valid && korsalID.Int64 == in.ActorID {
 			return nil
 		}

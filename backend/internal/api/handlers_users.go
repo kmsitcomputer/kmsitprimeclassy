@@ -317,6 +317,32 @@ func (s *Server) handleUsersConvertToSalesKurirSub(w http.ResponseWriter, r *htt
 	httpx.OK(w, data, "OK", nil)
 }
 
+func (s *Server) handleUsersConvertKorsalToKorsalKurirSub(w http.ResponseWriter, r *http.Request) {
+	actor, ok := requireUser(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathID(w, r, "user")
+	if !ok {
+		return
+	}
+	svc := users.New(s.database)
+	target, err := svc.Find(r.Context(), id)
+	if err == nil {
+		target, err = svc.ConvertKorsalToKorsalKurirSub(r.Context(), actor, target)
+	}
+	if err != nil {
+		writeUsersError(w, r, err)
+		return
+	}
+	data, err := userData(r, s, actor, target)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	httpx.OK(w, data, "OK", nil)
+}
+
 func (s *Server) handleUsersReassignReferral(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	actor, ok := requireUser(w, r)

@@ -10,7 +10,7 @@ const source = computed({
 })
 </script>
 <template>
-  <fieldset v-if="auth.user?.role === 'sales-kurir-sub'" class="mb-4 rounded-lg border border-stone-200 p-3 text-sm dark:border-stone-700" data-testid="stock-source">
+  <fieldset v-if="['sales-kurir-sub', 'korsal-kurir-sub'].includes(auth.user?.role ?? '')" class="mb-4 rounded-lg border border-stone-200 p-3 text-sm dark:border-stone-700" data-testid="stock-source">
     <legend class="px-1">Sumber stok seluruh keranjang</legend>
     <label class="mr-4 inline-flex items-center gap-1.5"><input v-model="source" type="radio" value="agent" /> Stok Agen induk</label>
     <label class="inline-flex items-center gap-1.5"><input v-model="source" type="radio" value="sub" /> Stok Sub saya</label>

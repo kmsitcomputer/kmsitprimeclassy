@@ -36,7 +36,7 @@ func (v RoleScopes) isRole(roles ...string) bool {
 
 // SeesFinancials mirrors OrderResource::$seesFinancials (exported for the handler).
 func (v RoleScopes) SeesFinancials() bool {
-	return v.isRole("super_admin", "agen", "admin", "keuangan", "konsumen", "sales", "sales-kurir-sub", "korsal")
+	return v.isRole("super_admin", "agen", "admin", "keuangan", "konsumen", "sales", "sales-kurir-sub", "korsal", "korsal-kurir-sub")
 }
 
 // OrderFilter carries the list filters OrderFilterService applies.
@@ -44,6 +44,7 @@ type OrderFilter struct {
 	Status        string
 	PaymentStatus string
 	Search        string
+	SalesName     string
 	ProvinceID    string
 	RegencyID     string
 	DistrictID    string
@@ -63,10 +64,10 @@ func scopedWhere(v RoleScopes) (string, []any) {
 		return `(o.sales_id = ? OR o.konsumen_id = ? OR EXISTS (
 			SELECT 1 FROM users k WHERE k.id = o.konsumen_id AND k.sales_id = ? AND k.agent_id = ?))`,
 			[]any{v.UserID, v.UserID, v.UserID, nullableInt(v.AgentID)}
-	case "korsal":
-		return `(o.korsal_id = ? OR o.sales_id = ? OR o.konsumen_id = ? OR EXISTS (
-			SELECT 1 FROM users k WHERE k.id = o.konsumen_id AND k.korsal_id = ? AND k.agent_id = ?))`,
-			[]any{v.UserID, v.UserID, v.UserID, v.UserID, nullableInt(v.AgentID)}
+	case "korsal", "korsal-kurir-sub":
+		return `(o.agent_id = ? AND (o.korsal_id = ? OR o.sales_id = ? OR o.konsumen_id = ? OR EXISTS (
+			SELECT 1 FROM users k WHERE k.id = o.konsumen_id AND k.korsal_id = ? AND k.agent_id = ?)))`,
+			[]any{nullableInt(v.AgentID), v.UserID, v.UserID, v.UserID, v.UserID, nullableInt(v.AgentID)}
 	case "gudang":
 		// The warehouse work queue only: diproses AND no courier/self-delivery assigned anywhere.
 		return `o.status = 'diproses' AND NOT EXISTS (
@@ -122,6 +123,10 @@ func applyFilters(v RoleScopes, f OrderFilter) (string, []any) {
 		term := "%" + escapeLike(f.Search) + "%"
 		where += " AND (o.order_no LIKE ? OR o.recipient_name_snapshot LIKE ?)"
 		args = append(args, term, term)
+	}
+	if f.SalesName != "" && v.isRole("admin", "korsal", "korsal-kurir-sub") {
+		where += " AND EXISTS (SELECT 1 FROM users order_sales WHERE order_sales.id = o.sales_id AND order_sales.name LIKE ?)"
+		args = append(args, "%"+escapeLike(f.SalesName)+"%")
 	}
 	return where, args
 }
@@ -252,7 +257,7 @@ func (s *Service) CanView(ctx context.Context, v RoleScopes, orderID int64) (boo
 		return true, nil
 	case v.isRole("agen", "admin", "keuangan", "koordinator-kurir"):
 		return v.AgentID != nil && *v.AgentID == agentID, nil
-	case v.Role == "korsal":
+	case v.Role == "korsal" || v.Role == "korsal-kurir-sub":
 		if (korsalID.Valid && korsalID.Int64 == v.UserID) || (salesID.Valid && salesID.Int64 == v.UserID) {
 			return true, nil
 		}

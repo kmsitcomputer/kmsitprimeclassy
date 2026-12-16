@@ -49,9 +49,10 @@ What this mandate changes:
 
 What this mandate does NOT change — these remain absolute:
 
-- No production access or deployment. GitHub publication is allowed only when an explicit Owner mandate authorizes
-  it; this final consolidation mandate does so. No destructive operation outside the isolated test environment
-  (§9, §10).
+- Production deployment remains prohibited by default. The Owner's explicit `PRIMECLASSY-KORSAL-KURIR-SUB-REMED-002`
+  order authorizes DEV and production deployment only for KKS consolidation/remediation, after its backup, restore,
+  verification, and rollback gates pass. This scoped exception does not authorize future production work. No
+  destructive operation outside the isolated test environment (§9, §10).
 - Production data stays authoritative; never migrate, wipe or backfill production (§9).
 - The locked business rules in [docs/05-BUSINESS-RULES.md](docs/05-BUSINESS-RULES.md) are implemented, never
   redefined. Verified Laravel compatibility behavior was the migration specification; the Go contract now governs.
@@ -140,9 +141,15 @@ Production data is authoritative.
 
 - Production is not a playground and is not a Git working tree unless explicitly verified.
 - **Never copy the DEV `.env`, DEV credentials or DEV uploads to production.** Preserve production `.env`, uploads, private credentials, sessions, logs, runtime caches and installed-lock state.
-- **No production mutation (deploy, migrate, cache, data) without explicit Human authorization for that step.** Approval for one step does not carry over to the next.
+- **No production mutation (deploy, migrate, cache, data) without explicit Human authorization for that step.** The
+  Owner's `PRIMECLASSY-KORSAL-KURIR-SUB-REMED-002` is current explicit authorization for this KKS scope only; each
+  action must still meet the applicable preflight, backup, restore, and rollback requirements. Approval does not
+  carry over to unrelated work.
 - Use dry-runs / whitelists when production holds local/runtime differences. Keep maintenance mode on during incompatible code/schema transition windows. Verify migrations Pending before and Ran after. Reconcile data before bringing the app fully live.
-- **Production remains outside this local Go-only worktree.** Do not change the live VPS, its current routing bridge, DNS, database or storage during repository cleanup. This repository no longer contains the Laravel bridge or a production sync script; any production cutover requires a separate explicit mandate and current preflight.
+- **Production remains outside this local Go-only worktree.** Do not change the live VPS, its current routing bridge,
+  DNS, database or storage during ordinary repository cleanup. The scoped KKS deployment authorized by REMED-002
+  is permitted after current preflight. This repository no longer contains the Laravel bridge or a production sync
+  script; any other production cutover requires a separate explicit mandate and current preflight.
 
 ## 11. Concurrency and inventory invariants
 
@@ -156,7 +163,7 @@ Any path touching Agent or Sub inventory must preserve the established lock and 
 
 ## 12. Preserved package invariants
 
-Packages A, B and C are implemented; A and B are closed in production. Their invariants in [docs/05-BUSINESS-RULES.md](docs/05-BUSINESS-RULES.md) (11 roles, Sub ownership and stock source, reservation lifecycle, self-delivery, delivery verification, Order-level payment truth, operational vs financial projections, SC-03 Admin-only add-line) must not change without Human business approval.
+Packages A, B and C are implemented; A and B are closed in production. Their invariants in [docs/05-BUSINESS-RULES.md](docs/05-BUSINESS-RULES.md) (12 roles after ODL-KKS-001, Sub ownership and stock source, reservation lifecycle, self-delivery, delivery verification, Order-level payment truth, operational vs financial projections, SC-03 Admin-only add-line) must not change without Human business approval.
 
 ## 13. Review and remediation workflow
 

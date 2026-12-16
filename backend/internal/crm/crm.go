@@ -46,7 +46,7 @@ func visibleSQL(actor Actor, alias string) (string, []any, error) {
 		return alias + ".agent_id = ?", []any{*actor.AgentID}, nil
 	case "sales", "sales-kurir-sub":
 		return alias + ".owner_user_id = ?", []any{actor.ID}, nil
-	case "korsal":
+	case "korsal", "korsal-kurir-sub":
 		if actor.AgentID == nil {
 			return "1=0", nil, nil
 		}

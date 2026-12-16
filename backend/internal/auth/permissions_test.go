@@ -28,11 +28,12 @@ func TestCanonicalSlugMatchesLaravel(t *testing.T) {
 	}
 }
 
-// TestLockedRoleSet proves the 11-role vocabulary from docs/05 §1 has not drifted.
+// TestLockedRoleSet proves the 12-role vocabulary from docs/05 §1 has not drifted. The set was 11 until
+// ODL-KKS-001 (Owner, 2026-12-16) added Korsal Kurir Sub.
 func TestLockedRoleSet(t *testing.T) {
-	want := []string{"super_admin", "agen", "korsal", "sales", "sales-kurir-sub", "konsumen", "admin", "keuangan", "kurir", "koordinator-kurir", "gudang"}
-	if len(AllRoles) != 11 {
-		t.Fatalf("expected 11 roles, got %d: %v", len(AllRoles), AllRoles)
+	want := []string{"super_admin", "agen", "korsal", "sales", "sales-kurir-sub", "konsumen", "admin", "keuangan", "kurir", "koordinator-kurir", "gudang", "korsal-kurir-sub"}
+	if len(AllRoles) != 12 {
+		t.Fatalf("expected 12 roles, got %d: %v", len(AllRoles), AllRoles)
 	}
 	seen := map[string]bool{}
 	for _, r := range AllRoles {
@@ -41,6 +42,61 @@ func TestLockedRoleSet(t *testing.T) {
 	for _, w := range want {
 		if !seen[w] {
 			t.Errorf("locked role %q missing", w)
+		}
+	}
+	for extra := range seen {
+		if !contains(want, extra) {
+			t.Errorf("unexpected role %q in AllRoles", extra)
+		}
+	}
+}
+
+func contains(haystack []string, needle string) bool {
+	for _, s := range haystack {
+		if s == needle {
+			return true
+		}
+	}
+	return false
+}
+
+// TestSubInventoryVocabulary pins the capability group that lets a role own a Sub Location and self-deliver.
+func TestSubInventoryVocabulary(t *testing.T) {
+	if got := SubInventorySlugs(); !reflect.DeepEqual(got, []string{"sales-kurir-sub", "sales-kurir", "korsal-kurir-sub"}) {
+		t.Errorf("SubInventorySlugs = %v", got)
+	}
+	for _, slug := range []string{RoleSalesKurirSub, "sales-kurir", RoleKorsalKurirSub} {
+		if !IsSubInventoryRole(slug) {
+			t.Errorf("%q must be a sub-inventory role", slug)
+		}
+	}
+	// Korsal is not a sub-inventory role on its own, and neither is any other role (ODL-KKS-008).
+	for _, slug := range []string{RoleKorsal, RoleSales, RoleAgen, RoleAdmin, RoleKeuangan, RoleKurir,
+		RoleKoordinatorKurir, RoleGudang, RoleKonsumen, RoleSuperAdmin} {
+		if IsSubInventoryRole(slug) {
+			t.Errorf("%q must not be a sub-inventory role", slug)
+		}
+	}
+	if IsSubInventoryRole("does-not-exist") {
+		t.Error("unknown slug must not match")
+	}
+}
+
+// TestKorsalStanding pins ODL-KKS-002: Korsal Kurir Sub has the same network standing as Korsal, while
+// Sales-Kurir-Sub remains a seller and never gains coordinator standing.
+func TestKorsalStanding(t *testing.T) {
+	if got := KorsalSlugs(); !reflect.DeepEqual(got, []string{"korsal", "korsal-kurir-sub"}) {
+		t.Errorf("KorsalSlugs = %v", got)
+	}
+	for _, slug := range []string{RoleKorsal, RoleKorsalKurirSub} {
+		if !IsKorsalRole(slug) {
+			t.Errorf("%q must hold korsal standing", slug)
+		}
+	}
+	for _, slug := range []string{RoleSalesKurirSub, "sales-kurir", RoleSales, RoleAgen, RoleAdmin,
+		RoleKoordinatorKurir, RoleKonsumen, "does-not-exist"} {
+		if IsKorsalRole(slug) {
+			t.Errorf("%q must not hold korsal standing", slug)
 		}
 	}
 }
@@ -121,6 +177,33 @@ func TestKeuanganHasNoOperationalCapabilities(t *testing.T) {
 		for _, g := range got {
 			if g == f {
 				t.Errorf("keuangan must not have %q", f)
+			}
+		}
+	}
+}
+
+// TestKorsalKurirSubPermissions pins the capability union for the role added by ODL-KKS-001. It has no
+// Laravel counterpart, so it is asserted separately from TestPermissionMapMatchesLaravel rather than being
+// slipped into that parity table.
+func TestKorsalKurirSubPermissions(t *testing.T) {
+	want := []string{
+		"users.view.network", "orders.view.network", "orders.create",
+		"orders.view.assigned", "orders.manage.shipment",
+	}
+	got := Permissions(RoleKorsalKurirSub)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Permissions(korsal-kurir-sub)\n got %v\nwant %v", got, want)
+	}
+	// Everything that must stay out: Korsal never had it, and the new role must not inherit it just
+	// because it can self-deliver (ODL-KKS-008, docs/05 §15).
+	for _, forbidden := range []string{
+		"orders.manage.status", "orders.manage.fulfillment", "orders.cancel",
+		"stock.view.own", "stock.manage", "users.view.all", "orders.view.all",
+		"finance.view", "system.config.manage", "sheets.manage",
+	} {
+		for _, g := range got {
+			if g == forbidden {
+				t.Errorf("korsal-kurir-sub must not have %q", forbidden)
 			}
 		}
 	}

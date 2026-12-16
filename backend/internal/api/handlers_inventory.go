@@ -377,7 +377,7 @@ func (s *Server) handleSubStockMy(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSubStockReplenishment(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u := UserFrom(ctx)
-	if u == nil || u.AgentID == nil || !u.IsRole(auth.RoleSalesKurirSub) {
+	if u == nil || u.AgentID == nil || !auth.IsSubInventoryRole(u.Role) {
 		writeError(w, r, httpx.NewError(http.StatusForbidden, "Hanya Sales-Kurir-Sub yang dapat melihat target pengisian stok."))
 		return
 	}
@@ -406,7 +406,7 @@ func (s *Server) handleSubStockRequests(w http.ResponseWriter, r *http.Request) 
 		Page:      httpx.QueryInt(r, "page", 1, 1),
 		PerPage:   httpx.QueryInt(r, "per_page", 15, 1),
 	}
-	if u.IsRole(auth.RoleSalesKurirSub) {
+	if auth.IsSubInventoryRole(u.Role) {
 		filter.RequestedBy = u.ID
 	}
 	rows, page, err := inventory.ListSubStockRequests(ctx, s.database, *u.AgentID, filter)

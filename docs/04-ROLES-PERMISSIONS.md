@@ -4,7 +4,7 @@ Matriks role dan otorisasi berdasarkan source code. **Backend adalah satu-satuny
 
 ---
 
-## 1. Daftar role (tepat 11 — terkunci)
+## 1. Daftar role (tepat 12 — terkunci)
 
 Evidence: `RoleSeeder.php`; migrasi `2026_09_22_090000` (keuangan), `2026_09_29_090000` (rename `sales-kurir` → `sales-kurir-sub` in-place), `2026_10_05_100004` (koordinator-kurir).
 
@@ -18,12 +18,13 @@ Evidence: `RoleSeeder.php`; migrasi `2026_09_22_090000` (keuangan), `2026_09_29_
 | `kurir` | Kurir cabang | `agen` / `koordinator-kurir` | — | Hanya shipment/retur yang di-assign kepadanya (assignment-only, tanpa self-claim) |
 | `koordinator-kurir` | Dispatcher pengiriman cabang | `agen` | — | Cabang sendiri (dispatch + assignment kurir/retur + riwayat terkirim read-only; tanpa uang, tanpa fulfilment) |
 | `korsal` | Koordinator sales | `agen` | `KO-` | Downline sendiri |
+| `korsal-kurir-sub` | Koordinator sales + pemilik Sub + pengantar mandiri | `agen` | `KKS-` | Downline sendiri; stok Sub hanya untuk transaksi pribadi (ODL-KKS-005) |
 | `sales` | Penjual | `agen` (wajib Korsal) / `korsal` | `SA-` | Konsumen yang direferensikan |
 | `sales-kurir-sub` | Penjual + pengantar mandiri | `agen` / `korsal`; konversi Sales oleh `agen` | `SS-` (baru; `SA-`/`SK-` historis tetap sah) | Scope referral + Sub Location sendiri |
 | `konsumen` | Pembeli | registrasi mandiri (referral opsional) / Google (referral **wajib**) | — | Order sendiri |
 
 **Siapa boleh membuat siapa** (terkunci, `HierarchyRules::ALLOWED_CREATIONS`):
-`super_admin` → `agen`; `agen` → `korsal, sales, admin, keuangan, kurir, gudang, sales-kurir-sub, koordinator-kurir`; `korsal` → `sales, sales-kurir-sub`; `koordinator-kurir` → `kurir` (cabang sama, parent = aktor; approval Human A1-02). Selain itu tidak ada pembuat user.
+`super_admin` → `agen`; `agen` → `korsal, korsal-kurir-sub, sales, admin, keuangan, kurir, gudang, sales-kurir-sub, koordinator-kurir`; `korsal` → `sales, sales-kurir-sub`; `korsal-kurir-sub` → `sales, sales-kurir-sub`; `koordinator-kurir` → `kurir` (cabang sama, parent = aktor; approval Human A1-02). Selain itu tidak ada pembuat user.
 
 Setiap user non-super_admin wajib `agent_id` non-NULL (terkunci). Hierarki tersimpan di `users` (`parent_id`, `agent_id`, `korsal_id`, `sales_id`) + closure table `user_closures`.
 

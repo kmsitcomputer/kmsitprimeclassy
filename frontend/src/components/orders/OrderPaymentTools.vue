@@ -30,7 +30,7 @@ const canRecordInstallment = computed(() =>
   && IN_FULFILMENT.includes(props.order.status)
   && remaining.value > 0
   && !hasPendingRecord.value
-  && ['konsumen', 'korsal', 'sales', 'sales-kurir-sub', 'agen', 'admin', 'keuangan', 'super_admin'].includes(props.role),
+  && ['konsumen', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub', 'agen', 'admin', 'keuangan', 'super_admin'].includes(props.role),
 )
 /** Cash is a field-collection channel, never offered to the konsumen. */
 const canRecordCash = computed(() => props.role !== 'konsumen')

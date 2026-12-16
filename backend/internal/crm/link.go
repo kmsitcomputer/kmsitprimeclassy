@@ -64,7 +64,7 @@ func (s *Service) CanCapture(ctx context.Context, actor Actor, subjectUserID int
 	if actor.Role == "sales" || actor.Role == "sales-kurir-sub" {
 		return salesID.Valid && salesID.Int64 == actor.ID
 	}
-	if actor.Role == "korsal" {
+	if actor.Role == "korsal" || actor.Role == "korsal-kurir-sub" {
 		return (salesID.Valid && salesID.Int64 == actor.ID) || (!salesID.Valid && korsalID.Valid && korsalID.Int64 == actor.ID)
 	}
 	return actor.Role == "agen"
@@ -78,7 +78,7 @@ func (s *Service) LinkCandidates(ctx context.Context, actor Actor) ([]map[string
 	}
 	reach := "u.sales_id = ?"
 	args := []any{actor.ID}
-	if actor.Role == "korsal" {
+	if actor.Role == "korsal" || actor.Role == "korsal-kurir-sub" {
 		reach = "(u.sales_id = ? OR (u.sales_id IS NULL AND u.korsal_id = ?))"
 		args = []any{actor.ID, actor.ID}
 	} else if actor.Role != "sales" && actor.Role != "sales-kurir-sub" {
@@ -439,7 +439,7 @@ func (s *Service) IssueConsentOtp(ctx context.Context, actor Actor, customerID i
 		return nil, err
 	}
 	// canCaptureCrm: only the owning seller (CI-03)
-	if !(actor.Role == "sales" || actor.Role == "sales-kurir-sub" || actor.Role == "korsal") ||
+	if !(actor.Role == "sales" || actor.Role == "sales-kurir-sub" || actor.Role == "korsal" || actor.Role == "korsal-kurir-sub") ||
 		ownerID != actor.ID || actor.AgentID == nil || *actor.AgentID != agentID {
 		return nil, ErrCannotRead
 	}
@@ -537,7 +537,7 @@ func (s *Service) CaptureConsent(ctx context.Context, actor Actor, customerID, o
 	if err != nil {
 		return nil, err
 	}
-	if !(actor.Role == "sales" || actor.Role == "sales-kurir-sub" || actor.Role == "korsal") ||
+	if !(actor.Role == "sales" || actor.Role == "sales-kurir-sub" || actor.Role == "korsal" || actor.Role == "korsal-kurir-sub") ||
 		ownerID != actor.ID || actor.AgentID == nil || *actor.AgentID != agentID {
 		return nil, ErrCannotRead
 	}

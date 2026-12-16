@@ -50,7 +50,7 @@ func (v Viewer) hasRole(roles ...string) bool {
 
 // seesFinancials is OrderResource's `$seesFinancials`.
 func (v Viewer) seesFinancials() bool {
-	return v.hasRole("super_admin", "agen", "admin", "keuangan", "konsumen", "sales", "sales-kurir-sub", "korsal")
+	return v.hasRole("super_admin", "agen", "admin", "keuangan", "konsumen", "sales", "sales-kurir-sub", "korsal", "korsal-kurir-sub")
 }
 
 // Render is OrderResource::toArray for the creation response.
@@ -270,7 +270,7 @@ func renderItems(items []Item, viewer Viewer, withShipment bool) []any {
 		if viewer.hasRole("super_admin", "agen") {
 			rendered["agent_fee_amount"] = money.String(item.AgentFee)
 		}
-		if viewer.hasRole("super_admin", "agen", "sales", "sales-kurir-sub", "admin", "keuangan") {
+		if viewer.hasRole("super_admin", "agen", "sales", "sales-kurir-sub", "korsal-kurir-sub", "admin", "keuangan") {
 			rendered["sales_fee_amount"] = money.String(item.SalesFee)
 		}
 		if viewer.hasRole("super_admin", "agen", "admin", "keuangan") {

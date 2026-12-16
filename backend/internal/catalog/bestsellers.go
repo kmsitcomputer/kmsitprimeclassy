@@ -239,7 +239,7 @@ func BestsellerAgent(ctx context.Context, d *db.DB, userID int64, role string, a
 		return nil, nil
 	}
 	var id int64
-	err := d.QueryRowContext(ctx, `SELECT u.agent_id FROM users u JOIN roles r ON r.id=u.role_id WHERE UPPER(u.referral_code)=? AND u.status='active' AND u.deleted_at IS NULL AND r.slug IN ('agen','korsal','sales','sales-kurir-sub') AND u.agent_id IS NOT NULL LIMIT 1`, strings.ToUpper(strings.TrimSpace(ref))).Scan(&id)
+	err := d.QueryRowContext(ctx, `SELECT u.agent_id FROM users u JOIN roles r ON r.id=u.role_id WHERE UPPER(u.referral_code)=? AND u.status='active' AND u.deleted_at IS NULL AND r.slug IN ('agen','korsal','korsal-kurir-sub','sales','sales-kurir-sub','sales-kurir') AND u.agent_id IS NOT NULL LIMIT 1`, strings.ToUpper(strings.TrimSpace(ref))).Scan(&id)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil

@@ -47,7 +47,7 @@ func (s *Service) DashboardKPIs(ctx context.Context, actor Actor, filters url.Va
 		ledger["by_role"] = byRoleValue
 		out["own_fee"] = ledger
 	}
-	if actor.Role == "korsal" {
+	if actor.Role == "korsal" || actor.Role == "korsal-kurir-sub" {
 		team, ids, err := s.kpiTeam(ctx, actor, filters)
 		if err != nil {
 			return nil, err
@@ -71,7 +71,7 @@ func (s *Service) DashboardKPIs(ctx context.Context, actor Actor, filters url.Va
 		}
 		out["commission"] = ledger
 	}
-	if actor.Role == "sales" || actor.Role == "sales-kurir-sub" || actor.Role == "korsal" {
+	if actor.Role == "sales" || actor.Role == "sales-kurir-sub" || actor.Role == "korsal" || actor.Role == "korsal-kurir-sub" {
 		followups, err := s.kpiFollowUps(ctx, actor)
 		if err != nil {
 			return nil, err
@@ -174,7 +174,7 @@ func (s *Service) kpiTeam(ctx context.Context, actor Actor, filters url.Values) 
 		}
 		var orders int
 		var value float64
-		if err := s.database.QueryRowContext(ctx, `SELECT COUNT(DISTINCT a.id),COALESCE(SUM(a.total_amount),0) FROM orders a LEFT JOIN users b ON b.id=a.konsumen_id LEFT JOIN roles br ON br.id=b.role_id WHERE `+reportPeriodSQL("a", filters)+` AND (CASE WHEN br.slug IN ('agen','korsal','sales','sales-kurir-sub','sales-kurir') THEN a.konsumen_id ELSE COALESCE(a.sales_id,a.korsal_id,a.agent_id) END)=?`, append(reportPeriodArgs(filters), m.id)...).Scan(&orders, &value); err != nil {
+		if err := s.database.QueryRowContext(ctx, `SELECT COUNT(DISTINCT a.id),COALESCE(SUM(a.total_amount),0) FROM orders a LEFT JOIN users b ON b.id=a.konsumen_id LEFT JOIN roles br ON br.id=b.role_id WHERE `+reportPeriodSQL("a", filters)+` AND (CASE WHEN br.slug IN ('agen','korsal','korsal-kurir-sub','sales','sales-kurir-sub','sales-kurir') THEN a.konsumen_id ELSE COALESCE(a.sales_id,a.korsal_id,a.agent_id) END)=?`, append(reportPeriodArgs(filters), m.id)...).Scan(&orders, &value); err != nil {
 			return nil, nil, err
 		}
 		row := map[string]any{"user_id": m.id, "name": m.name, "role": m.role, "is_self": m.id == actor.ID, "account_status": m.status, "pending": ledger["pending"], "approved": ledger["approved"], "paid": ledger["paid"], "reversed": ledger["reversed"], "total": ledger["total"], "order_count": orders, "order_value": roundKPI(value)}
@@ -222,7 +222,7 @@ func (s *Service) kpiDeals(ctx context.Context, ids []int64, filters url.Values)
 	}
 	var n int
 	var v float64
-	err := s.database.QueryRowContext(ctx, `SELECT COUNT(DISTINCT a.id),COALESCE(SUM(a.total_amount),0) FROM orders a LEFT JOIN users b ON b.id=a.konsumen_id LEFT JOIN roles br ON br.id=b.role_id WHERE `+reportPeriodSQL("a", filters)+` AND (CASE WHEN br.slug IN ('agen','korsal','sales','sales-kurir-sub','sales-kurir') THEN a.konsumen_id ELSE COALESCE(a.sales_id,a.korsal_id,a.agent_id) END) IN (`+marks+")", args...).Scan(&n, &v)
+	err := s.database.QueryRowContext(ctx, `SELECT COUNT(DISTINCT a.id),COALESCE(SUM(a.total_amount),0) FROM orders a LEFT JOIN users b ON b.id=a.konsumen_id LEFT JOIN roles br ON br.id=b.role_id WHERE `+reportPeriodSQL("a", filters)+` AND (CASE WHEN br.slug IN ('agen','korsal','korsal-kurir-sub','sales','sales-kurir-sub','sales-kurir') THEN a.konsumen_id ELSE COALESCE(a.sales_id,a.korsal_id,a.agent_id) END) IN (`+marks+")", args...).Scan(&n, &v)
 	return map[string]any{"count": n, "value": roundKPI(v)}, err
 }
 
@@ -246,7 +246,7 @@ func kpiCRMVisible(a Actor) (string, []any, error) {
 	switch a.Role {
 	case "sales", "sales-kurir-sub":
 		return "c.owner_user_id=?", []any{a.ID}, nil
-	case "korsal":
+	case "korsal", "korsal-kurir-sub":
 		if a.AgentID == nil {
 			return "1=0", nil, nil
 		}

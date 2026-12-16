@@ -375,13 +375,13 @@ func (s *Service) CreateAssisted(ctx context.Context, in Input, customerID int64
 		allowed = true
 	case "sales", "sales-kurir-sub":
 		allowed = customer.OwnerID == in.ActorID
-	case "korsal":
+	case "korsal", "korsal-kurir-sub":
 		allowed = customer.OwnerID == in.ActorID || (customer.OwnerKorsalID != nil && *customer.OwnerKorsalID == in.ActorID)
 	}
 	if !allowed {
 		return nil, false, &Problem{Status: 403, Message: "This action is unauthorized."}
 	}
-	if ownerRole != "sales" && ownerRole != "sales-kurir-sub" && ownerRole != "korsal" {
+	if ownerRole != "sales" && ownerRole != "sales-kurir-sub" && ownerRole != "korsal" && ownerRole != "korsal-kurir-sub" {
 		return nil, false, &Problem{Status: 422, Message: s.Messages("crm.owner_invalid")}
 	}
 	if !ownerAgentID.Valid || ownerAgentID.Int64 != customer.AgentID {

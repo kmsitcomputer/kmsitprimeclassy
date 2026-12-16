@@ -17,10 +17,11 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/kmsitcomputer/primeclassy-go/internal/auth"
 	"github.com/kmsitcomputer/primeclassy-go/internal/db"
 )
 
-const errOwnerTaken = "Sales-Kurir-Sub ini sudah memiliki Sub Location."
+const errOwnerTaken = "Akun ini sudah memiliki Sub Location."
 
 // SubLocationInput is the validated create/update payload.
 type SubLocationInput struct {
@@ -77,6 +78,35 @@ func CreateSubLocation(ctx context.Context, d *db.DB, actor Actor, in SubLocatio
 	return SubLocationByID(ctx, d, actor.AgentID, newID)
 }
 
+// ProvisionSubLocationForRoleConversionTx provisions the canonical empty Sub Location inside the caller's
+// role-conversion transaction. The owner row must already be locked by the caller (the same lock order as
+// CreateSubLocation); no stock rows are created.
+func ProvisionSubLocationForRoleConversionTx(ctx context.Context, tx *sql.Tx, actor Actor, ownerUserID int64) error {
+	if !actor.IsRole("agen") || actor.AgentID == 0 {
+		return &DomainError{Status: 403, Message: "Hanya Agen yang dapat mengelola kepemilikan Sub Location."}
+	}
+	if err := lockEligibleOwner(ctx, tx, actor.AgentID, ownerUserID); err != nil {
+		return err
+	}
+	code := "KKS-" + strconv.FormatInt(ownerUserID, 10)
+	name := "Sub Location KKS " + strconv.FormatInt(ownerUserID, 10)
+	res, err := tx.ExecContext(ctx, `INSERT INTO warehouse_sub_locations
+		(agent_id,owner_user_id,previous_owner_user_id,code,name,is_active,created_by,created_at,updated_at)
+		VALUES (?,?,NULL,?,?,1,?,UTC_TIMESTAMP(),UTC_TIMESTAMP())`, actor.AgentID, ownerUserID, code, name, actor.ID)
+	if err != nil {
+		if db.IsDuplicateKey(err) {
+			return &DomainError{Status: 422, Message: errOwnerTaken, Fields: map[string]string{"owner_user_id": errOwnerTaken}}
+		}
+		return err
+	}
+	locationID, err := res.LastInsertId()
+	if err != nil {
+		return err
+	}
+	return activityLog(ctx, tx, actor.ID, "App\\Models\\WarehouseSubLocation", locationID,
+		"sub_location.created", map[string]any{"agent_id": actor.AgentID, "owner_user_id": ownerUserID, "reason": "korsal_to_kks_conversion"})
+}
+
 // lockEligibleOwner is SubLocationOwnershipService::lockEligibleOwner: the owner must be an ACTIVE
 // Sales-Kurir-Sub of the same network that does not already own a location.
 func lockEligibleOwner(ctx context.Context, tx *sql.Tx, agentID, ownerUserID int64) error {
@@ -91,16 +121,16 @@ func lockEligibleOwner(ctx context.Context, tx *sql.Tx, agentID, ownerUserID int
 		FROM users u LEFT JOIN roles r ON r.id = u.role_id WHERE u.id = ? FOR UPDATE`, ownerUserID).
 		Scan(&status, &agent, &roleSlug, &deleted)
 	if errors.Is(err, sql.ErrNoRows) {
-		return &DomainError{Status: 422, Message: "Pemilik harus Sales-Kurir-Sub aktif pada network Agen yang sama.",
+		return &DomainError{Status: 422, Message: "Pemilik harus Sales-Kurir-Sub atau Korsal-Kurir-Sub aktif pada network Agen yang sama.",
 			Fields: map[string]string{"owner_user_id": "Pemilik tidak valid."}}
 	}
 	if err != nil {
 		return err
 	}
 	eligible := status == "active" && agent.Valid && agent.Int64 == agentID &&
-		(roleSlug == "sales-kurir-sub" || roleSlug == "sales-kurir") && !deleted.Valid
+		auth.IsSubInventoryRole(roleSlug) && !deleted.Valid
 	if !eligible {
-		return &DomainError{Status: 422, Message: "Pemilik harus Sales-Kurir-Sub aktif pada network Agen yang sama.",
+		return &DomainError{Status: 422, Message: "Pemilik harus Sales-Kurir-Sub atau Korsal-Kurir-Sub aktif pada network Agen yang sama.",
 			Fields: map[string]string{"owner_user_id": "Pemilik tidak valid."}}
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM warehouse_sub_locations WHERE owner_user_id = ?)`,

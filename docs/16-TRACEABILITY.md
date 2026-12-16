@@ -12,6 +12,7 @@ Register keputusan bisnis/arsitektur Owner yang mengikat implementasi. Detail ke
 | 2026-09-22 | Role `keuangan` ditambah | Migrasi `2026_09_22_090000` |
 | 2026-09-29 (R-01) | `sales-kurir` → `sales-kurir-sub` in-place | Migrasi `2026_09_29_090000`; prefix `SS-` |
 | 2026-10-05 (IMP-003) | Role ke-11 `koordinator-kurir` (dispatcher cabang) | Migrasi `2026_10_05_100004` |
+| ODL-KKS-001…011 (2026-12-16) | Role ke-12 `korsal-kurir-sub`: kedudukan Korsal + Sub Location & self-delivery warisan Sales-Kurir-Sub; tanpa fee role baru, tanpa Koordinator Kurir, stok Sub terisolasi per pemilik | `PRIMECLASSY-KORSAL-KURIR-SUB-IMP-001`; migrasi `004_korsal_kurir_sub_role.sql`; §2/§14/§15/§21/§28a |
 | Human (UAT) | Model unit kerja kurir per `OrderItem`; shipment = wadah assignment | §11 LOCKED |
 | A1-01/A1-02/A1-03 (2026-10-14) | KK executor-tercatat; KK boleh membuat kurir; assignment idempotent | §12 |
 | CR-SALES-KURIR-SUB-DELIVERY-001 (2026-10-14) | Self-delivery SKS + CR-001 standard delivery oleh SKS eligible | §12 |

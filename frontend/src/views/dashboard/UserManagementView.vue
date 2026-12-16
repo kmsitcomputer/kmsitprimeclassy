@@ -11,6 +11,7 @@ import {
   deleteUser,
   reassignReferral,
   convertToSalesKurir,
+  convertKorsalToKorsalKurirSub,
   type CreateUserPayload,
 } from '@/api/users'
 import type { AuthUser } from '@/api/types'
@@ -22,8 +23,9 @@ const { t } = useI18n()
 
 const ALLOWED_CREATIONS: Record<string, CreateUserPayload['role'][]> = {
   super_admin: ['agen'],
-  agen: ['korsal', 'sales', 'admin', 'keuangan', 'kurir', 'gudang', 'sales-kurir-sub', 'koordinator-kurir'],
+  agen: ['korsal', 'korsal-kurir-sub', 'sales', 'admin', 'keuangan', 'kurir', 'gudang', 'sales-kurir-sub', 'koordinator-kurir'],
   korsal: ['sales', 'sales-kurir-sub'],
+  'korsal-kurir-sub': ['sales', 'sales-kurir-sub'],
   // A1-02 — the Human-approved Agen → Koordinator Kurir → Kurir leg: a Koordinator
   // may create/manage Kurir in its own branch (backend HierarchyRules mirrors this).
   'koordinator-kurir': ['kurir'],
@@ -68,6 +70,10 @@ function canConvertToSalesKurir(user: AuthUser): boolean {
   return auth.user?.role === 'agen' && user.role === 'sales' && user.agent_id === auth.user.agent_id
 }
 
+function canConvertKorsalToKks(user: AuthUser): boolean {
+  return auth.user?.role === 'agen' && user.role === 'korsal' && user.agent_id === auth.user.agent_id
+}
+
 const ROLE_LABELS: Record<string, string> = {
   super_admin: 'Super Admin',
   agen: 'Agen',
@@ -78,6 +84,7 @@ const ROLE_LABELS: Record<string, string> = {
   kurir: 'Kurir',
   gudang: t('roles.gudang'),
   'sales-kurir-sub': t('roles.salesKurir'),
+  'korsal-kurir-sub': 'Korsal Kurir Sub',
   'koordinator-kurir': t('roles.koordinatorKurir'),
   konsumen: 'Konsumen',
 }
@@ -219,6 +226,16 @@ async function convertSales(user: AuthUser) {
   if (!confirm(`Ubah ${user.name} menjadi Sales-Kurir-Sub?`)) return
   try {
     await convertToSalesKurir(user.id)
+    await load()
+  } catch (e) {
+    errorMessage.value = e instanceof ApiError ? formatApiError(e) : 'Gagal mengubah role pengguna.'
+  }
+}
+
+async function convertKorsal(user: AuthUser) {
+  if (!confirm(`Ubah ${user.name} menjadi Korsal Kurir Sub? Akun, jaringan bawahan, pelanggan, dan riwayat tetap sama. Stok Sub tidak diisi otomatis.`)) return
+  try {
+    await convertKorsalToKorsalKurirSub(user.id)
     await load()
   } catch (e) {
     errorMessage.value = e instanceof ApiError ? formatApiError(e) : 'Gagal mengubah role pengguna.'
@@ -496,6 +513,14 @@ onMounted(() => void load(1))
                 @click="openReassign(user)"
               >
                 {{ isSalesSeller(user) ? 'Pindah Korsal' : 'Pindah Sales' }}
+              </button>
+              <button
+                v-if="canConvertKorsalToKks(user)"
+                type="button"
+                class="mr-2 rounded-lg bg-brand-50 px-3 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-100 dark:bg-brand-950 dark:text-brand-200"
+                @click="convertKorsal(user)"
+              >
+                Jadikan Korsal Kurir Sub
               </button>
               <button
                 v-if="canConvertToSalesKurir(user)"

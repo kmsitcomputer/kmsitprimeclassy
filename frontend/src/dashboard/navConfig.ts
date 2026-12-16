@@ -65,7 +65,7 @@ const ROLE_ITEMS: NavItem[] = [
     label: 'Pengiriman Saya',
     routeName: 'kurir-dashboard',
     icon: 'truck',
-    show: (auth) => isRole(auth, 'kurir', 'sales-kurir-sub', 'koordinator-kurir'),
+    show: (auth) => isRole(auth, 'kurir', 'sales-kurir-sub', 'korsal-kurir-sub', 'koordinator-kurir'),
   },
   {
     key: 'orders',
@@ -91,7 +91,7 @@ const ROLE_ITEMS: NavItem[] = [
     routeName: 'commissions',
     icon: 'cash',
     show: (auth) =>
-      isRole(auth, 'super_admin', 'agen', 'sales', 'sales-kurir-sub', 'korsal', 'kurir', 'admin', 'keuangan'),
+      isRole(auth, 'super_admin', 'agen', 'sales', 'sales-kurir-sub', 'korsal', 'korsal-kurir-sub', 'kurir', 'admin', 'keuangan'),
   },
 ]
 
@@ -159,7 +159,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Stok Sub Saya',
         routeName: 'sub-stock',
         icon: 'box',
-        show: (auth) => isRole(auth, 'sales-kurir-sub'),
+        show: (auth) => isRole(auth, 'sales-kurir-sub', 'korsal-kurir-sub'),
       },
       {
         key: 'sub-stock-approvals',
@@ -233,14 +233,14 @@ export const NAV_GROUPS: NavGroup[] = [
         routeName: 'crm-customers',
         icon: 'users',
         // Mirrors backend: sales/SKS own + write; korsal downline, agen, admin read-only (OD-01).
-        show: (auth) => isRole(auth, 'super_admin', 'agen', 'admin', 'korsal', 'sales', 'sales-kurir-sub'),
+        show: (auth) => isRole(auth, 'super_admin', 'agen', 'admin', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub'),
       },
       {
         key: 'crm-follow-ups',
         label: 'Tindak Lanjut',
         routeName: 'crm-follow-ups',
         icon: 'map-pin',
-        show: (auth) => isRole(auth, 'super_admin', 'agen', 'admin', 'korsal', 'sales', 'sales-kurir-sub'),
+        show: (auth) => isRole(auth, 'super_admin', 'agen', 'admin', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub'),
       },
       {
         key: 'crm-funnel',
@@ -248,7 +248,7 @@ export const NAV_GROUPS: NavGroup[] = [
         routeName: 'crm-funnel',
         icon: 'chart-bar',
         // SimpleV2 funnel 0–7/N report; read scope mirrors CrmVisitReportService.
-        show: (auth) => isRole(auth, 'super_admin', 'agen', 'admin', 'korsal', 'sales', 'sales-kurir-sub'),
+        show: (auth) => isRole(auth, 'super_admin', 'agen', 'admin', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub'),
       },
     ],
   },
@@ -301,7 +301,7 @@ export const NAV_GROUPS: NavGroup[] = [
         routeName: 'sales-report',
         icon: 'chart-bar',
         // R-04 / §G: operational sales roster — Keuangan uses the financial reports instead.
-        show: (auth) => isRole(auth, 'super_admin', 'agen', 'admin', 'korsal'),
+        show: (auth) => isRole(auth, 'super_admin', 'agen', 'admin', 'korsal', 'korsal-kurir-sub'),
       },
       {
         key: 'courier-report',
@@ -316,7 +316,7 @@ export const NAV_GROUPS: NavGroup[] = [
         routeName: 'orders-report',
         icon: 'box',
         // R-04 / §G: operational order report — Keuangan uses the financial reports instead.
-        show: (auth) => isRole(auth, 'super_admin', 'agen', 'admin', 'korsal'),
+        show: (auth) => isRole(auth, 'super_admin', 'agen', 'admin', 'korsal', 'korsal-kurir-sub'),
       },
       {
         key: 'network-report',
@@ -324,7 +324,7 @@ export const NAV_GROUPS: NavGroup[] = [
         routeName: 'network-report',
         icon: 'chart-bar',
         // Owner §7: network totals for every seller role; server locks the scope.
-        show: (auth) => isRole(auth, 'super_admin', 'agen', 'admin', 'korsal', 'sales', 'sales-kurir-sub'),
+        show: (auth) => isRole(auth, 'super_admin', 'agen', 'admin', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub'),
       },
       {
         key: 'network-summary',
@@ -341,7 +341,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Konsumen Saya',
         routeName: 'sales-customers-report',
         icon: 'users',
-        show: (auth) => isRole(auth, 'sales', 'sales-kurir-sub', 'korsal'),
+        show: (auth) => isRole(auth, 'sales', 'sales-kurir-sub', 'korsal', 'korsal-kurir-sub'),
       },
     ],
   },
@@ -544,7 +544,7 @@ const VIEW_WEBSITE_ITEM: NavItem = {
   label: 'Lihat Website',
   routeName: 'home',
   icon: 'globe',
-  show: (auth) => isRole(auth, 'super_admin', 'agen', 'korsal', 'sales', 'sales-kurir-sub'),
+  show: (auth) => isRole(auth, 'super_admin', 'agen', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub'),
 }
 
 const PROFILE_ITEM: NavItem = {

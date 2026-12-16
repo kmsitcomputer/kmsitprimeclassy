@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/kmsitcomputer/primeclassy-go/internal/auth"
 	"github.com/kmsitcomputer/primeclassy-go/internal/catalog"
 	"github.com/kmsitcomputer/primeclassy-go/internal/cms"
 	"github.com/kmsitcomputer/primeclassy-go/internal/db"
@@ -183,8 +184,8 @@ func (s *Server) attachProductAvailability(ctx context.Context, r *http.Request,
 				Message:      "sub_location_id hanya berlaku untuk sumber stok Sub.",
 				FieldStrings: map[string]string{"sub_location_id": "Tidak valid untuk sumber stok Agent."}}
 		}
-		if !u.IsRole("sales-kurir-sub") {
-			return httpx.NewError(http.StatusForbidden, "Hanya Sales-Kurir-Sub yang dapat memakai stok Sub.")
+		if !auth.IsSubInventoryRole(u.Role) {
+			return httpx.NewError(http.StatusForbidden, "Hanya pemilik Sub Location yang dapat memakai stok Sub.")
 		}
 		location, err := catalogSubLocation(ctx, s.database, u.ID, u.AgentID)
 		if err != nil {

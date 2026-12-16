@@ -10,8 +10,8 @@ import (
 
 func (s *Server) sheetsWorksheetQuery(ctx context.Context, agentID sql.NullInt64, filters map[string]any, maxRows int) ([]map[string]any, error) {
 	first := "ROW_NUMBER() OVER (PARTITION BY i.order_id ORDER BY i.id)=1"
-	salesName := "CASE WHEN customer_roles.slug IN ('agen','korsal','sales','sales-kurir-sub','sales-kurir') THEN customers.name ELSE COALESCE(sales_users.name,korsal_users.name,agent_users.name) END"
-	korsalName := "CASE WHEN customer_roles.slug='agen' THEN NULL WHEN customer_roles.slug='korsal' THEN customers.name ELSE korsal_users.name END"
+	salesName := "CASE WHEN customer_roles.slug IN ('agen','korsal','korsal-kurir-sub','sales','sales-kurir-sub','sales-kurir') THEN customers.name ELSE COALESCE(sales_users.name,korsal_users.name,agent_users.name) END"
+	korsalName := "CASE WHEN customer_roles.slug='agen' THEN NULL WHEN customer_roles.slug IN ('korsal','korsal-kurir-sub') THEN customers.name ELSE korsal_users.name END"
 	receivable := "CASE WHEN o.status='dibatalkan' THEN 0 ELSE GREATEST(o.total_amount-COALESCE(o.paid_amount,0),0) END"
 	query := `SELECT i.id AS no,o.order_no AS invoice_no,DATE_FORMAT(o.created_at,'%d/%m/%Y') AS order_date,
 		agent_users.name AS agent_name,` + korsalName + ` AS korsal_name,` + salesName + ` AS sales_name,

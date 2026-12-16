@@ -315,7 +315,7 @@ func (r SQLCanonicalResolver) ResolveCRMBuyer(ctx context.Context, scopeKind str
 	if err != nil {
 		return CanonicalBuyer{}, err
 	}
-	if !ownerID.Valid || (ownerRole != "sales" && ownerRole != "sales-kurir-sub" && ownerRole != "korsal") {
+	if !ownerID.Valid || (ownerRole != "sales" && ownerRole != "sales-kurir-sub" && ownerRole != "korsal" && ownerRole != "korsal-kurir-sub") {
 		return CanonicalBuyer{}, ErrEntityNotFound
 	}
 	buyer.OwnerUserID = ownerID.Int64
@@ -333,7 +333,7 @@ func (r SQLCanonicalResolver) ResolveCRMBuyer(ctx context.Context, scopeKind str
 	if ownerRole == "sales" || ownerRole == "sales-kurir-sub" {
 		owner := buyer.OwnerUserID
 		buyer.SalesID = &owner
-	} else if ownerRole == "korsal" {
+	} else if ownerRole == "korsal" || ownerRole == "korsal-kurir-sub" {
 		owner := buyer.OwnerUserID
 		buyer.KorsalID = &owner
 	}
@@ -358,7 +358,7 @@ func (r SQLCanonicalResolver) ValidateAttributionReferences(ctx context.Context,
 			continue
 		}
 		var count int
-		roles := "r.slug='korsal'"
+		roles := "r.slug IN ('korsal','korsal-kurir-sub')"
 		if check.role == "sales" {
 			roles = "r.slug IN ('sales','sales-kurir-sub')"
 		}

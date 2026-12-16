@@ -27,7 +27,7 @@ Production is unchanged. Production Laravel remains outside this local worktree 
 
 5. The Caddy site fragment is `docker/primeclassy-go-local.caddyfile`. It routes API, Sanctum and public media to Go; public storefront routes to Nuxt; and SPA routes to the static Vue build. The site must be validated before reloading the shared Caddy service.
 
-The Compose file intentionally uses the existing `primeclassy-mariadb` service and the restored `primeclassy_go_local` database. It does not define a new database, mutate production, or remove shared infrastructure. The Go schema migrator is additive and only owns `pc_go_sessions` / `go_migrations`.
+The Compose file intentionally uses the existing `primeclassy-mariadb` service and the existing `primeclassy_go_local` database. It does not define a new operational database or remove shared infrastructure. The Go schema migrator is additive and records applied migrations in `go_migrations`. Production changes remain prohibited unless a current explicit Owner mandate authorizes the specific scope; the 2026-12-16 KKS REMED-002 mandate is limited to its named consolidation/remediation.
 
 ## Verification
 

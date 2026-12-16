@@ -20,10 +20,10 @@ func (s *Service) viewerCanDownloadInvoice(ctx context.Context, viewer Viewer, o
 	if !allowed {
 		return false, nil
 	}
-	if !viewer.hasRole("konsumen", "super_admin", "agen", "admin", "keuangan", "sales", "korsal") {
+	if !viewer.hasRole("konsumen", "super_admin", "agen", "admin", "keuangan", "sales", "korsal", "korsal-kurir-sub") {
 		return false, nil
 	}
-	if !(order.KonsumenID != nil && viewer.ID == *order.KonsumenID || viewer.hasRole("super_admin", "agen", "admin", "keuangan", "sales", "korsal")) {
+	if !(order.KonsumenID != nil && viewer.ID == *order.KonsumenID || viewer.hasRole("super_admin", "agen", "admin", "keuangan", "sales", "korsal", "korsal-kurir-sub")) {
 		return false, nil
 	}
 	if order.InvoiceIssuedAt != nil {

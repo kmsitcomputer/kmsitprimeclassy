@@ -20,8 +20,8 @@ func (s *Server) registerDomainERoutes() {
 	s.mux.Handle("POST /api/v1/google-sheets/configs/{config}/sync", chain(http.HandlerFunc(s.handleGoogleSheetsConfigSync), RequireAuth, s.RequireAgentLinked, RequireRole(googleSheetsRoles), s.Throttle(5, time.Minute)))
 	s.mux.HandleFunc("GET /api/v1/bestsellers", s.handleBestsellers)
 	s.mux.Handle("GET /api/v1/catalog/export", chain(http.HandlerFunc(s.handleCatalogExport), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin")))
-	s.mux.Handle("GET /api/v1/dashboard/kpis", chain(http.HandlerFunc(s.handleDashboardKPIs), RequireAuth, s.RequireAgentLinked, RequireRole("agen,korsal,sales,sales-kurir-sub,gudang,kurir")))
-	s.mux.Handle("GET /api/v1/dashboard/summary", chain(http.HandlerFunc(s.handleReportDashboardSummary), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin,korsal,sales,sales-kurir-sub")))
+	s.mux.Handle("GET /api/v1/dashboard/kpis", chain(http.HandlerFunc(s.handleDashboardKPIs), RequireAuth, s.RequireAgentLinked, RequireRole("agen,korsal,korsal-kurir-sub,sales,sales-kurir-sub,gudang,kurir")))
+	s.mux.Handle("GET /api/v1/dashboard/summary", chain(http.HandlerFunc(s.handleReportDashboardSummary), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin,korsal,korsal-kurir-sub,sales,sales-kurir-sub")))
 	s.mux.Handle("GET /api/v1/invoice/config", chain(http.HandlerFunc(s.handleInvoiceConfigShow), RequireAuth, s.RequireAgentLinked, RequireRole("agen,super_admin")))
 	s.mux.Handle("PUT /api/v1/invoice/config", chain(http.HandlerFunc(s.handleInvoiceConfigUpdate), RequireAuth, s.RequireAgentLinked, RequireRole("agen,super_admin")))
 	s.mux.Handle("GET /api/v1/admin/integrations/whatsapp", chain(http.HandlerFunc(s.handleAdminWhatsAppSettingsShow), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin")))
@@ -66,8 +66,8 @@ func (s *Server) registerDomainERoutes() {
 	s.mux.Handle("GET /api/v1/admin/order-refunds", chain(http.HandlerFunc(s.handleAdminOrderRefundsIndex), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin,keuangan")))
 	s.mux.Handle("GET /api/v1/admin/orders/{order}/refunds", chain(http.HandlerFunc(s.handleAdminOrderRefundLedger), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin,keuangan")))
 	s.mux.Handle("PATCH /api/v1/admin/additional-payments/{payment}/status", chain(http.HandlerFunc(s.handleAdminAdditionalPaymentStatus), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,keuangan")))
-	userRosterRoles := "super_admin,agen,korsal,sales,sales-kurir-sub,admin,keuangan,kurir,koordinator-kurir"
-	userCreateRoles := "super_admin,agen,korsal,koordinator-kurir"
+	userRosterRoles := "super_admin,agen,korsal,korsal-kurir-sub,sales,sales-kurir-sub,admin,keuangan,kurir,koordinator-kurir"
+	userCreateRoles := "super_admin,agen,korsal,korsal-kurir-sub,koordinator-kurir"
 	s.mux.Handle("POST /api/v1/users", chain(http.HandlerFunc(s.handleUsersStore), RequireAuth, s.RequireAgentLinked, RequireRole(userCreateRoles)))
 	s.mux.Handle("GET /api/v1/users", chain(http.HandlerFunc(s.handleUsersIndex), RequireAuth, s.RequireAgentLinked, RequireRole(userRosterRoles)))
 	s.mux.Handle("GET /api/v1/users/{user}", chain(http.HandlerFunc(s.handleUsersShow), RequireAuth, s.RequireAgentLinked, RequireRole(userRosterRoles)))
@@ -75,6 +75,7 @@ func (s *Server) registerDomainERoutes() {
 	s.mux.Handle("DELETE /api/v1/users/{user}", chain(http.HandlerFunc(s.handleUsersDelete), RequireAuth, s.RequireAgentLinked, RequireRole(userRosterRoles)))
 	s.mux.Handle("PATCH /api/v1/users/{user}/reassign-referral", chain(http.HandlerFunc(s.handleUsersReassignReferral), RequireAuth, s.RequireAgentLinked, RequireRole(userRosterRoles)))
 	s.mux.Handle("PATCH /api/v1/users/{user}/convert-to-sales-kurir-sub", chain(http.HandlerFunc(s.handleUsersConvertToSalesKurirSub), RequireAuth, s.RequireAgentLinked, RequireRole(auth.RoleAgen)))
+	s.mux.Handle("PATCH /api/v1/users/{user}/convert-korsal-to-korsal-kurir-sub", chain(http.HandlerFunc(s.handleUsersConvertKorsalToKorsalKurirSub), RequireAuth, s.RequireAgentLinked, RequireRole(auth.RoleAgen)))
 	s.mux.Handle("PATCH /api/v1/users/{user}/convert-to-sales-kurir", chain(http.HandlerFunc(s.handleUsersConvertToSalesKurirSub), RequireAuth, s.RequireAgentLinked, RequireRole(auth.RoleAgen)))
 
 	agentAccount := "agen,admin"
@@ -113,7 +114,7 @@ func (s *Server) registerDomainERoutes() {
 	s.mux.Handle("DELETE /api/v1/agent/whatsapp/test-numbers/{id}", chain(http.HandlerFunc(s.handleAgentWhatsAppTestNumberDelete), RequireAuth, s.RequireAgentLinked, RequireRole(agentAccount)))
 
 	// CRM read surface (IMP-006 slice 1) — OD-01: agen/admin read-only, korsal downline, sales owner.
-	crmRead := "super_admin,agen,admin,korsal,sales,sales-kurir-sub"
+	crmRead := "super_admin,agen,admin,korsal,korsal-kurir-sub,sales,sales-kurir-sub"
 	s.mux.Handle("GET /api/v1/crm/customers", chain(http.HandlerFunc(s.handleCRMCustomerIndex), RequireAuth, s.RequireAgentLinked, RequireRole(crmRead)))
 	s.mux.Handle("GET /api/v1/crm/customers/{customer}", chain(http.HandlerFunc(s.handleCRMCustomerShow), RequireAuth, s.RequireAgentLinked, RequireRole(crmRead)))
 	s.mux.Handle("GET /api/v1/crm/customers/{customer}/visits", chain(http.HandlerFunc(s.handleCRMCustomerVisits), RequireAuth, s.RequireAgentLinked, RequireRole(crmRead)))
@@ -144,10 +145,10 @@ func (s *Server) registerDomainERoutes() {
 	s.mux.Handle("PATCH /api/v1/admin/return-items/{item}/refund", chain(http.HandlerFunc(s.handleAdminReturnItemRefund), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,keuangan")))
 
 	// Commission/fee REPORTS — CommissionController::allowedBeneficiaryRoles scopes the rows per role.
-	commissionRoles := "super_admin,agen,sales,sales-kurir-sub,kurir,koordinator-kurir,admin,korsal,keuangan"
+	commissionRoles := "super_admin,agen,sales,sales-kurir-sub,kurir,koordinator-kurir,admin,korsal,korsal-kurir-sub,keuangan"
 	s.mux.Handle("GET /api/v1/commissions", chain(http.HandlerFunc(s.handleCommissionIndex), RequireAuth, s.RequireAgentLinked, RequireRole(commissionRoles)))
 	s.mux.Handle("GET /api/v1/commissions/summary", chain(http.HandlerFunc(s.handleCommissionSummary), RequireAuth, s.RequireAgentLinked, RequireRole(commissionRoles)))
 
 	// Management reports — transactions is korsal-open (ReportService::scopeToActor narrows it further).
-	s.mux.Handle("GET /api/v1/reports/transactions", chain(http.HandlerFunc(s.handleReportTransactions), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin,korsal")))
+	s.mux.Handle("GET /api/v1/reports/transactions", chain(http.HandlerFunc(s.handleReportTransactions), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin,korsal,korsal-kurir-sub")))
 }

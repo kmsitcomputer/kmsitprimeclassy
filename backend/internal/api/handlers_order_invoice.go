@@ -45,7 +45,7 @@ func (s *Server) handleOrderInvoice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	isOwner := order.KonsumenID != nil && *order.KonsumenID == actor.ID
-	if !isOwner && actor.Role != "super_admin" && actor.Role != "agen" && actor.Role != "admin" && actor.Role != "keuangan" && actor.Role != "sales" && actor.Role != "korsal" {
+	if !isOwner && actor.Role != "super_admin" && actor.Role != "agen" && actor.Role != "admin" && actor.Role != "keuangan" && actor.Role != "sales" && actor.Role != "korsal" && actor.Role != "korsal-kurir-sub" {
 		writeError(w, r, forbiddenError(ctx))
 		return
 	}

@@ -48,12 +48,12 @@ var (
 
 // canCreate mirrors CrmAccess::canCreate.
 func canCreate(actor Actor) bool {
-	return (actor.Role == "sales" || actor.Role == "sales-kurir-sub" || actor.Role == "korsal") && actor.AgentID != nil
+	return (actor.Role == "sales" || actor.Role == "sales-kurir-sub" || actor.Role == "korsal" || actor.Role == "korsal-kurir-sub") && actor.AgentID != nil
 }
 
 // canWrite mirrors CrmAccess::canWrite: owner in the same branch, seller/korsal roles only.
 func canWrite(actor Actor, ownerUserID, agentID int64) bool {
-	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" {
+	if actor.Role != "sales" && actor.Role != "sales-kurir-sub" && actor.Role != "korsal" && actor.Role != "korsal-kurir-sub" {
 		return false
 	}
 	return ownerUserID == actor.ID && actor.AgentID != nil && *actor.AgentID == agentID
@@ -63,7 +63,7 @@ func canWrite(actor Actor, ownerUserID, agentID int64) bool {
 // CRM customers and the customers owned by their downline. Other CRM writes
 // (visits, archive, linking) remain owner-only through canWrite.
 func (s *Service) canEditCustomer(ctx context.Context, actor Actor, ownerUserID, agentID int64) bool {
-	downline := actor.Role == "korsal" && ownerUserID != actor.ID && s.CanReadKorsalDownline(ctx, actor, ownerUserID)
+	downline := (actor.Role == "korsal" || actor.Role == "korsal-kurir-sub") && ownerUserID != actor.ID && s.CanReadKorsalDownline(ctx, actor, ownerUserID)
 	return canEditCustomerOwner(actor, ownerUserID, agentID, downline)
 }
 
@@ -74,7 +74,7 @@ func canEditCustomerOwner(actor Actor, ownerUserID, agentID int64, isDownline bo
 	switch actor.Role {
 	case "sales", "sales-kurir-sub":
 		return ownerUserID == actor.ID
-	case "korsal":
+	case "korsal", "korsal-kurir-sub":
 		return ownerUserID == actor.ID || isDownline
 	default:
 		return false
@@ -606,7 +606,7 @@ func (s *Service) CanRead(ctx context.Context, actor Actor, ownerUserID, agentID
 	if actor.Role == "sales" || actor.Role == "sales-kurir-sub" {
 		return ownerUserID == actor.ID
 	}
-	if actor.Role == "korsal" {
+	if actor.Role == "korsal" || actor.Role == "korsal-kurir-sub" {
 		// owner is the actor, or the owner is the actor's downline (owner.korsal_id = actor).
 		return ownerUserID == actor.ID || s.CanReadKorsalDownline(ctx, actor, ownerUserID)
 	}

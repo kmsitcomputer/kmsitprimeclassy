@@ -167,7 +167,7 @@ func resolveKonsumen(ctx context.Context, s *Server, actor *auth.User, konsumenI
 // canCreateOrder is OrderPolicy::create.
 func canCreateOrder(actor, target *auth.User) bool {
 	if actor.ID == target.ID {
-		return actor.IsRole(auth.RoleKonsumen, auth.RoleAgen, auth.RoleKorsal, auth.RoleSales, auth.RoleSalesKurirSub)
+		return actor.IsRole(auth.RoleKonsumen, auth.RoleAgen, auth.RoleKorsal, auth.RoleKorsalKurirSub, auth.RoleSales, auth.RoleSalesKurirSub)
 	}
 	if !target.IsRole(auth.RoleKonsumen) {
 		return false
@@ -175,7 +175,7 @@ func canCreateOrder(actor, target *auth.User) bool {
 	switch {
 	case actor.IsRole(auth.RoleAgen):
 		return target.AgentID != nil && actor.AgentID != nil && *target.AgentID == *actor.AgentID
-	case actor.IsRole(auth.RoleKorsal):
+	case actor.IsRole(auth.KorsalSlugs()...):
 		return target.KorsalID != nil && *target.KorsalID == actor.ID
 	case actor.IsRole(auth.RoleSales, auth.RoleSalesKurirSub):
 		return target.SalesID != nil && *target.SalesID == actor.ID

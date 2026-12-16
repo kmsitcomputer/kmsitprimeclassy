@@ -241,7 +241,7 @@ func (s *Service) Append(ctx context.Context, a Actor, rootID int64, newType, re
 			var owner, crmAgent int64
 			if err := tx.QueryRowContext(ctx, `SELECT owner_user_id, agent_id FROM crm_customers WHERE id = ?`,
 				crmCustomer.Int64).Scan(&owner, &crmAgent); err == nil {
-				allowed = (a.Role == "sales" || a.Role == "sales-kurir-sub" || a.Role == "korsal") &&
+				allowed = (a.Role == "sales" || a.Role == "sales-kurir-sub" || a.Role == "korsal" || a.Role == "korsal-kurir-sub") &&
 					owner == a.ID && a.AgentID == crmAgent
 				if !allowed {
 					allowed = a.IsSuper || ((a.Role == "agen" || a.Role == "admin") && a.AgentID == crmAgent)
@@ -368,7 +368,7 @@ func (s *Service) Context(ctx context.Context, a Actor, orderID int64) (map[stri
 		var linked sql.NullInt64
 		if err := s.database.DB.QueryRowContext(ctx, `SELECT owner_user_id, agent_id, linked_konsumen_id
 			FROM crm_customers WHERE id = ?`, crmCustomerID.Int64).Scan(&owner, &crmAgent, &linked); err == nil {
-			canCaptureCrm := (a.Role == "sales" || a.Role == "sales-kurir-sub" || a.Role == "korsal") &&
+			canCaptureCrm := (a.Role == "sales" || a.Role == "sales-kurir-sub" || a.Role == "korsal" || a.Role == "korsal-kurir-sub") &&
 				owner == a.ID && a.AgentID == crmAgent
 			payload["can_capture"] = canCaptureCrm
 			if canCaptureCrm {

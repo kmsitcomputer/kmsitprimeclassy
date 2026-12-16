@@ -26,6 +26,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kmsitcomputer/primeclassy-go/internal/auth"
 	"github.com/kmsitcomputer/primeclassy-go/internal/db"
 )
 
@@ -577,7 +578,7 @@ func EligibleOwners(ctx context.Context, d *db.DB, actor Actor, search string, p
 		"u.agent_id = ?",
 		"u.status = 'active'",
 		"u.deleted_at IS NULL",
-		"r.slug IN ('sales-kurir-sub','sales-kurir')",
+		"r.slug IN ('sales-kurir-sub','sales-kurir','korsal-kurir-sub')",
 		"NOT EXISTS(SELECT 1 FROM warehouse_sub_locations s WHERE s.owner_user_id = u.id)",
 	}
 	args := []any{actor.AgentID}
@@ -597,7 +598,7 @@ func EligibleOwners(ctx context.Context, d *db.DB, actor Actor, search string, p
 		lastPage = 1
 	}
 	offset := (page - 1) * perPage
-	rows, err := d.QueryContext(ctx, `SELECT u.id, u.name, u.email, u.phone, u.referral_code, u.status,
+	rows, err := d.QueryContext(ctx, `SELECT u.id, u.name, u.email, u.phone, u.referral_code, u.status, r.slug,
 			CAST(u.created_at AS CHAR)
 		FROM users u JOIN roles r ON r.id = u.role_id
 		WHERE `+whereSQL+` ORDER BY u.name ASC LIMIT ? OFFSET ?`,
@@ -613,8 +614,9 @@ func EligibleOwners(ctx context.Context, d *db.DB, actor Actor, search string, p
 			name                        string
 			email, phone, referral, cre sql.NullString
 			status                      string
+			roleSlug                    string
 		)
-		if err := rows.Scan(&id, &name, &email, &phone, &referral, &status, &cre); err != nil {
+		if err := rows.Scan(&id, &name, &email, &phone, &referral, &status, &roleSlug, &cre); err != nil {
 			return nil, Page{}, err
 		}
 		// UserResource shape for a LIST: the own-record-only fields (google_linked / korsal_name) are absent,
@@ -625,7 +627,7 @@ func EligibleOwners(ctx context.Context, d *db.DB, actor Actor, search string, p
 			"email":         nullStr(email),
 			"phone":         nullStr(phone),
 			"avatar_url":    nil,
-			"role":          "sales-kurir-sub",
+			"role":          auth.CanonicalSlug(roleSlug),
 			"referral_code": nullStr(referral),
 			"agent_id":      actor.AgentID,
 			"parent_id":     nil,

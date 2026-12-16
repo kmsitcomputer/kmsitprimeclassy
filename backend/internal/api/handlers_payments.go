@@ -62,7 +62,7 @@ func (s *Server) authorizeProofSubmission(r *http.Request, actor *auth.User, ord
 	ctx := r.Context()
 	svc := s.orderService()
 	scopes := roleScopesOf(actor)
-	if actor.HasAnyRole("korsal", "sales", "sales-kurir-sub") && !order.ownedBy(actor.ID) {
+	if actor.HasAnyRole("korsal", "korsal-kurir-sub", "sales", "sales-kurir-sub") && !order.ownedBy(actor.ID) {
 		allowed, err := svc.PayOnBehalf(ctx, scopes, order.id)
 		if err != nil {
 			return err
@@ -114,7 +114,7 @@ func resolvePaidBy(r *http.Request, actor *auth.User, form *paymentForm) (string
 	switch {
 	case actor.HasAnyRole("sales", "sales-kurir-sub"):
 		allowed = append(allowed, "sales")
-	case actor.IsRole("korsal"):
+	case actor.IsRole("korsal", "korsal-kurir-sub"):
 		allowed = append(allowed, "korsal")
 	}
 	for _, candidate := range allowed {

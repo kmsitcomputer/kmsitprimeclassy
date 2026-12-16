@@ -151,7 +151,7 @@ func (s *Server) validCashReceiver(r *http.Request, receiverID, agentID int64) (
 		return false, nil
 	}
 	switch auth.CanonicalSlug(role) {
-	case "korsal", "sales", "sales-kurir-sub", "agen", "admin", "keuangan":
+	case "korsal", "korsal-kurir-sub", "sales", "sales-kurir-sub", "agen", "admin", "keuangan":
 		return true, nil
 	}
 	return false, nil
@@ -477,7 +477,7 @@ func (s *Server) handlePaymentProofFile(w http.ResponseWriter, r *http.Request) 
 	allowed := actor.IsRole(auth.RoleSuperAdmin) ||
 		(file.Konsumen != nil && *file.Konsumen == actor.ID) ||
 		(actor.HasAnyRole("agen", "admin", "keuangan") && actor.AgentID != nil && *actor.AgentID == file.AgentID)
-	if !allowed && actor.HasAnyRole("korsal", "sales", "sales-kurir-sub") {
+	if !allowed && actor.HasAnyRole("korsal", "korsal-kurir-sub", "sales", "sales-kurir-sub") {
 		onBehalf, err := service.PayOnBehalf(ctx, roleScopesOf(actor), file.OrderID)
 		if err != nil {
 			writeError(w, r, err)

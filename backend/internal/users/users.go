@@ -15,6 +15,7 @@ import (
 	"github.com/kmsitcomputer/primeclassy-go/internal/auth"
 	"github.com/kmsitcomputer/primeclassy-go/internal/db"
 	"github.com/kmsitcomputer/primeclassy-go/internal/i18n"
+	"github.com/kmsitcomputer/primeclassy-go/internal/inventory"
 )
 
 var ErrNotFound = errors.New("user not found")
@@ -88,7 +89,7 @@ type Page struct {
 var visibleRoles = []string{
 	auth.RoleAgen, auth.RoleKorsal, auth.RoleSales, auth.RoleSalesKurirSub, "sales-kurir",
 	auth.RoleKonsumen, auth.RoleAdmin, auth.RoleKeuangan, auth.RoleKurir, auth.RoleGudang,
-	auth.RoleKoordinatorKurir,
+	auth.RoleKoordinatorKurir, auth.RoleKorsalKurirSub,
 }
 
 func CanCreate(actor *auth.User, target string) bool {
@@ -101,10 +102,11 @@ func CanCreate(actor *auth.User, target string) bool {
 		return target == auth.RoleAgen
 	case actor.IsRole(auth.RoleAgen):
 		switch target {
-		case auth.RoleKorsal, auth.RoleSales, auth.RoleAdmin, auth.RoleKeuangan, auth.RoleKurir, auth.RoleGudang, auth.RoleSalesKurirSub, auth.RoleKoordinatorKurir:
+		case auth.RoleKorsal, auth.RoleKorsalKurirSub, auth.RoleSales, auth.RoleAdmin, auth.RoleKeuangan, auth.RoleKurir, auth.RoleGudang, auth.RoleSalesKurirSub, auth.RoleKoordinatorKurir:
 			return true
 		}
-	case actor.IsRole(auth.RoleKorsal):
+	case actor.IsRole(auth.RoleKorsal, auth.RoleKorsalKurirSub):
+		// ODL-KKS-002/003: Korsal Kurir Sub coordinates the same downline shape as Korsal.
 		return target == auth.RoleSales || target == auth.RoleSalesKurirSub
 	case actor.IsRole(auth.RoleKoordinatorKurir):
 		return target == auth.RoleKurir
@@ -126,8 +128,8 @@ func CanView(actor, target *auth.User) bool {
 	if actor.IsRole(auth.RoleAgen, auth.RoleAdmin, auth.RoleKeuangan) {
 		return sameID(actor.AgentID, target.AgentID)
 	}
-	if actor.IsRole(auth.RoleKorsal) {
-		return target.KorsalID != nil && *target.KorsalID == actor.ID
+	if actor.IsRole(auth.KorsalSlugs()...) {
+		return sameID(actor.AgentID, target.AgentID) && target.KorsalID != nil && *target.KorsalID == actor.ID
 	}
 	if actor.IsRole(auth.RoleSales, auth.RoleSalesKurirSub) {
 		return target.SalesID != nil && *target.SalesID == actor.ID
@@ -194,7 +196,7 @@ func (s *Service) List(ctx context.Context, f Filters) (*Page, error) {
 		where = append(where, "u.agent_id = ?")
 		args = append(args, nullableInt(f.Actor.AgentID))
 	}
-	if f.Actor.IsRole(auth.RoleKorsal) {
+	if f.Actor.IsRole(auth.KorsalSlugs()...) {
 		where = append(where, "(u.korsal_id = ? OR u.id = ?)")
 		args = append(args, f.Actor.ID, f.Actor.ID)
 	} else if f.Actor.IsRole(auth.RoleSales, auth.RoleSalesKurirSub) {
@@ -290,6 +292,8 @@ func (s *Service) Create(ctx context.Context, actor *auth.User, input CreateInpu
 		referral = "SA-"
 	case auth.RoleSalesKurirSub:
 		referral = "SS-"
+	case auth.RoleKorsalKurirSub:
+		referral = "KKS-"
 	}
 	var createdID int64
 	err = s.database.Tx(ctx, func(ctx context.Context, tx *sql.Tx) error {
@@ -327,7 +331,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.User, input CreateInpu
 		if err := attachClosure(ctx, tx, createdID, parentID); err != nil {
 			return err
 		}
-		if role == auth.RoleKurir || role == auth.RoleSalesKurirSub {
+		if role == auth.RoleKurir || auth.IsSubInventoryRole(role) {
 			_, err = tx.ExecContext(ctx, `INSERT INTO couriers (type,user_id,agent_id,name,is_active,created_at,updated_at)
 				VALUES ('internal',?,?,?,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
 				ON DUPLICATE KEY UPDATE user_id=VALUES(user_id)`,
@@ -409,14 +413,14 @@ func (s *Service) validateCreate(ctx context.Context, actor *auth.User, in Creat
 			valid = true
 		} else {
 			err := s.database.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM users u JOIN roles r ON r.id=u.role_id
-				WHERE u.id=? AND u.agent_id=? AND u.deleted_at IS NULL AND r.slug='korsal')`, *in.KorsalID, derefAgent(actor)).Scan(&valid)
+				WHERE u.id=? AND u.agent_id=? AND u.deleted_at IS NULL AND r.slug IN ('korsal','korsal-kurir-sub'))`, *in.KorsalID, derefAgent(actor)).Scan(&valid)
 			if err != nil {
 				return err
 			}
 		}
 		if !valid {
 			fields["korsal_id"] = fieldMsg("exists", "korsal_id")
-		} else if actor.IsRole(auth.RoleKorsal) && *in.KorsalID != actor.ID {
+		} else if actor.IsRole(auth.KorsalSlugs()...) && *in.KorsalID != actor.ID {
 			fields["korsal_id"] = fieldMsg("in", "korsal_id")
 		}
 	}
@@ -470,12 +474,12 @@ func (s *Service) creationScope(ctx context.Context, actor *auth.User, role stri
 	parentID, agentID := actor.ID, *actor.AgentID
 	var korsalID *int64
 	switch role {
-	case auth.RoleKorsal, auth.RoleAdmin, auth.RoleKeuangan, auth.RoleGudang, auth.RoleKoordinatorKurir:
+	case auth.RoleKorsal, auth.RoleKorsalKurirSub, auth.RoleAdmin, auth.RoleKeuangan, auth.RoleGudang, auth.RoleKoordinatorKurir:
 		if !actor.IsRole(auth.RoleAgen) && !(role == auth.RoleKurir && actor.IsRole(auth.RoleKoordinatorKurir)) {
 			return nil, nil, nil, unauthorized()
 		}
 	case auth.RoleSales, auth.RoleSalesKurirSub:
-		if actor.IsRole(auth.RoleKorsal) {
+		if actor.IsRole(auth.KorsalSlugs()...) {
 			korsalID = int64Ptr(actor.ID)
 			if in.KorsalID != nil && *in.KorsalID != actor.ID {
 				return nil, nil, nil, fail(422, "Korsal hanya dapat membuat Sales di bawah dirinya.")
@@ -620,7 +624,7 @@ func (s *Service) ConvertToSalesKurirSub(ctx context.Context, actor, target *aut
 	var valid bool
 	if target.KorsalID != nil {
 		if err := s.database.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM users u JOIN roles r ON r.id=u.role_id
-			WHERE u.id=? AND u.agent_id=? AND u.deleted_at IS NULL AND r.slug='korsal')`, *target.KorsalID, *actor.AgentID).Scan(&valid); err != nil {
+			WHERE u.id=? AND u.agent_id=? AND u.deleted_at IS NULL AND r.slug IN ('korsal','korsal-kurir-sub'))`, *target.KorsalID, *actor.AgentID).Scan(&valid); err != nil {
 			return nil, err
 		}
 	}
@@ -676,7 +680,7 @@ func (s *Service) Reassign(ctx context.Context, actor, target *auth.User, korsal
 			return nil, fail(422, i18n.Translate(i18n.Default, "referral.unsupported_role"))
 		}
 		next, err := s.Find(ctx, *korsalID)
-		if err != nil || !next.IsRole(auth.RoleKorsal) || !sameID(next.AgentID, target.AgentID) {
+		if err != nil || !next.IsRole(auth.KorsalSlugs()...) || !sameID(next.AgentID, target.AgentID) {
 			return nil, fail(422, i18n.Translate(i18n.Default, "referral.invalid_target"))
 		}
 		return s.reassign(ctx, actor, target, next.ID, &next.ID, nil)
@@ -934,4 +938,54 @@ func placeholders(n int) string {
 // CanConvert is UserPolicy::convertToSalesKurirSub (controller authorize before the service).
 func CanConvert(actor, target *auth.User) bool {
 	return actor.IsRole(auth.RoleAgen) && actor.AgentID != nil && sameID(actor.AgentID, target.AgentID)
+}
+
+// CanConvertKorsalToKorsalKurirSub is deliberately narrower than ordinary user editing.
+func CanConvertKorsalToKorsalKurirSub(actor, target *auth.User) bool {
+	return actor != nil && target != nil && actor.IsRole(auth.RoleAgen) && actor.AgentID != nil &&
+		sameID(actor.AgentID, target.AgentID) && target.IsRole(auth.RoleKorsal)
+}
+
+func (s *Service) ConvertKorsalToKorsalKurirSub(ctx context.Context, actor, target *auth.User) (*auth.User, error) {
+	if !CanConvertKorsalToKorsalKurirSub(actor, target) {
+		return nil, policyDenied()
+	}
+	roleID, err := s.roleID(ctx, auth.RoleKorsalKurirSub)
+	if err != nil {
+		return nil, err
+	}
+	err = s.database.Tx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		var currentRole string
+		var agentID sql.NullInt64
+		if err := tx.QueryRowContext(ctx, `SELECT r.slug,u.agent_id FROM users u JOIN roles r ON r.id=u.role_id
+			WHERE u.id=? AND u.deleted_at IS NULL FOR UPDATE`, target.ID).Scan(&currentRole, &agentID); err != nil {
+			return err
+		}
+		if currentRole == auth.RoleKorsalKurirSub {
+			return nil // idempotent retry
+		}
+		if currentRole != auth.RoleKorsal || !agentID.Valid || actor.AgentID == nil || agentID.Int64 != *actor.AgentID {
+			return policyDenied()
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET role_id=?,updated_at=UTC_TIMESTAMP(6) WHERE id=?`, roleID, target.ID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO couriers (type,user_id,agent_id,name,is_active,created_at,updated_at)
+			VALUES ('internal',?,?,?,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE user_id=VALUES(user_id)`,
+			target.ID, actor.AgentID, target.Name); err != nil {
+			return err
+		}
+		if err := inventory.ProvisionSubLocationForRoleConversionTx(ctx, tx,
+			inventory.Actor{ID: actor.ID, AgentID: *actor.AgentID, Role: actor.Role}, target.ID); err != nil {
+			return err
+		}
+		return logAudit(ctx, tx, actor.ID, target.ID, "user.role_converted", map[string]any{
+			"actor_role": actor.Role, "previous_role": auth.RoleKorsal, "target_role": auth.RoleKorsalKurirSub,
+			"agent_id": *actor.AgentID,
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.Find(ctx, target.ID)
 }

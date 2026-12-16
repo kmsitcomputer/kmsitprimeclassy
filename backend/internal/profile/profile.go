@@ -215,6 +215,7 @@ func RegenerateReferralCode(ctx context.Context, d *db.DB, user *auth.User, meta
 	}
 	prefix, ok := map[string]string{
 		auth.RoleAgen: "AG-", auth.RoleKorsal: "KO-", auth.RoleSales: "SA-", auth.RoleSalesKurirSub: "SS-",
+		auth.RoleKorsalKurirSub: "KKS-",
 	}[auth.CanonicalSlug(user.Role)]
 	if !ok {
 		return nil, httpx.NewError(403, "This action is unauthorized.")
@@ -296,7 +297,7 @@ func ReferralPreview(ctx context.Context, d *db.DB, rawCode string) (map[string]
 		FROM users u JOIN roles r ON r.id = u.role_id
 		LEFT JOIN agent_profiles ap ON ap.user_id = u.agent_id
 		WHERE u.referral_code = ? AND u.status = 'active' AND u.deleted_at IS NULL
-			AND r.slug IN ('agen','korsal','sales','sales-kurir-sub','sales-kurir') LIMIT 1`, code).
+			AND r.slug IN ('agen','korsal','korsal-kurir-sub','sales','sales-kurir-sub','sales-kurir') LIMIT 1`, code).
 		Scan(&name, &storeName)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrReferralCodeNotFound
@@ -391,7 +392,7 @@ func truncate(value string, max int) string {
 
 func ownsReferralCode(role string) bool {
 	switch auth.CanonicalSlug(role) {
-	case auth.RoleAgen, auth.RoleKorsal, auth.RoleSales, auth.RoleSalesKurirSub:
+	case auth.RoleAgen, auth.RoleKorsal, auth.RoleKorsalKurirSub, auth.RoleSales, auth.RoleSalesKurirSub:
 		return true
 	default:
 		return false
