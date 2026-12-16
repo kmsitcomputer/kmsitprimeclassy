@@ -79,9 +79,26 @@ Environment correction recorded: the first API image baked `backend/.env` into i
 `primeclassy_app` and hit `TRIGGER command denied` on the new schema. Resolved by granting that user privileges
 on `primeclassy_kks_dev`, matching the real DEV setup — not a code change.
 
+## Delivery completion, commissions and duplication (image `pc-kks-api:kks-004`)
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 11 | Dispatch by the owner | **PASS** | `PATCH /shipments/1000001151/items/1054/status` `dikirim` → 200 |
+| 11b | Proof mandatory for executors | **PASS** | `terkirim` without proof → **422** "Kurir wajib mengunggah bukti pengiriman…" (the branch uses `auth.IsSubInventoryRole`) |
+| 11c | Delivery completed | **PASS** | `terkirim` with `proof=@proof.png` → 200; shipment `status=delivered`, `courier_id` still NULL |
+| 12 | Consumption without double deduction | **PASS** | Sub physical **5 → 3** on dispatch; reservation row `consumed`; Transit unchanged at 995 |
+| 15/16 | Personal sales commission | **PASS** | `commissions` for order 1152: `11 agent 10.000`, **`279 sales 8.000 approved`** — proves the `konsumenIsChainRole` fix, the KKS credits itself |
+| 12d/§29 | Self-delivery commission | **PASS** | **`279 courier 4.000 approved`** written by the existing courier path — no new insert site, no new ledger role |
+| 17 | Network view | **PASS** | `GET /dashboard/kpis` → `team_commissions` present, members = self(279) + 280 `sales` + 281 `sales-kurir-sub`, totals 8.000; `deals.count=1 value=1.358.350`. The new role is the **anchor**, not a descendant seller, so no member is counted twice |
+| 18 | Replay/duplication | **PASS** | second `terkirim` → **422** "Transisi status order dari \"terkirim\" ke \"terkirim\" tidak diperbolehkan."; still exactly **1** courier row (4.000) and Sub stays 3 |
+
+A third gate-class miss was found here: `shipGate`, `receiptGate`, `kurirAllGate` and the refusal hand-back route
+listed the executor family without the new role, so a Korsal Kurir Sub could create a `self_sub` shipment but
+could not move it (403). Fixed in `d2c2957`. The descendant-seller slug lists (Google Sheets sales dataset,
+transaction-import role filter) were again deliberately left alone — a coordinator is not a downline seller.
+
 ## Still pending in this phase
 
-Scenarios 13–14 (return, cancellation reversal), 15–18 (commission
-personal / network / self-delivery / duplication), 19–20 (CRM, dashboard payloads), 23 (cross-Agen denial),
-24 (existing-role preservation sweep), 25 (historical inventory protection), 26 (Admin schedule edit), plus
-the §43 inventory-isolation fixture with the 1000/100/50 numbers.
+Scenarios 13–14 (return, cancellation reversal), 19–20 (CRM scope, remaining dashboard payloads), 23
+(cross-Agen denial), 24 (existing-role preservation sweep), 25 (historical inventory protection), 26 (Admin
+schedule edit), plus browser-level SPA verification for the new role's screens.
