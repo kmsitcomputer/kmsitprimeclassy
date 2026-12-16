@@ -70,7 +70,7 @@ The provided REMED-001 text requires reconciliation of 50 gates from the origina
 | R07 | Stock return | Qwen final report says real CRM-origin return not exercised | BLOCKED |
 | R08 | Reservation and reversal | Qwen cancellation release evidence; scoped reservation tests | PARTIAL |
 | R09 | Commission parity | Qwen isolated ledger evidence for sales and courier, no new rate | PASS |
-| R10 | Worker compatibility | DEV worker healthy; final source compatibility scenarios not evidenced | PARTIAL |
+| R10 | Worker compatibility | Shared API/worker source build, DEV worker zero restarts, three scoped real-DB job tests pass; scheduler and business queue replay remain unverified | PARTIAL |
 | R11 | Browser verification | DEV login screen only; no authenticated role screens | PARTIAL |
 | R12 | Source integration | 15 KKS commits plus baseline `60f736d` merged at `6a9b7f6`; matrix included | PASS |
 | R13 | DEV deployment | DEV API/SPA/worker deployed and healthy | PASS |
