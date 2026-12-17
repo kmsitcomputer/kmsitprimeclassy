@@ -24,6 +24,19 @@ account and isolated test data. Record unavailable browser tooling as skipped wi
 - Actual authenticated Safari role verification remains unavailable: SafariDriver session creation timed out,
   and no valid DEV test account is present. Production was not changed; no production customer/order data was used.
 
+## Checkout address autocomplete follow-up — 2026-12-18
+
+- Added debounced address suggestions through the already configured Nominatim provider and selection that
+  updates address text, coordinates, and the existing MapLibre pin. Search and reverse requests share a
+  one-request-per-second provider pacer; browser requests are throttled and the query is restricted to Indonesia.
+- Restored registration of the existing reverse-geocode endpoint, which the frontend already called but the
+  Go router did not expose.
+- Verification: `bash tools/parity/run_go_tests.sh --no-seed` — PASS (all backend packages); focused checkout
+  API tests — PASS; frontend type-check — PASS; checkout/map/API focused tests — PASS (3 files, 6 tests);
+  Vite/PWA build — PASS (existing large MapLibre chunk warning). DEV endpoint returned five real Jakarta address
+  suggestions with coordinates; the rebuilt SPA contains the new checkout bundle. No production changes or data
+  were made.
+
 Test commands and verified evidence for the Go-only backend and Vue/Nuxt frontend. Run tests only against isolated `*_test` / `*_testing` databases. Production and the imported `primeclassy_go_local` snapshot are not test targets.
 
 ## Backend Go

@@ -16,6 +16,19 @@ export async function locateByGps(latitude: number, longitude: number) {
   return data.data
 }
 
+export interface AddressSearchResult {
+  display_name: string
+  lat: string
+  lon: string
+  type: string
+}
+
+/** Debounced checkout address suggestions from the configured Nominatim provider. */
+export async function searchCheckoutAddress(query: string) {
+  const { data } = await http.get<ApiEnvelope<AddressSearchResult[]>>('/checkout/address-search', { params: { q: query } })
+  return data.data
+}
+
 /**
  * Dynamic step list the wizard renders from — never hard-coded in the
  * frontend. `shippingMethod` (once chosen) narrows `payment_methods` to

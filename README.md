@@ -27,7 +27,8 @@ Laravel production remains a separate, read-only compatibility reference and was
    loaded without a Google API key or Vite map environment variables. Checkout
    reverse-geocoding still uses the Go API's existing `GEOCODE_*` settings.
    Address selection is by GPS or by clicking/dragging the map pin; no
-   keystroke-based geocoder is used.
+   checkout address suggestions use the same server-side Nominatim provider as reverse-geocoding, with a
+   debounced UI and provider request pacing. Selecting a suggestion sets the address and map coordinates.
 
 4. Build and start the local Go API and both frontend servers on the existing `primeclassy-net` and `caddy-ingress` networks:
 

@@ -137,6 +137,8 @@ func implementsRoute(method, path string) bool {
 		"GET /api/v1/promo/discounts",
 		"POST /api/v1/promo/discounts",
 		"GET /api/v1/checkout/steps",
+		"POST /api/v1/checkout/geocode",
+		"GET /api/v1/checkout/address-search",
 		"POST /api/v1/checkout/quote",
 		"GET /api/v1/admin/checkout-settings",
 		"PUT /api/v1/admin/checkout-settings",

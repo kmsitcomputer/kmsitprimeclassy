@@ -118,6 +118,7 @@ func (s *Server) routes() {
 	// Checkout wizard contract. Public (a guest starting checkout still needs the step list); the session, when
 	// present, makes the same response role-aware.
 	s.mux.HandleFunc("GET /api/v1/checkout/steps", s.handleCheckoutSteps)
+	s.mux.Handle("GET /api/v1/checkout/address-search", chain(http.HandlerFunc(s.handleCheckoutAddressSearch), s.Throttle(30, time.Minute)))
 	// Order preview: konsumen for themselves, or staff on behalf of a konsumen in their own network. The
 	// policy check inside the handler is the authority; the route gate only excludes roles that never order.
 	s.mux.Handle("POST /api/v1/checkout/quote", chain(http.HandlerFunc(s.handleCheckoutQuote),

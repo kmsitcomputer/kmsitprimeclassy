@@ -14,6 +14,7 @@ Katalog fitur yang benar-benar ada di source code, dengan status implementasi da
 | Checkout multi-langkah dinamis (`GET /checkout/steps`) | IMPLEMENTED | `CheckoutController`, `CheckoutStepResolver`, `CheckoutView.vue` |
 | Alamat bertingkat wilayah (provinsi→desa) | IMPLEMENTED | `RegionController`, `KonsumenAddressController` |
 | "Gunakan Lokasi Saya" (reverse-geocode Nominatim) | IMPLEMENTED | `GeocodeController::locate`, `components/maps` |
+| Saran alamat checkout (Nominatim search, pilih hasil → pin MapLibre) | IMPLEMENTED | `GET /checkout/address-search`, `CheckoutView.vue` |
 | Buku alamat pribadi konsumen | IMPLEMENTED | `AddressBookView.vue` |
 | Registrasi + referral (`?ref=` tertangkap di semua halaman) | IMPLEMENTED | `AuthController::register`, `utils/referral.ts` |
 | Google sign-in (konsumen, referral wajib) | IMPLEMENTED | `Services/Auth/GoogleAuthService`, `user_social_identities` |

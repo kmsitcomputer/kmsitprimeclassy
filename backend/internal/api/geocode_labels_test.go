@@ -1,6 +1,19 @@
 package api
 
-import "testing"
+import (
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestCheckoutAddressSearchSkipsQueriesBelowMinimumLength(t *testing.T) {
+	req := httptest.NewRequest("GET", "/api/v1/checkout/address-search?q=ab", nil)
+	res := httptest.NewRecorder()
+	(&Server{}).handleCheckoutAddressSearch(res, req)
+	if res.Code != 200 || !strings.Contains(res.Body.String(), `"data":[]`) {
+		t.Fatalf("short search response status=%d body=%s", res.Code, res.Body.String())
+	}
+}
 
 func TestNominatimAddressLabelsKeepAdministrativeLevelsDistinct(t *testing.T) {
 	got := nominatimAddressLabels(map[string]any{

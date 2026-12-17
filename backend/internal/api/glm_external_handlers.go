@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kmsitcomputer/primeclassy-go/internal/agentadmin"
@@ -16,6 +18,90 @@ import (
 	"github.com/kmsitcomputer/primeclassy-go/internal/i18n"
 	"github.com/kmsitcomputer/primeclassy-go/internal/shipping"
 )
+
+var nominatimSearchMu sync.Mutex
+var nominatimSearchLast time.Time
+
+func waitNominatim(ctx context.Context) bool {
+	nominatimSearchMu.Lock()
+	defer nominatimSearchMu.Unlock()
+	if wait := time.Until(nominatimSearchLast.Add(time.Second)); wait > 0 {
+		timer := time.NewTimer(wait)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return false
+		case <-timer.C:
+		}
+	}
+	nominatimSearchLast = time.Now()
+	return true
+}
+
+type addressSearchResult struct {
+	DisplayName string `json:"display_name"`
+	Latitude    string `json:"lat"`
+	Longitude   string `json:"lon"`
+	Type        string `json:"type"`
+}
+
+// handleCheckoutAddressSearch proxies user-entered address queries through the existing Nominatim provider.
+// Keeping requests server-side avoids browser CORS and applies provider pacing and the application's throttle.
+func (s *Server) handleCheckoutAddressSearch(w http.ResponseWriter, r *http.Request) {
+	if os.Getenv("GEOCODE_PROVIDER") != "" && os.Getenv("GEOCODE_PROVIDER") != "nominatim" {
+		httpx.OK(w, []addressSearchResult{}, "OK", nil)
+		return
+	}
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len([]rune(query)) < 3 || len([]rune(query)) > 200 {
+		httpx.OK(w, []addressSearchResult{}, "OK", nil)
+		return
+	}
+	base := strings.TrimRight(envOr("GEOCODE_BASE_URL", "https://nominatim.openstreetmap.org"), "/")
+	if !strings.HasPrefix(base, "https://") {
+		httpx.OK(w, []addressSearchResult{}, "OK", nil)
+		return
+	}
+	// Nominatim's public service asks for at most one request per second per application.
+	if !waitNominatim(r.Context()) {
+		return
+	}
+	u, err := url.Parse(base + "/search")
+	if err != nil {
+		httpx.OK(w, []addressSearchResult{}, "OK", nil)
+		return
+	}
+	params := u.Query()
+	params.Set("q", query)
+	params.Set("format", "jsonv2")
+	params.Set("addressdetails", "1")
+	params.Set("limit", "5")
+	params.Set("countrycodes", "id")
+	params.Set("accept-language", "id")
+	u.RawQuery = params.Encode()
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, u.String(), nil)
+	if err != nil {
+		httpx.OK(w, []addressSearchResult{}, "OK", nil)
+		return
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", envOr("GEOCODE_USER_AGENT", "PrimeClassy/1.0"))
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		httpx.OK(w, []addressSearchResult{}, "OK", nil)
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		httpx.OK(w, []addressSearchResult{}, "OK", nil)
+		return
+	}
+	var results []addressSearchResult
+	if json.NewDecoder(http.MaxBytesReader(w, resp.Body, 1<<20)).Decode(&results) != nil {
+		results = []addressSearchResult{}
+	}
+	httpx.OK(w, results, "OK", nil)
+}
 
 // handleCheckoutGeocode ports GeocodeController::locate (IMP-002 "Gunakan Lokasi
 // Saya"). The provider (Nominatim) is resolved by GEOCODE_PROVIDER; a noop/failed
@@ -119,6 +205,9 @@ func geoNormalize(v string) string {
 func (s *Server) nominatimReverse(lat, lng float64) map[string]string {
 	base := strings.TrimRight(envOr("GEOCODE_BASE_URL", "https://nominatim.openstreetmap.org"), "/")
 	if !strings.HasPrefix(base, "https://") {
+		return nil
+	}
+	if !waitNominatim(context.Background()) {
 		return nil
 	}
 	q := "lat=" + strconv.FormatFloat(lat, 'f', -1, 64) +

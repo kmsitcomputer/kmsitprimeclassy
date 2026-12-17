@@ -8,7 +8,7 @@ import AppIcon from '@/components/ui/AppIcon.vue'
 import { useCartStore } from '@/stores/cart'
 import { useAuthStore } from '@/stores/auth'
 import { createOrder, submitBankTransferProof, getOrder } from '@/api/orders'
-import { getCheckoutSteps, quoteCheckout, getCourierOptions, locateByGps } from '@/api/checkout'
+import { getCheckoutSteps, quoteCheckout, getCourierOptions, locateByGps, searchCheckoutAddress, type AddressSearchResult } from '@/api/checkout'
 import { listUsers } from '@/api/users'
 import { listAddresses, createAddress } from '@/api/addresses'
 import { listProvinces, listRegencies, listDistricts, listVillages } from '@/api/regions'
@@ -115,6 +115,42 @@ const destination = reactive({
 })
 const locating = ref(false)
 const locationError = ref<string | null>(null)
+const addressSuggestions = ref<AddressSearchResult[]>([])
+const searchingAddress = ref(false)
+let addressSearchTimer: ReturnType<typeof setTimeout> | undefined
+let addressSearchSeq = 0
+
+function onAddressInput() {
+  if (addressSearchTimer) clearTimeout(addressSearchTimer)
+  const seq = ++addressSearchSeq
+  destination.latitude = null
+  destination.longitude = null
+  const query = destination.address_line.trim()
+  addressSuggestions.value = []
+  if (query.length < 3) { searchingAddress.value = false; return }
+  searchingAddress.value = true
+  addressSearchTimer = setTimeout(async () => {
+    try {
+      const results = await searchCheckoutAddress(query)
+      if (seq === addressSearchSeq) addressSuggestions.value = results
+    } catch {
+      if (seq === addressSearchSeq) addressSuggestions.value = []
+    } finally {
+      if (seq === addressSearchSeq) searchingAddress.value = false
+    }
+  }, 1100)
+}
+
+async function selectAddressSuggestion(result: AddressSearchResult) {
+  ++addressSearchSeq
+  if (addressSearchTimer) clearTimeout(addressSearchTimer)
+  searchingAddress.value = false
+  addressSuggestions.value = []
+  destination.address_line = result.display_name
+  const lat = Number(result.lat), lng = Number(result.lon)
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return
+  await onMapPicked({ lat, lng })
+}
 /* Saved address book (konsumen only — see KonsumenAddressController's role:konsumen gate) — a
  * convenience on top of the manual fields above, never a separate code path: picking one just
  * fills the same `destination` fields (plus address_id, which the backend re-resolves from,
@@ -819,7 +855,16 @@ async function refreshOrderStatus() {
           <template v-if="selectedSavedAddressId === 'new'">
             <div>
               <label class="mb-1 block text-sm font-medium text-stone-700 dark:text-stone-200">{{ t('checkout.address.fullAddress') }}</label>
-              <textarea v-model="destination.address_line" rows="3" class="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950" />
+              <div class="relative">
+                <textarea v-model="destination.address_line" rows="2" autocomplete="street-address" aria-autocomplete="list" aria-controls="checkout-address-suggestions" @input="onAddressInput" @keydown.esc="addressSuggestions = []" class="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950" />
+                <p v-if="searchingAddress" class="mt-1 text-xs text-stone-400">Mencari alamat…</p>
+                <ul v-if="addressSuggestions.length" id="checkout-address-suggestions" role="listbox" class="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-xl border border-stone-200 bg-white shadow-lg dark:border-stone-700 dark:bg-stone-900">
+                  <li v-for="(result, index) in addressSuggestions" :key="`${result.lat}:${result.lon}:${index}`" role="option" aria-selected="false">
+                    <button type="button" class="w-full px-3 py-2 text-left text-sm hover:bg-stone-50 dark:hover:bg-stone-800" @click="selectAddressSuggestion(result)">{{ result.display_name }}</button>
+                  </li>
+                </ul>
+              </div>
+              <p class="mt-1 text-xs text-stone-400">Saran alamat dari OpenStreetMap. Pilih saran untuk menandai titik di peta; koordinat dapat disesuaikan dengan menggeser peta.</p>
             </div>
 
             <div v-if="destination.latitude !== null" class="grid grid-cols-2 gap-3">

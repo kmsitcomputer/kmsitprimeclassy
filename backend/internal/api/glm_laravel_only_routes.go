@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kmsitcomputer/primeclassy-go/internal/consent"
 	"github.com/kmsitcomputer/primeclassy-go/internal/db"
@@ -122,7 +123,7 @@ func (s *Server) registerGLMLaravelOnlyRoutes() {
 	s.mux.Handle("POST /api/v1/profile/whatsapp/verification", chain(http.HandlerFunc(s.handleWhatsAppVerificationRequest), RequireAuth))
 	s.mux.Handle("POST /api/v1/profile/whatsapp/verification/{challenge}/confirm", chain(http.HandlerFunc(s.handleWhatsAppVerificationConfirm), RequireAuth))
 	s.mux.Handle("POST /api/v1/checkout/courier-options", chain(http.HandlerFunc(s.handleCheckoutCourierOptions), RequireAuth, s.RequireAgentLinked))
-	s.mux.Handle("POST /api/v1/checkout/geocode", chain(http.HandlerFunc(s.handleCheckoutGeocode), RequireAuth, s.RequireAgentLinked))
+	s.mux.Handle("POST /api/v1/checkout/geocode", chain(http.HandlerFunc(s.handleCheckoutGeocode), RequireAuth, s.RequireAgentLinked, s.Throttle(30, time.Minute)))
 	s.mux.Handle("POST /api/v1/agent/shipping-providers/{provider}/destinations", chain(http.HandlerFunc(s.handleAgentProviderDestinations), RequireAuth, s.RequireAgentLinked, RequireRole(auth.RoleAgen)))
 	s.mux.Handle("POST /api/v1/agent/shipping-providers/{provider}/test", chain(http.HandlerFunc(s.handleAgentProviderTest), RequireAuth, s.RequireAgentLinked, RequireRole(auth.RoleAgen)))
 	s.mux.Handle("POST /api/v1/catalog/imports", chain(http.HandlerFunc(s.handleCatalogImportApply), RequireAuth, s.RequireAgentLinked, RequireRole("super_admin,agen,admin")))
