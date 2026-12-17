@@ -29,29 +29,38 @@ const maps = vi.hoisted(() => {
   }
   const Map = vi.fn(function MapMock() { return mapInstance })
   const Marker = vi.fn(function MarkerMock() { return markerInstance })
-  return { Map, Marker, mapInstance, markerInstance, getDragEndHandler: () => dragEndHandler, setWorkerUrl: vi.fn() }
+  const NavigationControl = vi.fn(function () {})
+  const GeolocateControl = vi.fn(function () {})
+  return { Map, Marker, NavigationControl, GeolocateControl, mapInstance, markerInstance, getDragEndHandler: () => dragEndHandler, setWorkerUrl: vi.fn() }
 })
 
 vi.mock('maplibre-gl', () => ({
   Map: maps.Map,
   Marker: maps.Marker,
-  NavigationControl: vi.fn(function () {}),
+  NavigationControl: maps.NavigationControl,
+  GeolocateControl: maps.GeolocateControl,
   setWorkerUrl: maps.setWorkerUrl,
 }))
 
 import MapLibreMapView from '../MapLibreMapView.vue'
 
 describe('MapLibreMapView', () => {
-  it('loads the NKA OpenFreeMap style and emits coordinates on map click and marker drag', async () => {
+  it('loads the Google-like Liberty style, adds picker controls, and emits coordinates on click and marker drag', async () => {
     const wrapper = mount(MapLibreMapView, { props: { interactive: true } })
     await flushPromises()
 
     expect(maps.Map).toHaveBeenCalledWith(expect.objectContaining({
-      style: 'https://tiles.openfreemap.org/styles/bright',
+      style: 'https://tiles.openfreemap.org/styles/liberty',
       interactive: true,
       attributionControl: { compact: true },
     }))
     maps.mapInstance.handlers.get('load')?.()
+    expect(maps.NavigationControl).toHaveBeenCalledWith({ showCompass: true })
+    expect(maps.GeolocateControl).toHaveBeenCalledWith({
+      positionOptions: { enableHighAccuracy: true },
+      trackUserLocation: false,
+      showUserLocation: true,
+    })
     maps.mapInstance.handlers.get('click')?.({ lngLat: { lat: -6.2, lng: 106.8 } })
     expect(maps.Marker).toHaveBeenCalledWith(expect.objectContaining({ draggable: true, anchor: 'bottom' }))
     expect(wrapper.emitted('picked')?.[0]).toEqual([{ lat: -6.2, lng: 106.8 }])

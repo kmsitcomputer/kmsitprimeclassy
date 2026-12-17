@@ -84,7 +84,7 @@ const paidByOptions = computed(() => {
   const role = auth.user?.role
   const opts: { value: 'konsumen' | 'sales' | 'korsal'; label: string }[] = [{ value: 'konsumen', label: 'Konsumen' }]
   if (role === 'sales' || role === 'sales-kurir-sub') opts.push({ value: 'sales', label: 'Sales' })
-  if (role === 'korsal') opts.push({ value: 'korsal', label: 'Korsal' })
+  if (role === 'korsal' || role === 'korsal-kurir-sub') opts.push({ value: 'korsal', label: 'Korsal' })
   return opts
 })
 const paidByLabel = (v?: string | null) => ({ konsumen: 'Konsumen', sales: 'Sales', korsal: 'Korsal' } as Record<string, string>)[v ?? ''] ?? '-'
@@ -157,7 +157,8 @@ watch(
 /* ---------- Payment verification/settlement — Keuangan's authority (separation of duties), super_admin override.
    Admin/agen may submit proof and view status but must never settle it (backend routes are super_admin,keuangan only). */
 /** IMP-001: Korsal/Sales may submit a proof on behalf of an in-scope konsumen — the backend (OrderPolicy::payOnBehalf) decides. */
-const canPayOnBehalf = computed(() => ['korsal', 'sales', 'sales-kurir-sub'].includes(auth.user?.role ?? ''))
+const canPayOnBehalf = computed(() => ['korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub'].includes(auth.user?.role ?? ''))
+const canSubmitTransferProof = computed(() => auth.isKonsumen || canPayOnBehalf.value || ['agen', 'admin', 'keuangan', 'super_admin'].includes(auth.user?.role ?? ''))
 /** Sales/Korsal are NOT payment approvers: only super_admin / Keuangan verify (backend re-enforces). */
 const canVerifyBankTransfer = computed(() => auth.user?.role === 'super_admin' || auth.can('finance.payment.verify'))
 const canSettleCod = computed(() => auth.user?.role === 'super_admin' || auth.can('finance.cod.settle'))
@@ -1579,7 +1580,7 @@ async function submitReturn(item: OrderItem) {
             a/n {{ order.payment_transaction.instructions.account_name }}
           </div>
 
-          <div v-if="!order.payment_transaction?.bank_transfer_verification" class="mt-3">
+          <div v-if="!order.payment_transaction?.bank_transfer_verification || (order.payment_transaction.bank_transfer_verification.status === 'rejected' && canSubmitTransferProof)" class="mt-3">
             <label v-if="paidByOptions.length > 1" class="mb-1 block text-xs font-medium text-stone-600 dark:text-stone-300">Pembayar
               <select v-model="paidBy" class="ml-2 rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-950">
                 <option v-for="o in paidByOptions" :key="o.value" :value="o.value">{{ o.label }}</option>

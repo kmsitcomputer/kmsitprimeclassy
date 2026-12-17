@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Map as MapLibre, Marker, NavigationControl, setWorkerUrl } from 'maplibre-gl'
+import { GeolocateControl, Map as MapLibre, Marker, NavigationControl, setWorkerUrl } from 'maplibre-gl'
 import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 
@@ -80,7 +80,14 @@ function initMap() {
     if (!mounted) return
     loading.value = false
     failed.value = false
-    if (props.interactive) map?.addControl(new NavigationControl({ showCompass: false }), 'top-right')
+    if (props.interactive) {
+      map?.addControl(new NavigationControl({ showCompass: true }), 'top-right')
+      map?.addControl(new GeolocateControl({
+        positionOptions: { enableHighAccuracy: true },
+        trackUserLocation: false,
+        showUserLocation: true,
+      }), 'top-right')
+    }
     if (props.latitude != null && props.longitude != null) updateMarker(props.latitude, props.longitude, false)
     if (props.interactive) {
       createdMap.on('click', (event) => updateMarker(event.lngLat.lat, event.lngLat.lng, true))
@@ -91,7 +98,7 @@ function initMap() {
 function mapStyle() {
   return darkTheme.value
     ? 'https://tiles.openfreemap.org/styles/dark'
-    : 'https://tiles.openfreemap.org/styles/bright'
+    : 'https://tiles.openfreemap.org/styles/liberty'
 }
 
 watch(() => [props.latitude, props.longitude], ([lat, lng]) => {
@@ -135,12 +142,20 @@ onBeforeUnmount(() => {
 
 <style>
 .primeclassy-map-marker {
-  width: 20px;
-  height: 20px;
-  border: 3px solid #fff;
+  position: relative;
+  width: 25px;
+  height: 25px;
+  border: 2px solid #fff;
   border-radius: 50% 50% 50% 0;
-  background: #b58a36;
-  box-shadow: 0 2px 8px #0006;
+  background: #ea4335;
+  box-shadow: 0 2px 7px #0007;
   transform: rotate(-45deg);
+}
+.primeclassy-map-marker::after {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: #fff;
+  content: '';
 }
 </style>

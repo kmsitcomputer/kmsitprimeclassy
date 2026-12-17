@@ -100,6 +100,15 @@ The bounded worker count avoids process-start timeouts in constrained local envi
 - Built Nuxt SSR smoke script against its local mock API — PASS. `i18n-ssr.mjs` — 37/37 PASS, including language isolation, SEO/canonical/hreflang, pagination and store-locator privacy. `proxy-routing.mjs` — 42/42 PASS, including same-origin routing and Nuxt rollback to the SPA.
 - Build advisories remain: Vite reports the MapLibre route chunk above 500 kB; Nuxt reports a removable dependency comment annotation. Neither caused a build failure. Browser Playwright E2E was not run; no Playwright/Chromium image or package is installed in this environment.
 
+## Payment payoff and MapLibre picker — 2026-12-18
+
+- Focused frontend Vitest: `OrderDetailView.spec.ts`, `OrderPaymentTools.spec.ts`, `MapLibreMapView.spec.ts`, and `AddressMapPicker.spec.ts` — 40/40 PASS. The new payoff tests cover Sales, Korsal and KKS submission with proof required, transfer amount plus proof submission, and disabled submit without proof.
+- `npm run type-check` — PASS.
+- `npm run build-only` — PASS; Vite reports the existing MapLibre route chunk above 500 kB.
+- Manual transfer payoff for Sales/Korsal now takes the remaining amount and proof image together, creating the pending installment and submitting its proof for Keuangan review. A proof upload failure leaves the installment retryable and refreshes the order; the installment endpoint replays a matching pending request for the same actor and amount. KKS is recognized in the on-behalf UI and payer choice. Rejected transfer proofs can be submitted again by authorized actors. Server verification remains required before payment status changes.
+- The interactive MapLibre picker now uses OpenFreeMap Liberty for the colorful street style, with red location pin, compass/zoom and browser geolocation control. Dark mode continues to use OpenFreeMap Dark. Provider documentation lists Liberty as a supported style: [OpenFreeMap Quick Start](https://openfreemap.org/quick_start/).
+- No production source, config, database, or container was changed for this new request; production verification remains pending deployment authorization.
+
 ## KKS delivery and Excel courier reconciliation — 2026-12-17
 
 - `go test -p 1 ./internal/dispatch -run TestCoordinatorCanReassignPendingShipmentBeforeDispatch -count=1` — PASS against `primeclassy_testing`. The integration now verifies KKS is listed and assigned, sees the assigned order, is rejected without delivery proof, then successfully delivers with a generated proof image; order/item become `terkirim`, shipment becomes `delivered`, and exactly one proof row is stored. Test fixture and media root are cleaned afterward.

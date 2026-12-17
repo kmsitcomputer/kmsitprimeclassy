@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import PrimeFileUpload from '@/components/ui/PrimeFileUpload.vue'
 import { recordInstallment, setOrderDueDate } from '@/api/payments'
+import { submitBankTransferProof } from '@/api/orders'
 import { ApiError } from '@/api/client'
 import type { Order } from '@/api/types'
 import { formatRupiah, formatDate } from '@/utils/format'
@@ -34,12 +35,14 @@ const canRecordInstallment = computed(() =>
 )
 /** Cash is a field-collection channel, never offered to the konsumen. */
 const canRecordCash = computed(() => props.role !== 'konsumen')
+const requiresTransferProof = computed(() => ['sales', 'sales-kurir-sub', 'korsal', 'korsal-kurir-sub'].includes(props.role))
 const canSetDueDate = computed(() => ['admin', 'keuangan', 'super_admin'].includes(props.role))
 
 const amount = ref('')
 const channel = ref<'transfer' | 'cash'>('transfer')
 const receiptReference = ref('')
 const receiptPhoto = ref<File | null>(null)
+const transferProof = ref<File | null>(null)
 const busy = ref(false)
 const error = ref<string | null>(null)
 const notice = ref<string | null>(null)
@@ -48,6 +51,7 @@ async function submitInstallment() {
   error.value = null
   notice.value = null
   busy.value = true
+  let installmentCreated = false
   try {
     await recordInstallment(props.order.id, {
       amount: Number(amount.value),
@@ -55,15 +59,26 @@ async function submitInstallment() {
       receiptReference: channel.value === 'cash' ? receiptReference.value || undefined : undefined,
       receiptPhoto: channel.value === 'cash' ? receiptPhoto.value : null,
     })
+    installmentCreated = true
+    if (channel.value === 'transfer' && transferProof.value) {
+      const paidBy: 'sales' | 'korsal' = ['korsal', 'korsal-kurir-sub'].includes(props.role) ? 'korsal' : 'sales'
+      await submitBankTransferProof(props.order.id, transferProof.value, paidBy)
+    }
     notice.value = channel.value === 'cash'
       ? 'Penerimaan tunai dicatat dan menunggu verifikasi Keuangan.'
-      : 'Cicilan dicatat. Unggah bukti transfer agar dapat diverifikasi Keuangan.'
+      : requiresTransferProof.value
+        ? 'Pembayaran dan bukti transfer dikirim untuk diverifikasi Keuangan.'
+        : 'Cicilan dicatat. Unggah bukti transfer agar dapat diverifikasi Keuangan.'
     amount.value = ''
     receiptReference.value = ''
     receiptPhoto.value = null
+    transferProof.value = null
     emit('changed')
   } catch (e) {
-    error.value = e instanceof ApiError ? e.message : 'Gagal mencatat pembayaran.'
+    error.value = e instanceof ApiError ? e.message : installmentCreated
+      ? 'Pembayaran tercatat, tetapi bukti transfer belum terkirim. Coba kirim ulang bukti.'
+      : 'Gagal mencatat pembayaran.'
+    if (installmentCreated) emit('changed')
   } finally {
     busy.value = false
   }
@@ -139,7 +154,17 @@ async function saveDueDate() {
             @update:model-value="receiptPhoto = $event[0] ?? null"
           />
         </template>
-        <AppButton size="sm" :disabled="busy || !(Number(amount) > 0) || (channel === 'cash' && !receiptReference.trim() && !receiptPhoto)" @click="submitInstallment">
+        <template v-else-if="requiresTransferProof">
+          <p class="text-xs text-stone-500 dark:text-stone-400">Unggah bukti transfer untuk mengajukan pelunasan ke Keuangan.</p>
+          <PrimeFileUpload
+            :model-value="transferProof ? [transferProof] : []"
+            accept="image/jpeg,image/png,image/webp"
+            :max-size-mb="5"
+            test-id="installment-transfer-proof-upload"
+            @update:model-value="transferProof = $event[0] ?? null"
+          />
+        </template>
+        <AppButton size="sm" :disabled="busy || !(Number(amount) > 0) || (channel === 'cash' && !receiptReference.trim() && !receiptPhoto) || (channel === 'transfer' && requiresTransferProof && !transferProof)" @click="submitInstallment">
           {{ busy ? 'Menyimpan…' : channel === 'cash' ? 'Catat penerimaan tunai' : 'Ajukan pembayaran' }}
         </AppButton>
         <p v-if="error" class="text-xs text-red-600" role="alert">{{ error }}</p>
