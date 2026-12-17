@@ -80,8 +80,28 @@ account and isolated test data. Record unavailable browser tooling as skipped wi
   console errors and failed requests were zero. Search/reverse API replies in this isolated UI run were browser
   fixtures, not saved application data. Screenshot: `/tmp/primeclassy-region-autocomplete.png`. Separately, the
   DEV API's real Photon-backed search returned five results for `Jalan Sudirman Jakarta` with coordinates.
-- DEV API was rebuilt and is healthy. No customer/order data was created. This correction itself has not been
-  deployed to production.
+- DEV API was rebuilt and is healthy. No customer/order data was created.
+- Production deployment completed after a fresh database backup and isolated restore. Backup:
+  `/opt/primeclassy-go/backups/PRIMECLASSY-CHECKOUT-REGION-AUTOFILL-001/production-20261217T220041Z.sql.gz`,
+  SHA-256 `3e73f209f6ad4931b9811ed2df6a21e240ff0476aae14add11704bdf99190a94`; gzip integrity and restore passed
+  (131 tables; roles/orders/shipments/commissions/returns `12/1003/1004/3607/0`). Temporary restore container was
+  removed. Rollback compose copy:
+  `/opt/primeclassy-go/private/compose.yaml.pre-checkout-autocomplete-20261217T220406Z.bak`.
+- Production API/worker image `primeclassy-go-api:checkout-region-20261218`, digest
+  `sha256:89b5783a19b5d63d65aaa942b0b18e882c074968f5adadd3926cc21381f816d5`; SPA image
+  `primeclassy-go-spa:checkout-autocomplete-20261218`, digest
+  `sha256:f53fdd012973c993b0ac3d4701d73ef4973fcefa1e69c63b2789f62f2bc3c930`. API health is `ok`, API/worker/SPA
+  restart counts are zero. Production `/`, `/checkout`, `/up`, `/api/v1/settings` and real Photon-backed
+  `/api/v1/checkout/address-search` returned 200; unauthenticated `/api/v1/auth/me` returned the expected 401.
+  Post-deploy roles/users/orders/shipments/commissions/returns remained `12/269/1003/1004/3607/0`; recent API
+  error/panic/fatal count was zero.
+- Production Chromium browser: actual Photon suggestion and OpenFreeMap Liberty style/planet/sprites/fonts loaded
+  with HTTP 200; all four canonical region selectors showed Jawa Barat → Kota Bandung → Sukajadi → Sukawarna,
+  with coordinates `-6.8821306, 107.5792614` and one map marker. Console errors and failed requests were zero.
+  The browser used temporary checkout/cart and reverse-geocode fixtures; it did not save an order or customer. The
+  authenticated production reverse-geocode endpoint itself was not called in that browser session; its exact
+  missing-province behavior is covered by the isolated test-database integration test above. Screenshot:
+  `/tmp/primeclassy-production-region-autocomplete.png`.
 
 Test commands and verified evidence for the Go-only backend and Vue/Nuxt frontend. Run tests only against isolated `*_test` / `*_testing` databases. Production and the imported `primeclassy_go_local` snapshot are not test targets.
 
