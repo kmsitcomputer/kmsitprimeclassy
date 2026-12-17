@@ -37,4 +37,9 @@ Expected statuses are 200 for the first four requests and 401 for unauthenticate
 
 ## Production boundary
 
-Production VPS, live PHP/Laravel runtime, DNS, production database and production storage are outside ordinary local source cleanup. The Owner's `PRIMECLASSY-KORSAL-KURIR-SUB-REMED-002` explicitly authorizes DEV and production deployment only for KKS consolidation/remediation after current inventory, tested backup/restore, scoped verification, and reconciliation. This authorization does not extend to other work. Historical production routing constraints in older records apply only to the live host; this repository no longer contains its Laravel bridge or deployment tooling.
+The Owner's direct KKS completion order authorized deployment to the existing Go production stack after current
+inventory, tested backup/restore, scoped verification, and rollback preparation. The KKS/MapLibre release completed
+on 2026-12-17. Production Laravel remained read-only. Exact image digests, backup checksum, restored schema/counts,
+HTTP/browser evidence, data reconciliation and the rollback compose path are in the
+[KKS final report](remediation/PRIMECLASSY-KKS-REMED-002/FINAL-REPORT.md). This authorization does not extend to
+unrelated production changes.

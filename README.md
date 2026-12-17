@@ -2,7 +2,10 @@
 
 This worktree is the local Go-only application root. It contains the existing Vue/Vite SPA, the Nuxt public storefront, the Go API/worker, and the imported `storage/` tree. The local snapshot database and Caddy/MariaDB infrastructure remain shared services; this project does not own or remove those containers or volumes.
 
-Production is unchanged. Production Laravel remains outside this local worktree and no production deployment or cutover is configured here.
+PrimeClassy Go production runs at `https://primeccookies.com` from `/opt/primeclassy-go`. The KKS completion and
+MapLibre/OpenFreeMap release was deployed on 2026-12-17; evidence, image digests, backup/restore verification and
+post-deploy data reconciliation are recorded in [the KKS final report](docs/remediation/PRIMECLASSY-KKS-REMED-002/FINAL-REPORT.md).
+Laravel production remains a separate, read-only compatibility reference and was not changed.
 
 ## Local setup
 

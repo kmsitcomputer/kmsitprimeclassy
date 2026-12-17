@@ -32,7 +32,10 @@ Laravel application source, Composer dependencies, PHP runtime packaging and Lar
 
 ## Production boundary
 
-This repository finalization is local/source consolidation only. Production VPS, DNS, production database, production storage and live traffic were not changed. Production operations require a separate explicit mandate and a verified production runbook.
+The Owner-authorized KKS and MapLibre/OpenFreeMap release was deployed to the existing Go production stack on
+2026-12-17 after a fresh database backup and isolated restore verification. Production data counts reconciled
+unchanged after deployment; no production account was automatically converted. See the
+[KKS final report](remediation/PRIMECLASSY-KKS-REMED-002/FINAL-REPORT.md). Laravel production was not changed.
 
 ## Canonical documentation
 

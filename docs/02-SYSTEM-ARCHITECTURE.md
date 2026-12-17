@@ -57,4 +57,4 @@ Worker Go opsional dijalankan dengan Compose profile `async`. Jangan aktifkan pa
 
 ## 6. Histori dan production boundary
 
-Laravel merupakan sumber kompatibilitas selama migrasi; source aktifnya tidak berada di repository Go-only ini. Matriks parity dan test fixtures menyimpan kontrak yang sudah diverifikasi. Production VPS, DNS, database, storage, dan live routing tidak diubah oleh finalisasi lokal ini. Perubahan production memerlukan mandat dan preflight terpisah.
+Laravel merupakan sumber kompatibilitas selama migrasi; source aktifnya tidak berada di repository Go-only ini. Matriks parity dan test fixtures menyimpan kontrak yang sudah diverifikasi. Owner mengotorisasi deployment KKS dan MapLibre/OpenFreeMap pada 2026-12-17. Bukti backup/restore, identitas image, rekonsiliasi data, dan verifikasi runtime tercatat di [laporan final KKS](remediation/PRIMECLASSY-KKS-REMED-002/FINAL-REPORT.md). VPS dan runtime Laravel tetap read-only.

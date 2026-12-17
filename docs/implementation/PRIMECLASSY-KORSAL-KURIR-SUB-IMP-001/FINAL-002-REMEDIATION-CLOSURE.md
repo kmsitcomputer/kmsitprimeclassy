@@ -1,5 +1,8 @@
 # FINAL-002 — Remediation Closure
 
+Historical checkpoint recorded before the Owner's direct KKS completion/deployment order on 2026-12-17. Its
+PARTIAL/blocked disposition below is not current; the final report's dated Owner-order section supersedes it.
+
 Verdict: PARTIAL; source consolidation, KKS role conversion implementation, scoped tests, frontend checks, single worktree, Qwen resource cleanup, DEV synchronization, backups, and Git push are complete. The authenticated conversion browser flow and source-isolated inventory reservation/dispatch/cancellation checks now pass. Production release remains blocked by outstanding acceptance evidence.
 
 Historical evidence: `docs/remediation/PRIMECLASSY-KKS-REMED-002/FINAL-REPORT.md` and `SOURCE-RECONCILIATION-MATRIX.md`. The Owner's 2026-12-17 direct order supersedes the administrative gate and unavailable acceptance-definition documents; see the dated completion/deployment addendum in the final report.
