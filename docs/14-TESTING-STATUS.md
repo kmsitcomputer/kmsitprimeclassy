@@ -59,6 +59,30 @@ account and isolated test data. Record unavailable browser tooling as skipped wi
   wait for debounced suggestions → select Photon result → verify selected address, coordinates and map marker →
   grant browser test geolocation → verify coordinates update and unmatched region remains manually editable.
 
+## Checkout administrative-region auto-fill correction — 2026-12-18
+
+- Root cause: Nominatim can omit `state`/province for an address inside a major city (the checked Jakarta reverse
+  response returned village/suburb `Menteng`, city `Jakarta Pusat`, and postcode `10310`). The old matcher required
+  province and exact regency text, so it returned `matched:false` and left all four selects manual. The UI fallback
+  worked as designed; the canonical lookup was too strict for provider label variants.
+- Backend now permits missing provider province, resolves province from the canonical master only when the
+  village/district/regency chain is unique, and matches standard `Kota`/`Kabupaten` name prefixes. Ambiguous chains
+  still return no match, leaving the selects editable.
+- `go test -v -p 1 ./internal/api -run "TestGeocodeLocateResolvesProvinceFromUniqueMasterChain|TestNominatimAddressLabelsAllowMissingProvince" -count=1`
+  — PASS against `primeclassy_testing`. The integration regression sends a Nominatim-shaped reverse response with
+  `city=Bandung` and no province, resolves the seeded master chain `Jawa Barat → Kota Bandung → Sukajadi →
+  Sukawarna`, and checks the geocode endpoint's response.
+- Final `bash tools/parity/run_go_tests.sh --no-seed` — PASS: `go vet ./...` and all Go packages passed against
+  `primeclassy_testing`.
+- Actual Chromium UI verification on DEV: address selection set all four select values to `32, 3273, 327301,
+  32730101`; labels were Jawa Barat, Kota Bandung, Sukajadi and Sukawarna. Coordinates became `-6.8821306,
+  107.5792614`; one marker rendered; OpenFreeMap Liberty style, planet, sprite and font requests returned 200;
+  console errors and failed requests were zero. Search/reverse API replies in this isolated UI run were browser
+  fixtures, not saved application data. Screenshot: `/tmp/primeclassy-region-autocomplete.png`. Separately, the
+  DEV API's real Photon-backed search returned five results for `Jalan Sudirman Jakarta` with coordinates.
+- DEV API was rebuilt and is healthy. No customer/order data was created. This correction itself has not been
+  deployed to production.
+
 Test commands and verified evidence for the Go-only backend and Vue/Nuxt frontend. Run tests only against isolated `*_test` / `*_testing` databases. Production and the imported `primeclassy_go_local` snapshot are not test targets.
 
 ## Backend Go

@@ -22,6 +22,7 @@ import (
 var nominatimSearchMu sync.Mutex
 var nominatimSearchLast time.Time
 var addressGeocoderHTTPClient = &http.Client{Timeout: 5 * time.Second}
+var reverseGeocoderHTTPClient = &http.Client{Timeout: 4 * time.Second}
 var addressSearchCache = struct {
 	sync.Mutex
 	items map[string]cachedAddressSearch
@@ -227,9 +228,14 @@ func (s *Server) geocodeLocate(lat, lng float64) map[string]any {
 		return nil // NoopReverseGeocoder
 	}
 	labels := s.nominatimReverse(lat, lng)
-	if labels == nil || labels["province"] == "" || labels["regency"] == "" || labels["village"] == "" {
+	// Reverse-geocoders often omit province inside major cities. In Jakarta,
+	// for example, Nominatim returns city=Jakarta Pusat and no state/province.
+	// The canonical chain can still be resolved safely from village + district
+	// + regency, then the province is taken from the unique master row.
+	if labels == nil || labels["regency"] == "" || labels["village"] == "" {
 		return nil
 	}
+	regencyNames := geoRegencyCandidates(labels["regency"])
 	rows, err := s.database.QueryContext(contextBG(), `SELECT v.id, v.name, d.id, d.name,
 		re.id, re.name, p.id, p.name
 		FROM villages v
@@ -238,11 +244,11 @@ func (s *Server) geocodeLocate(lat, lng float64) map[string]any {
 		JOIN provinces p ON p.id = re.province_id
 		WHERE LOWER(TRIM(v.name)) = ?
 		AND (? = '' OR LOWER(TRIM(d.name)) = ?)
-		AND LOWER(TRIM(re.name)) = ?
-		AND LOWER(TRIM(p.name)) = ?
+		AND LOWER(TRIM(re.name)) IN (?, ?, ?)
+		AND (? = '' OR LOWER(TRIM(p.name)) = ?)
 		LIMIT 2`,
 		geoNormalize(labels["village"]), geoNormalize(labels["district"]), geoNormalize(labels["district"]),
-		geoNormalize(labels["regency"]), geoNormalize(labels["province"]))
+		regencyNames[0], regencyNames[1], regencyNames[2], geoNormalize(labels["province"]), geoNormalize(labels["province"]))
 	if err != nil {
 		return nil
 	}
@@ -265,6 +271,18 @@ func (s *Server) geocodeLocate(lat, lng float64) map[string]any {
 		"province_name": c.pname, "regency_name": c.rename, "district_name": c.dname,
 		"village_name": c.vname, "postal_code": labels["postal_code"], "address_line": labels["address_line"],
 	}
+}
+
+// Photon/Nominatim can call a regency "Jakarta Pusat" while the canonical
+// Indonesian master names it "Kota Jakarta Pusat". Accept those standard
+// administrative prefixes as equivalent; ambiguity is still rejected below.
+func geoRegencyCandidates(value string) [3]string {
+	name := geoNormalize(value)
+	bare := name
+	for _, prefix := range []string{"kota ", "kabupaten "} {
+		bare = strings.TrimPrefix(bare, prefix)
+	}
+	return [3]string{name, "kota " + bare, "kabupaten " + bare}
 }
 
 var geoPrefixes = []string{"provinsi", "kecamatan", "kelurahan", "desa"}
@@ -298,8 +316,7 @@ func (s *Server) nominatimReverse(lat, lng float64) map[string]string {
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", envOr("GEOCODE_USER_AGENT", "PrimeClassy/1.0"))
-	client := &http.Client{Timeout: 4 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := reverseGeocoderHTTPClient.Do(req)
 	if err != nil {
 		return nil
 	}

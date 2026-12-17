@@ -1,11 +1,17 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/kmsitcomputer/primeclassy-go/internal/config"
+	"github.com/kmsitcomputer/primeclassy-go/internal/db"
 )
 
 func TestCheckoutAddressSearchSkipsQueriesBelowMinimumLength(t *testing.T) {
@@ -60,6 +66,88 @@ func TestNominatimAddressLabelsUseProviderKeyVariants(t *testing.T) {
 	})
 	if got["province"] != "Jawa Barat" || got["regency"] != "Kota Bandung" || got["district"] != "Coblong" || got["village"] != "Dago" {
 		t.Fatalf("unexpected normalized labels: %#v", got)
+	}
+}
+
+func TestNominatimAddressLabelsAllowMissingProvince(t *testing.T) {
+	got := nominatimAddressLabels(map[string]any{
+		"village": "Menteng", "suburb": "Menteng", "city": "Jakarta Pusat", "postcode": "10310",
+	})
+	if got["province"] != "" || got["regency"] != "Jakarta Pusat" || got["district"] != "Menteng" || got["village"] != "Menteng" {
+		t.Fatalf("unexpected labels for provider response without province: %#v", got)
+	}
+	if got := geoRegencyCandidates("Jakarta Pusat"); got != [3]string{"jakarta pusat", "kota jakarta pusat", "kabupaten jakarta pusat"} {
+		t.Fatalf("unexpected canonical regency candidates: %#v", got)
+	}
+}
+
+func TestGeocodeLocateResolvesProvinceFromUniqueMasterChain(t *testing.T) {
+	envPath := os.Getenv("GO_ENV_FILE")
+	if envPath == "" {
+		envPath = "../../.env"
+	}
+	if _, err := os.Stat(envPath); err != nil {
+		t.Skip("test database config unavailable")
+	}
+	cfg, err := config.Load(config.FileGetter(envPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !config.IsTestingDatabase(cfg.DB.Database) {
+		t.Fatalf("refusing non-test database %q", cfg.DB.Database)
+	}
+	database, err := db.Open(context.Background(), cfg.DB)
+	if err != nil {
+		t.Skipf("test database unavailable: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+
+	// The shared test fixture has one canonical Bandung chain. Nominatim returns
+	// city=Bandung and omits state/province at some coordinates, while the master
+	// stores the regency as "Kota Bandung".
+	var count int
+	if err := database.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM villages WHERE id='32730101' AND name='Sukawarna'`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Skip("canonical geocode fixture is not seeded")
+	}
+	provider := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/reverse" {
+			t.Errorf("unexpected reverse-geocode path: %s", r.URL.Path)
+		}
+		_, _ = io.WriteString(w, `{"address":{"village":"Sukawarna","suburb":"Sukajadi","city":"Bandung","postcode":"40162"}}`)
+	}))
+	defer provider.Close()
+	oldClient := reverseGeocoderHTTPClient
+	reverseGeocoderHTTPClient = provider.Client()
+	t.Cleanup(func() { reverseGeocoderHTTPClient = oldClient })
+	t.Setenv("GEOCODE_PROVIDER", "nominatim")
+	t.Setenv("GEOCODE_BASE_URL", provider.URL)
+	server := &Server{database: database}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/checkout/geocode", strings.NewReader(`{"latitude":-6.9,"longitude":107.6}`))
+	req.Header.Set("Content-Type", "application/json")
+	res := httptest.NewRecorder()
+	server.handleCheckoutGeocode(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("geocode endpoint status=%d body=%s", res.Code, res.Body.String())
+	}
+	var envelope struct {
+		Data struct {
+			Matched bool           `json:"matched"`
+			Result  map[string]any `json:"result"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	if !envelope.Data.Matched || envelope.Data.Result == nil {
+		t.Fatalf("expected canonical region match without provider province, got %s", res.Body.String())
+	}
+	for key, want := range map[string]string{"province_id": "32", "regency_id": "3273", "district_id": "327301", "village_id": "32730101", "postal_code": "40162"} {
+		if envelope.Data.Result[key] != want {
+			t.Errorf("%s=%v want %s; result=%s", key, envelope.Data.Result[key], want, res.Body.String())
+		}
 	}
 }
 
