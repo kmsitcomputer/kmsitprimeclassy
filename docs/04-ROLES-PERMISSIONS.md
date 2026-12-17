@@ -50,9 +50,9 @@ Format: aksi → role yang diizinkan route+policy (evidence route di `api_v1.php
 | Membatalkan order | `super_admin`; `agen`/`admin` cabang; `korsal`/`sales`/`sales-kurir-sub`/`konsumen` milik sendiri | aturan jendela §14 [05-BUSINESS-RULES](05-BUSINESS-RULES.md) |
 | Tambah baris produk ke order (SC-03) | **`admin` saja** (terkunci) | `role:admin` + `OrderPolicy::addLine` |
 | Sesuaikan kuantitas terpenuhi / reschedule / split | `super_admin`, `agen`, `admin` | jendela fulfilment §21 |
-| Assign kurir ke shipment | `super_admin`, `agen`, `admin`, `koordinator-kurir` | `ShipmentPolicy` + eligibility SKS CR-001 |
-| Progres status shipment / per-item | `super_admin`, `agen`, `admin`, `kurir`, `koordinator-kurir` (hanya sebagai executor tercatat), `sales-kurir-sub` (executor tercatat, atau self_sub **hanya untuk order yang ia buat**) | `ShipmentPolicy::updateStatus` |
-| Cetak resi | `super_admin`, `agen`, `admin`, `kurir`, `sales-kurir-sub`, `koordinator-kurir` | `ShipmentPolicy::printReceipt` (keuangan/korsal/sales/konsumen sengaja dikecualikan) |
+| Assign kurir ke shipment | `super_admin`, `agen`, `admin`, `koordinator-kurir` | `ShipmentPolicy`; SKS mengikuti eligibility CR-001, KKS aktif dapat ditugaskan dispatcher pada shipment standar di cabang yang sama |
+| Progres status shipment / per-item | `super_admin`, `agen`, `admin`, `kurir`, `koordinator-kurir` (hanya sebagai executor tercatat), `sales-kurir-sub` (executor tercatat atau self_sub hanya untuk order yang ia buat), `korsal-kurir-sub` (executor tercatat atau self_sub milik sendiri dan order dibuat olehnya) | `ShipmentPolicy::updateStatus`; executor tetap wajib aktif dan bukti foto saat menyelesaikan pengiriman |
+| Cetak resi | `super_admin`, `agen`, `admin`, `kurir`, `sales-kurir-sub`, `korsal-kurir-sub`, `koordinator-kurir` | `ShipmentPolicy::printReceipt` (keuangan/korsal/sales/konsumen sengaja dikecualikan) |
 | Verifikasi pengiriman (delivery verification) | `super_admin`, `admin` (cabang sama) | `DeliveryVerificationPolicy` |
 | Upload bukti pembayaran (transfer/COD/DP/cicilan) | `konsumen` (milik sendiri); `super_admin`, `agen`, `admin`, `keuangan` (cabang); `korsal`/`sales`/`sales-kurir-sub` dalam scope `payOnBehalf` | upload saja, tidak memverifikasi |
 | Verifikasi/approve pembayaran, request pelunasan, konfirmasi COD | **`super_admin`, `keuangan` saja** (terkunci; Human menolak perluasan UAT-008) | `role:super_admin,keuangan` + `assertMayVerifyPayment` |

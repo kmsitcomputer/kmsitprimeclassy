@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,7 +53,7 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 	}
 	defer func() { _, _ = lockConn.ExecContext(ctx, "SELECT RELEASE_LOCK(?)", lockName) }()
 
-	var agentID, coordinatorID int64
+	var agentID, coordinatorID, kksRoleID int64
 	if err := database.QueryRowContext(ctx, `SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id
 		WHERE r.slug='agen' AND u.status='active' ORDER BY u.id LIMIT 1`).Scan(&agentID); err != nil {
 		t.Skipf("no active test agent: %v", err)
@@ -61,6 +62,9 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 		WHERE r.slug='koordinator-kurir' AND u.agent_id=? AND u.status='active' ORDER BY u.id LIMIT 1`, agentID).
 		Scan(&coordinatorID); err != nil {
 		t.Skipf("no active coordinator fixture: %v", err)
+	}
+	if err := database.QueryRowContext(ctx, `SELECT id FROM roles WHERE slug='korsal-kurir-sub'`).Scan(&kksRoleID); err != nil {
+		t.Skipf("KKS role fixture unavailable: %v", err)
 	}
 	var productID int64
 	if err := database.QueryRowContext(ctx, `SELECT id FROM products WHERE deleted_at IS NULL ORDER BY id LIMIT 1`).Scan(&productID); err != nil {
@@ -101,6 +105,34 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 	}
 	oldCourierID := createCourier("Courier reassignment old")
 	newCourierID := createCourier("Courier reassignment new")
+	kksName := "KKS courier fixture " + orderNo
+	kksEmail := "kks-courier-" + orderNo + "@test.invalid"
+	kksPhone := fmt.Sprintf("08%010d", time.Now().UTC().UnixNano()%10000000000)
+	kksUserRow, err := tx.ExecContext(ctx, `INSERT INTO users
+		(role_id,parent_id,agent_id,name,email,phone,password,status,created_at,updated_at)
+		VALUES (?,?,?,?,?,?,'synthetic-test-hash','active',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`,
+		kksRoleID, agentID, agentID, kksName, kksEmail, kksPhone)
+	if err != nil {
+		_ = tx.Rollback()
+		t.Fatal("insert KKS courier fixture", err)
+	}
+	kksUserID, err := kksUserRow.LastInsertId()
+	if err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	kksProfileRow, err := tx.ExecContext(ctx, `INSERT INTO couriers
+		(type,user_id,agent_id,name,is_active,created_at,updated_at)
+		VALUES ('internal',?,?,?,1,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`, kksUserID, agentID, kksName)
+	if err != nil {
+		_ = tx.Rollback()
+		t.Fatal("insert KKS courier profile", err)
+	}
+	kksCourierID, err := kksProfileRow.LastInsertId()
+	if err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
 	var existingSelfCourierID sql.NullInt64
 	if err := tx.QueryRowContext(ctx, `SELECT id FROM couriers WHERE user_id=?`, coordinatorID).Scan(&existingSelfCourierID); err != nil && err != sql.ErrNoRows {
 		_ = tx.Rollback()
@@ -153,6 +185,8 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 			_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM couriers WHERE id=? AND user_id=?`, selfCourierID, coordinatorID)
 		}
 		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM couriers WHERE id IN (?,?)`, oldCourierID, newCourierID)
+		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM couriers WHERE id=?`, kksCourierID)
+		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM users WHERE id=?`, kksUserID)
 		_ = cleanup.Commit()
 		var remaining int
 		if err := database.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM orders WHERE id=?`, orderID).Scan(&remaining); err != nil {
@@ -171,6 +205,30 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 	candidates, ok := eligible.([]map[string]any)
 	if !ok || len(candidates) == 0 {
 		t.Fatal("eligible courier read returned an empty branch roster for a pending order with no linked customer")
+	}
+	var listedKKS bool
+	for _, row := range candidates {
+		if row["user_id"] == kksUserID {
+			listedKKS = true
+			break
+		}
+	}
+	if !listedKKS {
+		t.Fatal("active same-branch KKS was missing from eligible courier choices")
+	}
+	branchCouriers, err := service.Couriers(ctx, actor, url.Values{})
+	if err != nil {
+		t.Fatalf("branch courier roster failed: %v", err)
+	}
+	var listedInBranchRoster bool
+	for _, row := range branchCouriers {
+		if row["id"] == kksCourierID {
+			listedInBranchRoster = true
+			break
+		}
+	}
+	if !listedInBranchRoster {
+		t.Fatal("KKS was missing from the same-branch dispatch courier roster")
 	}
 	queue, err := service.Queue(ctx, actor, url.Values{})
 	if err != nil {
@@ -236,6 +294,57 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 	}
 	if auditCount != 1 {
 		t.Fatalf("reassignment audit rows=%d, want 1", auditCount)
+	}
+	if got, err := service.AssignCourier(ctx, actor, shipmentID, kksCourierID, 0); err != nil || got != orderID {
+		t.Fatalf("coordinator KKS assignment = (%d, %v), want order %d and no error", got, err, orderID)
+	}
+	if err := database.QueryRowContext(ctx, `SELECT courier_id FROM shipments WHERE id=?`, shipmentID).Scan(&assigned); err != nil {
+		t.Fatal(err)
+	}
+	if assigned != kksCourierID {
+		t.Fatalf("shipment courier=%d, want KKS profile %d", assigned, kksCourierID)
+	}
+	kksOrders, err := courierdashboard.New(database).Orders(ctx,
+		courierdashboard.Actor{ID: kksUserID, Role: "korsal-kurir-sub", AgentID: agentID}, nil)
+	if err != nil {
+		t.Fatalf("KKS assigned courier queue failed: %v", err)
+	}
+	kksRows, ok := kksOrders["data"].([]map[string]any)
+	if !ok {
+		t.Fatalf("KKS assigned courier queue returned unexpected data type: %T", kksOrders["data"])
+	}
+	foundKKSOrder := false
+	for _, row := range kksRows {
+		if row["order_no"] == orderNo {
+			foundKKSOrder = true
+			break
+		}
+	}
+	if !foundKKSOrder {
+		t.Fatal("KKS courier dashboard did not show its assigned order")
+	}
+	if _, err := database.ExecContext(ctx, `UPDATE orders SET status='dikirim' WHERE id=?`, orderID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `UPDATE shipments SET status='in_transit' WHERE id=?`, shipmentID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `UPDATE order_items SET status='dikirim',handed_over_at=UTC_TIMESTAMP(6) WHERE id=?`, orderItemID); err != nil {
+		t.Fatal(err)
+	}
+	proofErr := service.TransitionOrderItem(ctx, Actor{ID: kksUserID, Role: "korsal-kurir-sub", AgentID: agentID, Status: "active"},
+		shipmentID, orderItemID, "terkirim", nil)
+	if proofErr == nil || !strings.Contains(proofErr.Error(), "wajib mengunggah bukti pengiriman") {
+		t.Fatalf("KKS delivery without proof error = %v, want photo-proof rejection after executor authorization", proofErr)
+	}
+	if _, err := database.ExecContext(ctx, `UPDATE orders SET status='diproses' WHERE id=?`, orderID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `UPDATE shipments SET status='pending' WHERE id=?`, shipmentID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `UPDATE order_items SET status='diproses',handed_over_at=NULL WHERE id=?`, orderItemID); err != nil {
+		t.Fatal(err)
 	}
 	if got, err := service.AssignCourier(ctx, actor, shipmentID, 0, 0); err != nil || got != orderID {
 		t.Fatalf("coordinator self-assignment = (%d, %v), want order %d and no error", got, err, orderID)

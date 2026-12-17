@@ -154,7 +154,7 @@ func (s *Service) transition(ctx context.Context, tx *sql.Tx, a Actor, shipmentI
 	}
 	// Executor authorization: executor roles must be active; office flows allowed via the route gate.
 	switch a.Role {
-	case "kurir", "sales-kurir-sub", "koordinator-kurir":
+	case "kurir", "sales-kurir-sub", "korsal-kurir-sub", "koordinator-kurir":
 		if a.Status != "active" {
 			return &DomainError{Status: 403, Message: "Akun pelaksana pengiriman sudah dinonaktifkan sehingga tidak dapat melanjutkan pengiriman."}
 		}
@@ -181,7 +181,7 @@ func (s *Service) transition(ctx context.Context, tx *sql.Tx, a Actor, shipmentI
 	// Business rule: a delivery executor marking 'terkirim' MUST upload proof (Kurir service rule).
 	// Office roles (agen/admin/super_admin bulk override) are exempt — they fall through Laravel's
 	// assertMayOperateShipment without the kurir proof branch.
-	if newStatus == "terkirim" && (a.Role == "kurir" || a.Role == "sales-kurir-sub" || a.Role == "koordinator-kurir") {
+	if newStatus == "terkirim" && (a.Role == "kurir" || a.Role == "sales-kurir-sub" || a.Role == "korsal-kurir-sub" || a.Role == "koordinator-kurir") {
 		if evidence == nil {
 			return &DomainError{Status: 422, Message: "Kurir wajib mengunggah bukti pengiriman untuk menandai order sebagai terkirim."}
 		}
@@ -487,12 +487,12 @@ func (s *Service) EligibleCouriers(ctx context.Context, a Actor, shipmentID int6
 		return []any{}, nil
 	}
 	rows := make([]map[string]any, 0)
-	// Branch active kurir/koordinator-kurir courier profiles (or profile-less rows).
+	// Branch active kurir/koordinator/KKS courier profiles (or profile-less rows).
 	q := `SELECT c.id, c.user_id, c.name, COALESCE(r.slug,'') FROM couriers c
 		LEFT JOIN users u ON u.id = c.user_id
 		LEFT JOIN roles r ON r.id = u.role_id
 		WHERE c.agent_id = ? AND c.is_active = 1
-		AND (c.user_id IS NULL OR (u.agent_id = ? AND u.status = 'active' AND r.slug IN ('kurir','koordinator-kurir')))
+		AND (c.user_id IS NULL OR (u.agent_id = ? AND u.status = 'active' AND r.slug IN ('kurir','koordinator-kurir','korsal-kurir-sub')))
 		ORDER BY c.name`
 	cs, err := s.database.DB.QueryContext(ctx, q, agentID, agentID)
 	if err != nil {
@@ -582,7 +582,7 @@ func (s *Service) EligibleCouriers(ctx context.Context, a Actor, shipmentID int6
 }
 
 // AssignCourier ports ShipmentController::assign + CourierService::assignCourier
-// (+ resolveSalesKurirSubExecutor / ensureSelfExecutorProfile). Returns the order id
+// (+ resolveCourierExecutor / ensureSelfExecutorProfile). Returns the order id
 // so the handler renders the same OrderResource projection Laravel returns.
 func (s *Service) AssignCourier(ctx context.Context, a Actor, shipmentID, courierID, executorUserID int64) (int64, error) {
 	var assignedOrder int64
@@ -608,7 +608,7 @@ func (s *Service) AssignCourier(ctx context.Context, a Actor, shipmentID, courie
 
 		// CR-SALES-KURIR-SUB-DELIVERY-001: resolve the executor's profile on the write path.
 		if executorUserID > 0 {
-			cid, rerr := s.resolveSksExecutor(ctx, tx, a, shipmentID, orderID, shipStatus, mode, curCourier, selfDelivered, executorUserID)
+			cid, rerr := s.resolveCourierExecutor(ctx, tx, a, shipmentID, orderID, shipStatus, mode, curCourier, selfDelivered, executorUserID)
 			if rerr != nil {
 				return rerr
 			}
@@ -660,7 +660,7 @@ func (s *Service) ensureSelfExecutorProfile(ctx context.Context, tx *sql.Tx, a A
 	return res.LastInsertId()
 }
 
-func (s *Service) resolveSksExecutor(ctx context.Context, tx *sql.Tx, a Actor, shipmentID, orderID int64,
+func (s *Service) resolveCourierExecutor(ctx context.Context, tx *sql.Tx, a Actor, shipmentID, orderID int64,
 	shipStatus, mode string, curCourier, selfDelivered sql.NullInt64, candidateUserID int64) (int64, error) {
 	invalid := &DomainError{Status: 422, Message: "Kurir yang dipilih tidak berada di cabang agen yang sama atau sedang nonaktif."}
 	if mode == "" || shipStatus != "pending" || selfDelivered.Valid || mode != "standard" {
@@ -679,24 +679,26 @@ func (s *Service) resolveSksExecutor(ctx context.Context, tx *sql.Tx, a Actor, s
 	if err != nil {
 		return 0, err
 	}
-	if candRole != "sales-kurir-sub" || candStatus != "active" || !candAgent.Valid {
+	if (candRole != "sales-kurir-sub" && candRole != "korsal-kurir-sub") || candStatus != "active" || !candAgent.Valid {
 		return 0, invalid
 	}
-	// Per-shipment eligibility (same agent, own purchase / sales snapshot / referral scope).
-	var konsumenID int64
-	var salesID sql.NullInt64
-	if err := tx.QueryRowContext(ctx, `SELECT konsumen_id, sales_id FROM orders WHERE id = ?`, orderID).
-		Scan(&konsumenID, &salesID); err != nil {
-		return 0, err
-	}
-	var kRole string
-	var kAgent, kSales sql.NullInt64
-	_ = tx.QueryRowContext(ctx, `SELECT r.slug, u.agent_id, u.sales_id FROM users u
-		JOIN roles r ON r.id = u.role_id WHERE u.id = ? FOR UPDATE`, konsumenID).Scan(&kRole, &kAgent, &kSales)
-	eligible := konsumenID == candidateUserID || (salesID.Valid && salesID.Int64 == candidateUserID) ||
-		(kRole == "konsumen" && kAgent.Valid && kAgent.Int64 == candAgent.Int64 && kSales.Valid && kSales.Int64 == candidateUserID)
-	if !eligible {
-		return 0, invalid
+	if candRole == "sales-kurir-sub" {
+		// SKS eligibility remains restricted to its own sale/referral scope.
+		var konsumenID int64
+		var salesID sql.NullInt64
+		if err := tx.QueryRowContext(ctx, `SELECT konsumen_id, sales_id FROM orders WHERE id = ?`, orderID).
+			Scan(&konsumenID, &salesID); err != nil {
+			return 0, err
+		}
+		var kRole string
+		var kAgent, kSales sql.NullInt64
+		_ = tx.QueryRowContext(ctx, `SELECT r.slug, u.agent_id, u.sales_id FROM users u
+			JOIN roles r ON r.id = u.role_id WHERE u.id = ? FOR UPDATE`, konsumenID).Scan(&kRole, &kAgent, &kSales)
+		eligible := konsumenID == candidateUserID || (salesID.Valid && salesID.Int64 == candidateUserID) ||
+			(kRole == "konsumen" && kAgent.Valid && kAgent.Int64 == candAgent.Int64 && kSales.Valid && kSales.Int64 == candidateUserID)
+		if !eligible {
+			return 0, invalid
+		}
 	}
 	// SC-03 gate mirrors assignCourier so a doomed request never mints a profile.
 	if err := s.assertAddedDemandFulfilled(ctx, tx, orderID); err != nil {
@@ -803,7 +805,7 @@ func (s *Service) assignCourierTx(ctx context.Context, tx *sql.Tx, a Actor, ship
 				(kRole == "konsumen" && kAgent.Valid && kAgent.Int64 == cAgent && kSales.Valid && kSales.Int64 == cUserID.Int64)
 		}
 		if cAgent != agentID || !cActive || eStatus != "active" || !eAgent.Valid || eAgent.Int64 != agentID ||
-			(eRole != "kurir" && eRole != "koordinator-kurir" && !sksEligible) {
+			(eRole != "kurir" && eRole != "koordinator-kurir" && eRole != "korsal-kurir-sub" && !sksEligible) {
 			return 0, invalid
 		}
 	} else if cAgent != agentID || !cActive {
@@ -1163,7 +1165,7 @@ func (s *Service) Receipt(ctx context.Context, a Actor, shipmentID int64) (map[s
 			allowed = true
 		case "agen", "admin":
 			allowed = orderAgent == a.AgentID
-		case "kurir", "sales-kurir-sub", "koordinator-kurir":
+		case "kurir", "sales-kurir-sub", "korsal-kurir-sub", "koordinator-kurir":
 			if mode == "self_sub" {
 				allowed = selfDelivered.Valid && selfDelivered.Int64 == a.ID &&
 					konsumenPlacedBy.Valid && konsumenPlacedBy.Int64 == a.ID

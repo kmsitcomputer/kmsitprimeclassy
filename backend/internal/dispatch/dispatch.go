@@ -106,7 +106,7 @@ func (s *Service) Couriers(ctx context.Context, a Actor, q url.Values) ([]map[st
 		WHERE c.agent_id = ? AND c.is_active = 1
 		AND (c.user_id IS NULL OR EXISTS(SELECT 1 FROM users u JOIN roles r ON r.id = u.role_id
 			WHERE u.id = c.user_id AND u.agent_id = ? AND u.status = 'active' AND u.deleted_at IS NULL
-			AND r.slug IN ('kurir','koordinator-kurir')))`
+			AND r.slug IN ('kurir','koordinator-kurir','korsal-kurir-sub')))`
 	args := []any{agentID, agentID}
 	if q.Get("for_returns") == "1" || q.Get("for_returns") == "true" {
 		query += ` AND EXISTS(SELECT 1 FROM users u JOIN roles r ON r.id = u.role_id
