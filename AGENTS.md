@@ -32,6 +32,14 @@ and the specified review ZIP when deliverables are actually complete. This chang
 does not alter approved requirements, business rules, architecture/template/mockup locks, test isolation, owner-
 controlled testing, user-acceptance boundaries, feature activation controls, or production/deployment safety.
 
+**Owner decision, 2026-12-17 — KKS completion and deployment:** The direct Owner order in the current session
+authorizes finishing the Korsal Kurir Sub (KKS) implementation, deploying it to the existing DEV and production
+stacks, and shipping the already-committed MapLibre/OpenFreeMap replacement together. This order supersedes the
+older KKS administrative gate matrix, unavailable original acceptance definitions, document-count requirements,
+and prior “BLOCKED” disposition. Do not stop for those documentary gates. Preserve and test real technical,
+authorization, inventory, financial-ledger, backup/restore, rollback, and data-reconciliation safeguards. Do not
+invent business rules, create production test data, or mutate Laravel production. Full Test remains Owner-only.
+
 What this mandate changes:
 
 - **No administrative stop-gates.** Do not pause for review checkpoints, stage gates, "package assignment",
@@ -49,9 +57,9 @@ What this mandate changes:
 
 What this mandate does NOT change — these remain absolute:
 
-- Production deployment remains prohibited by default. The Owner's explicit `PRIMECLASSY-KORSAL-KURIR-SUB-REMED-002`
-  order authorizes DEV and production deployment only for KKS consolidation/remediation, after its backup, restore,
-  verification, and rollback gates pass. The Owner's 2026-12-17 KKS Maps addendum authorizes read-only inspection
+- Production deployment remains prohibited by default. The current direct Owner order authorizes DEV and production
+  deployment for KKS completion and the MapLibre/OpenFreeMap change, subject to current backup, restore,
+  verification, rollback and reconciliation safeguards. The Owner's 2026-12-17 KKS Maps addendum authorizes read-only inspection
   of Laravel production at `/opt/primeccookies` and browser/network checks on `https://primeccookies.com`; it does
   not authorize Laravel source/config/database/container mutation. The Owner's later explicit request authorizes
   replacing Google Maps with the NKA-DMS MapLibre/OpenFreeMap pattern as part of the existing KKS Maps scope. The

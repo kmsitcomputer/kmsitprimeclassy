@@ -1,13 +1,22 @@
-package orders
+package api
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/kmsitcomputer/primeclassy-go/internal/auth"
+	"github.com/kmsitcomputer/primeclassy-go/internal/config"
+	"github.com/kmsitcomputer/primeclassy-go/internal/db"
 	"github.com/kmsitcomputer/primeclassy-go/internal/dispatch"
 	"github.com/kmsitcomputer/primeclassy-go/internal/inventory"
+	"github.com/kmsitcomputer/primeclassy-go/internal/orders"
 )
 
 // TestThreeSourceInventoryReservationAndDispatchIsolation exercises one synthetic
@@ -15,9 +24,45 @@ import (
 // reservation/dispatch services. The fixture is removed and the seeded Agent
 // commitment is restored even when an assertion fails.
 func TestThreeSourceInventoryReservationAndDispatchIsolation(t *testing.T) {
-	database := openDisposableOrdersDB(t)
+	envPath := os.Getenv("GO_ENV_FILE")
+	if envPath == "" {
+		t.Fatal("GO_ENV_FILE required for isolated MariaDB integration")
+	}
+	fileEnv := config.FileGetter(envPath)
+	cfg, err := config.Load(func(key string) string {
+		switch key {
+		case "APP_ENV":
+			return "testing"
+		case "DB_DATABASE":
+			return "primeclassy_testing"
+		default:
+			return fileEnv(key)
+		}
+	})
+	if err != nil || cfg.Env != config.EnvTesting || !config.IsTestingDatabase(cfg.DB.Database) {
+		t.Fatal("requires isolated primeclassy_testing database configuration")
+	}
+	database, err := db.Open(context.Background(), cfg.DB)
+	if err != nil {
+		t.Fatal("open isolated test DB:", err)
+	}
 	t.Cleanup(func() { _ = database.Close() })
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	lockConn, err := database.Conn(context.Background())
+	if err != nil {
+		t.Fatal("open test DB lock connection:", err)
+	}
+	defer lockConn.Close()
+	var acquired sql.NullInt64
+	if err := lockConn.QueryRowContext(context.Background(), `SELECT GET_LOCK('primeclassy:testrun:primeclassy_testing',0)`).Scan(&acquired); err != nil {
+		t.Fatal(err)
+	}
+	if !acquired.Valid || acquired.Int64 != 1 {
+		t.Fatal("test database is already owned by another runner")
+	}
+	defer func() {
+		_, _ = lockConn.ExecContext(context.Background(), `SELECT RELEASE_LOCK('primeclassy:testrun:primeclassy_testing')`)
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
 	var agentID, sksID, sksLocationID, kksRoleID, productID int64
@@ -44,7 +89,7 @@ func TestThreeSourceInventoryReservationAndDispatchIsolation(t *testing.T) {
 	if err := database.QueryRowContext(ctx, `SELECT quantity_reserved FROM product_stocks WHERE agent_id=? AND product_id=?`, agentID, productID).Scan(&agentReservedBefore); err != nil {
 		t.Fatal("read Agent commitment baseline:", err)
 	}
-	var orderIDs, itemIDs, shipmentIDs []int64
+	var orderIDs, itemIDs, shipmentIDs, returnIDs, returnItemIDs []int64
 
 	// This database is explicitly isolated and synthetic. Restore every row written
 	// by this test; never reset or reseed the shared test schema here.
@@ -57,6 +102,24 @@ func TestThreeSourceInventoryReservationAndDispatchIsolation(t *testing.T) {
 				_, _ = database.ExecContext(cleanCtx, `DELETE FROM stock_movements WHERE reference_type='order' AND reference_id=?`, id)
 				_, _ = database.ExecContext(cleanCtx, `DELETE FROM stock_requests WHERE order_id=?`, id)
 			}
+		}
+		for _, id := range returnIDs {
+			_, _ = database.ExecContext(cleanCtx, `DELETE FROM activity_logs WHERE subject_type='App\\Models\\ReturnRequest' AND subject_id=?`, id)
+			_, _ = database.ExecContext(cleanCtx, `DELETE FROM refund_payouts WHERE order_id IN (SELECT order_id FROM returns WHERE id=?)`, id)
+			_, _ = database.ExecContext(cleanCtx, `DELETE FROM refund_attempts WHERE obligation_id IN (SELECT id FROM refund_obligations WHERE order_id IN (SELECT order_id FROM returns WHERE id=?))`, id)
+			_, _ = database.ExecContext(cleanCtx, `DELETE FROM refund_ledger_events WHERE order_id IN (SELECT order_id FROM returns WHERE id=?)`, id)
+			_, _ = database.ExecContext(cleanCtx, `DELETE FROM refund_obligations WHERE order_id IN (SELECT order_id FROM returns WHERE id=?)`, id)
+			_, _ = database.ExecContext(cleanCtx, `DELETE FROM order_sales_reductions WHERE order_id IN (SELECT order_id FROM returns WHERE id=?)`, id)
+			_, _ = database.ExecContext(cleanCtx, `DELETE FROM order_item_financial_bases WHERE order_id IN (SELECT order_id FROM returns WHERE id=?)`, id)
+			_, _ = database.ExecContext(cleanCtx, `DELETE FROM order_financial_snapshot_units WHERE snapshot_id IN (SELECT id FROM order_financial_snapshots WHERE order_id IN (SELECT order_id FROM returns WHERE id=?))`, id)
+			_, _ = database.ExecContext(cleanCtx, `DELETE FROM order_financial_snapshots WHERE order_id IN (SELECT order_id FROM returns WHERE id=?)`, id)
+		}
+		for _, id := range returnItemIDs {
+			_, _ = database.ExecContext(cleanCtx, `DELETE FROM stock_movements WHERE reference_type='App\\Models\\ReturnItem' AND reference_id=?`, id)
+			_, _ = database.ExecContext(cleanCtx, `DELETE FROM return_items WHERE id=?`, id)
+		}
+		for _, id := range returnIDs {
+			_, _ = database.ExecContext(cleanCtx, `DELETE FROM returns WHERE id=?`, id)
 		}
 		if len(itemIDs) > 0 {
 			for _, id := range itemIDs {
@@ -95,7 +158,8 @@ func TestThreeSourceInventoryReservationAndDispatchIsolation(t *testing.T) {
 		if err := database.QueryRowContext(cleanCtx, `SELECT
 			(SELECT COUNT(*) FROM users WHERE email=?)+
 			(SELECT COUNT(*) FROM warehouse_sub_locations WHERE owner_user_id=?)+
-			(SELECT COUNT(*) FROM orders WHERE order_no LIKE ?)`, kksEmail, kksID, orderPrefix+"%").Scan(&left); err != nil {
+			(SELECT COUNT(*) FROM orders WHERE order_no LIKE ?)+
+			(SELECT COUNT(*) FROM returns r JOIN orders o ON o.id=r.order_id WHERE o.order_no LIKE ?)`, kksEmail, kksID, orderPrefix+"%", orderPrefix+"%").Scan(&left); err != nil {
 			t.Errorf("verify synthetic cleanup: %v", err)
 		} else if left != 0 {
 			t.Errorf("synthetic three-source fixture left %d rows", left)
@@ -313,14 +377,124 @@ func TestThreeSourceInventoryReservationAndDispatchIsolation(t *testing.T) {
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
+	if got := assertInt("KKS stock after fulfilled quantity", `SELECT quantity FROM warehouse_stocks WHERE id=?`, kksStockID); got != 90 {
+		t.Fatalf("KKS fulfilled stock=%d, want 90", got)
+	}
+	if got := assertInt("KKS active reservation after fulfillment", `SELECT COUNT(*) FROM sub_stock_reservations WHERE order_item_id=? AND status='active'`, itemIDs[1]); got != 0 {
+		t.Fatalf("KKS reservation still active after fulfillment: %d", got)
+	}
+	if got := assertInt("KKS consumed reservation after fulfillment", `SELECT COUNT(*) FROM sub_stock_reservations WHERE order_item_id=? AND status='consumed'`, itemIDs[1]); got != 1 {
+		t.Fatalf("KKS consumed reservation count=%d, want 1", got)
+	}
+
+	// Compose a KKS Sub-sourced delivered order with review, warehouse inspection,
+	// one physical return restock, and replay protection. Refund ledger behavior is
+	// covered by TestKKSReturnReviewInspectionAndRestockAreScopedAndIdempotent.
+	var returnOrderID int64
+	if err := database.QueryRowContext(ctx, `SELECT order_id FROM order_items WHERE id=?`, itemIDs[1]).Scan(&returnOrderID); err != nil {
+		t.Fatal("read dispatched KKS order for return:", err)
+	}
+	if _, err := database.ExecContext(ctx, `UPDATE orders SET status='terkirim',payment_status='paid',paid_amount=1000,remaining_amount=0 WHERE id=?`, returnOrderID); err != nil {
+		t.Fatal("mark synthetic KKS return order delivered:", err)
+	}
+	if _, err := database.ExecContext(ctx, `UPDATE order_items SET fulfilled_quantity=10,returned_quantity=1,status='pengembalian' WHERE id=?`, itemIDs[1]); err != nil {
+		t.Fatal("mark synthetic KKS return item fulfilled:", err)
+	}
+	ret, err := database.ExecContext(ctx, `INSERT INTO returns(order_id,requested_by,reason,evidence_path,status,total_refund_amount,created_at,updated_at)
+		VALUES (?,?,'Synthetic integrated return','returns/test-only.png','requested',100,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`, returnOrderID, kksID)
+	if err != nil {
+		t.Fatal("create synthetic KKS return:", err)
+	}
+	returnID, _ := ret.LastInsertId()
+	returnIDs = append(returnIDs, returnID)
+	retItem, err := database.ExecContext(ctx, `INSERT INTO return_items(return_id,order_item_id,quantity_returned,refund_amount,restock,status,refund_status,created_at,updated_at)
+		VALUES (?,?,1,100,1,'pending','not_required',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`, returnID, itemIDs[1])
+	if err != nil {
+		t.Fatal("create synthetic KKS return item:", err)
+	}
+	returnItemID, _ := retItem.LastInsertId()
+	returnItemIDs = append(returnItemIDs, returnItemID)
+	admin, err := auth.FindUserByID(ctx, database, 11)
+	if err != nil {
+		t.Fatal("load isolated admin actor:", err)
+	}
+	warehouse, err := auth.FindUserByID(ctx, database, 15)
+	if err != nil {
+		t.Fatal("load isolated warehouse actor:", err)
+	}
+	server := &Server{database: database}
+	invoke := func(handler http.HandlerFunc, actor *auth.User, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/warehouse/returns/"+fmt.Sprint(returnItemID)+"/finalize", strings.NewReader(body))
+		req.SetPathValue("item", fmt.Sprint(returnItemID))
+		req = req.WithContext(withState(req.Context(), &requestState{User: actor, Locale: "id"}))
+		rec := httptest.NewRecorder()
+		handler(rec, req)
+		return rec
+	}
+	admin.Role = "admin"
+	warehouse.Role = "gudang"
+	warehouse.AgentID = &agentID
+	returnSvc := &orders.Service{Database: database, Messages: func(string, ...string) string { return "test" }}
+	if err := returnSvc.ReviewReturn(ctx, orders.ReturnReviewInput{ReturnID: returnID, ActorID: admin.ID, ActorRole: "admin", Approved: true}); err != nil {
+		t.Fatal("approve synthetic KKS return:", err)
+	}
+	var ownerID, obligationID int64
+	if err := database.QueryRowContext(ctx, `SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id WHERE r.slug='super_admin' ORDER BY u.id LIMIT 1`).Scan(&ownerID); err != nil {
+		t.Fatal("load isolated super-admin actor:", err)
+	}
+	if err := database.QueryRowContext(ctx, `SELECT id FROM refund_obligations WHERE order_id=? AND source_type='return_stage'`, returnOrderID).Scan(&obligationID); err != nil {
+		t.Fatal("load synthetic return refund obligation:", err)
+	}
+	if err := returnSvc.ApproveRefundObligation(ctx, obligationID, ownerID); err != nil {
+		t.Fatal("approve synthetic return refund obligation:", err)
+	}
+	attemptID, err := returnSvc.CreateRefundAttempt(ctx, obligationID, ownerID, orders.CreateRefundAttemptInput{
+		AmountCents: 10000, Method: "cash", IdempotencyKey: "three-source-return:" + suffix,
+	})
+	if err != nil {
+		t.Fatal("create synthetic return payout attempt:", err)
+	}
+	if err := returnSvc.InitiateRefundAttempt(ctx, attemptID, ownerID, nil); err != nil {
+		t.Fatal("initiate synthetic return payout attempt:", err)
+	}
+	if _, err := returnSvc.CompleteRefundAttempt(ctx, attemptID, ownerID, nil, nil, nil); err != nil {
+		t.Fatal("record synthetic return payout ledger:", err)
+	}
+	var payoutCount int
+	var payoutAmount string
+	if err := database.QueryRowContext(ctx, `SELECT COUNT(*),CAST(COALESCE(SUM(amount),0) AS CHAR) FROM refund_payouts WHERE obligation_id=?`, obligationID).Scan(&payoutCount, &payoutAmount); err != nil {
+		t.Fatal("read synthetic return payout:", err)
+	}
+	if payoutCount != 1 || payoutAmount != "100.00" {
+		t.Fatalf("synthetic return payout count=%d amount=%s, want 1 / 100.00", payoutCount, payoutAmount)
+	}
+	if got := invoke(server.handleWarehouseReturnInspect, warehouse, `{"received_quantity":1,"good_quantity":1,"damaged_quantity":0}`); got.Code != http.StatusOK {
+		t.Fatalf("KKS return inspection status=%d body=%s", got.Code, got.Body.String())
+	}
+	if got := invoke(server.handleWarehouseReturnInspect, warehouse, `{"received_quantity":1,"good_quantity":1,"damaged_quantity":0}`); got.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("duplicate KKS return inspection status=%d, want 422", got.Code)
+	}
+	if got := invoke(server.handleWarehouseReturnFinalize, admin, `{}`); got.Code != http.StatusOK {
+		t.Fatalf("KKS return finalize status=%d body=%s", got.Code, got.Body.String())
+	}
+	if got := invoke(server.handleWarehouseReturnFinalize, admin, `{}`); got.Code != http.StatusOK {
+		t.Fatalf("KKS return finalize replay status=%d body=%s", got.Code, got.Body.String())
+	}
+	if got := assertInt("KKS stock after return", `SELECT quantity FROM warehouse_stocks WHERE id=?`, kksStockID); got != 91 {
+		t.Fatalf("KKS return quantity=%d, want 91", got)
+	}
+	if got := assertInt("KKS return restock movement count", `SELECT COUNT(*) FROM stock_movements WHERE reference_type='App\\Models\\ReturnItem' AND reference_id=? AND type='return_restock' AND stock_type='sub'`, returnItemID); got != 1 {
+		t.Fatalf("KKS return movement count=%d, want 1", got)
+	}
 	if got := assertInt("Agent reservation after cancellation", `SELECT quantity_reserved FROM product_stocks WHERE agent_id=? AND product_id=?`, agentID, productID); got != agentReservedBefore {
 		t.Fatalf("Agent reservation after cancellation=%d, want baseline %d", got, agentReservedBefore)
 	}
 	if got := assertInt("Agent Transit after cancellation", `SELECT quantity FROM warehouse_stocks WHERE id=?`, transitStockID); got != 1000 {
 		t.Fatalf("Agent Transit after cancellation=%d, want 1000", got)
 	}
-	if got := assertInt("KKS stock remains isolated", `SELECT quantity FROM warehouse_stocks WHERE id=?`, kksStockID); got != 90 {
-		t.Fatalf("KKS stock changed after Agent cancellation: %d", got)
+	if got := assertInt("KKS stock remains isolated after cancellation and return", `SELECT quantity FROM warehouse_stocks WHERE id=?`, kksStockID); got != 91 {
+		t.Fatalf("KKS stock changed after Agent cancellation and KKS return: %d", got)
 	}
 	if got := assertInt("SKS stock remains isolated", `SELECT quantity FROM warehouse_stocks WHERE id=?`, sksStockID); got != 45 {
 		t.Fatalf("SKS stock changed after Agent cancellation: %d", got)
