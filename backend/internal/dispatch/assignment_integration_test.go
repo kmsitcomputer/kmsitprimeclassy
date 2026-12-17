@@ -1,9 +1,12 @@
 package dispatch
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
+	"image"
+	"image/png"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -14,6 +17,7 @@ import (
 	"github.com/kmsitcomputer/primeclassy-go/internal/config"
 	courierdashboard "github.com/kmsitcomputer/primeclassy-go/internal/courier"
 	"github.com/kmsitcomputer/primeclassy-go/internal/db"
+	"github.com/kmsitcomputer/primeclassy-go/internal/media"
 )
 
 func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
@@ -169,6 +173,7 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	var selfCourierID int64
+	previousMediaRoot := media.Root
 	cleanupSelfCourier := !existingSelfCourierID.Valid
 	t.Cleanup(func() {
 		cleanup, err := database.BeginTx(context.Background(), nil)
@@ -177,7 +182,10 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 			return
 		}
 		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM activity_logs
-			WHERE subject_type='App\\Models\\Shipment' AND subject_id=?`, shipmentID)
+			WHERE (subject_type='App\\Models\\Shipment' AND subject_id=?)
+			OR (subject_type='App\\Models\\OrderItem' AND subject_id=?)`, shipmentID, orderItemID)
+		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM media
+			WHERE collection='shipment_proof' AND mediable_type='App\\Models\\Shipment' AND mediable_id=?`, shipmentID)
 		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM order_items WHERE id=?`, orderItemID)
 		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM shipments WHERE id=?`, shipmentID)
 		_, _ = cleanup.ExecContext(context.Background(), `DELETE FROM orders WHERE id=?`, orderID)
@@ -194,6 +202,7 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 		} else if remaining != 0 {
 			t.Errorf("dispatch fixture order %d remains after cleanup", orderID)
 		}
+		media.SetRoot(previousMediaRoot)
 	})
 
 	actor := Actor{ID: coordinatorID, Role: "koordinator-kurir", AgentID: agentID, Status: "active"}
@@ -337,10 +346,39 @@ func TestCoordinatorCanReassignPendingShipmentBeforeDispatch(t *testing.T) {
 	if proofErr == nil || !strings.Contains(proofErr.Error(), "wajib mengunggah bukti pengiriman") {
 		t.Fatalf("KKS delivery without proof error = %v, want photo-proof rejection after executor authorization", proofErr)
 	}
-	if _, err := database.ExecContext(ctx, `UPDATE orders SET status='diproses' WHERE id=?`, orderID); err != nil {
+	media.SetRoot(t.TempDir())
+	var proofBytes bytes.Buffer
+	if err := png.Encode(&proofBytes, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal("encode KKS delivery proof", err)
+	}
+	proof := &media.Upload{Filename: "kks-delivery-proof.png", Content: proofBytes.Bytes()}
+	if err := service.TransitionOrderItem(ctx, Actor{ID: kksUserID, Role: "korsal-kurir-sub", AgentID: agentID, Status: "active"},
+		shipmentID, orderItemID, "terkirim", proof); err != nil {
+		t.Fatalf("KKS delivery with photo proof failed: %v", err)
+	}
+	var deliveredOrderStatus, deliveredShipmentStatus, deliveredItemStatus string
+	if err := database.QueryRowContext(ctx, `SELECT o.status,sh.status,oi.status FROM orders o
+		JOIN shipments sh ON sh.order_id=o.id JOIN order_items oi ON oi.shipment_id=sh.id
+		WHERE o.id=? AND oi.id=?`, orderID, orderItemID).
+		Scan(&deliveredOrderStatus, &deliveredShipmentStatus, &deliveredItemStatus); err != nil {
+		t.Fatal("read KKS delivery result", err)
+	}
+	if deliveredOrderStatus != "terkirim" || deliveredShipmentStatus != "delivered" || deliveredItemStatus != "terkirim" {
+		t.Fatalf("KKS delivery statuses = order:%s shipment:%s item:%s, want terkirim/delivered/terkirim",
+			deliveredOrderStatus, deliveredShipmentStatus, deliveredItemStatus)
+	}
+	var proofCount int
+	if err := database.QueryRowContext(ctx, `SELECT COUNT(*) FROM media WHERE collection='shipment_proof'
+		AND mediable_type='App\\Models\\Shipment' AND mediable_id=?`, shipmentID).Scan(&proofCount); err != nil {
+		t.Fatal("count KKS delivery proof", err)
+	}
+	if proofCount != 1 {
+		t.Fatalf("KKS shipment proof rows=%d, want 1", proofCount)
+	}
+	if _, err := database.ExecContext(ctx, `UPDATE orders SET status='diproses',delivery_date_actual=NULL WHERE id=?`, orderID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.ExecContext(ctx, `UPDATE shipments SET status='pending' WHERE id=?`, shipmentID); err != nil {
+	if _, err := database.ExecContext(ctx, `UPDATE shipments SET status='pending',shipped_at=NULL,delivered_at=NULL WHERE id=?`, shipmentID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := database.ExecContext(ctx, `UPDATE order_items SET status='diproses',handed_over_at=NULL WHERE id=?`, orderItemID); err != nil {
