@@ -45,7 +45,7 @@ DELETE FROM regencies;
 DELETE FROM districts;
 DELETE FROM villages;
 
--- 11 locked roles (docs/05 §1)
+-- 12 locked roles (docs/05 §1), including Korsal Kurir Sub (IMP-001).
 INSERT INTO roles (id, slug, name, created_at, updated_at) VALUES
  (1,'super_admin','Super Admin',NOW(),NOW()),
  (2,'agen','Agen',NOW(),NOW()),
@@ -57,7 +57,8 @@ INSERT INTO roles (id, slug, name, created_at, updated_at) VALUES
  (8,'kurir','Kurir',NOW(),NOW()),
  (9,'koordinator-kurir','Koordinator Kurir',NOW(),NOW()),
  (10,'gudang','Gudang',NOW(),NOW()),
- (11,'konsumen','Konsumen',NOW(),NOW());
+ (11,'konsumen','Konsumen',NOW(),NOW()),
+ (12,'korsal-kurir-sub','Korsal Kurir Sub',NOW(),NOW());
 
 -- Users. Password for every fixture account is Secret123! (see the header).
 INSERT INTO users (id, role_id, parent_id, agent_id, korsal_id, sales_id, name, email, phone, referral_code, status, password, created_at, updated_at) VALUES
@@ -71,15 +72,17 @@ INSERT INTO users (id, role_id, parent_id, agent_id, korsal_id, sales_id, name, 
  (16,7,10,10,13,16,'Sub Seller','sub@imp010.test','081100000016','SS-IMP010','active','$2y$10$NC8qJYD6.cH2h4T0hcVLcembfGXh1fSplxbkU7sRk9eBLZgl3rVDq',NOW(),NOW()),
  (17,11,10,10,13,14,'Konsumen Sales','konsumen2@imp010.test','081100000017',NULL,'active','$2y$10$NC8qJYD6.cH2h4T0hcVLcembfGXh1fSplxbkU7sRk9eBLZgl3rVDq',NOW(),NOW()),
  (18,9,10,10,NULL,NULL,'Koordinator Kurir','koordinator@imp010.test','081100000018',NULL,'active','$2y$10$NC8qJYD6.cH2h4T0hcVLcembfGXh1fSplxbkU7sRk9eBLZgl3rVDq',NOW(),NOW()),
- (19,8,10,10,18,19,'Kurir Satu','kurir@imp010.test','081100000019',NULL,'active','$2y$10$NC8qJYD6.cH2h4T0hcVLcembfGXh1fSplxbkU7sRk9eBLZgl3rVDq',NOW(),NOW());
+ (19,8,10,10,18,19,'Kurir Satu','kurir@imp010.test','081100000019',NULL,'active','$2y$10$NC8qJYD6.cH2h4T0hcVLcembfGXh1fSplxbkU7sRk9eBLZgl3rVDq',NOW(),NOW()),
+ (20,2,NULL,20,NULL,NULL,'Agen Dua','agen2@imp010.test','081100000020','AG-IMP010-2','active','$2y$10$NC8qJYD6.cH2h4T0hcVLcembfGXh1fSplxbkU7sRk9eBLZgl3rVDq',NOW(),NOW());
 
 INSERT INTO user_closures (ancestor_id, descendant_id, depth) VALUES
- (1,1,0),(10,10,0),(11,11,0),(12,12,0),(13,13,0),(14,14,0),(15,15,0),(16,16,0),
+ (1,1,0),(10,10,0),(11,11,0),(12,12,0),(13,13,0),(14,14,0),(15,15,0),(16,16,0),(20,20,0),
  (10,11,1),(10,12,1),(10,13,1),(10,14,1),(10,15,1),(10,16,1),(10,17,1),(10,18,1),(10,19,1),
- (1,10,1),(1,11,2),(1,12,2),(1,13,2),(1,14,2),(1,15,2),(1,16,2),(1,17,2),(1,18,3),(1,19,3);
+ (1,10,1),(1,11,2),(1,12,2),(1,13,2),(1,14,2),(1,15,2),(1,16,2),(1,17,2),(1,18,3),(1,19,3),(1,20,1);
 
 INSERT INTO agent_profiles (id, user_id, store_name, address, latitude, longitude, phone, created_at, updated_at) VALUES
- (1,10,'Toko Prime Classy Imp010','Jl. Uji 1, Bandung',-6.9000000,107.6000000,'081100000010',NOW(),NOW());
+ (1,10,'Toko Prime Classy Imp010','Jl. Uji 1, Bandung',-6.9000000,107.6000000,'081100000010',NOW(),NOW()),
+ (2,20,'Toko Agen Dua Imp010','Jl. Uji 2, Bandung',-6.9100000,107.6100000,'081100000020',NOW(),NOW());
 
 -- Checkout eligibility fixtures (GET /checkout/steps, and later order creation).
 --

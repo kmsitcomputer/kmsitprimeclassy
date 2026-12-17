@@ -2,23 +2,34 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 const maps = vi.hoisted(() => {
-  const mapInstance: any = {
-    handlers: new globalThis.Map<string, (event?: any) => void>(),
-    on: vi.fn(function (this: any, event: string, callback: (event?: any) => void) { this.handlers.set(event, callback); return this }),
+  type ClickEvent = { lngLat: { lat: number; lng: number } }
+  const handlers = new globalThis.Map<string, (event?: ClickEvent) => void>()
+  const mapInstance = {
+    handlers,
+    on: vi.fn((event: string, callback: (event?: ClickEvent) => void) => { handlers.set(event, callback) }),
     addControl: vi.fn(),
     setStyle: vi.fn(),
     loaded: vi.fn(() => true),
     easeTo: vi.fn(),
     remove: vi.fn(),
   }
-  const markerInstance: any = {
-    on: vi.fn(), setLngLat: vi.fn(function (this: any, point: [number, number]) { this.point = point; return this }),
-    addTo: vi.fn(function (this: any) { return this }), remove: vi.fn(),
+  let dragEndHandler: (() => void) | undefined
+  type MarkerInstance = {
+    on: (event: string, callback: () => void) => MarkerInstance
+    setLngLat: (point: [number, number]) => MarkerInstance
+    addTo: (map: unknown) => MarkerInstance
+    remove: () => void
+    getLngLat: () => { lat: number; lng: number }
+  }
+  const markerInstance: MarkerInstance = {
+    on: vi.fn(function markerOn(this: MarkerInstance, _event: string, callback: () => void) { dragEndHandler = callback; return this }),
+    setLngLat: vi.fn(function setLngLat(this: MarkerInstance, _point: [number, number]) { return this }),
+    addTo: vi.fn(function addTo(this: MarkerInstance, _map: unknown) { return this }), remove: vi.fn(),
     getLngLat: vi.fn(() => ({ lat: -6.3, lng: 106.9 })),
   }
-  const Map = vi.fn(function () { return mapInstance })
-  const Marker = vi.fn(function () { return markerInstance })
-  return { Map, Marker, mapInstance, markerInstance, setWorkerUrl: vi.fn() }
+  const Map = vi.fn(function MapMock() { return mapInstance })
+  const Marker = vi.fn(function MarkerMock() { return markerInstance })
+  return { Map, Marker, mapInstance, markerInstance, getDragEndHandler: () => dragEndHandler, setWorkerUrl: vi.fn() }
 })
 
 vi.mock('maplibre-gl', () => ({
@@ -45,7 +56,7 @@ describe('MapLibreMapView', () => {
     expect(maps.Marker).toHaveBeenCalledWith(expect.objectContaining({ draggable: true, anchor: 'bottom' }))
     expect(wrapper.emitted('picked')?.[0]).toEqual([{ lat: -6.2, lng: 106.8 }])
 
-    maps.markerInstance.on.mock.calls[0][1]()
+    maps.getDragEndHandler()?.()
     expect(wrapper.emitted('picked')?.[1]).toEqual([{ lat: -6.3, lng: 106.9 }])
   })
 })

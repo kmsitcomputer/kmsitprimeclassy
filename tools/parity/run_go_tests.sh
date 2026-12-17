@@ -56,7 +56,7 @@ docker run --rm --network "$NETWORK" -v "$GO_DIR:/src" -v "$ROOT/docs:/docs:ro" 
 
 echo "== go test"
 docker run --rm --network "$NETWORK" -v "$GO_DIR:/src" -v "$ROOT/docs:/docs:ro" -w /src "${DOCKER_CACHE_ARGS[@]}" \
-  -e APP_ENV=testing -e DB_DATABASE="$TEST_DB" -e SESSION_COOKIE=pc_sid \
+  -e GO_ENV_FILE=/src/.env -e APP_ENV=testing -e DB_DATABASE="$TEST_DB" -e SESSION_COOKIE=pc_sid \
   -e SESSION_SECURE_COOKIE=false -e SANCTUM_STATEFUL_DOMAINS=127.0.0.1:8899 "$GO_IMAGE" \
   sh -lc 'export PATH=$PATH:/usr/local/go/bin; go test -p 1 ./... -count=1'
 

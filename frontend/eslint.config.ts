@@ -22,6 +22,8 @@ export default defineConfigWithVueTs(
     'nuxt-storefront/.nuxt/**',
     'nuxt-storefront/.output/**',
     'nuxt-storefront/node_modules/.cache/**',
+    'src/**/*.vue.js',
+    'src/**/*.ts.js',
   ]),
 
   ...pluginVue.configs['flat/essential'],
