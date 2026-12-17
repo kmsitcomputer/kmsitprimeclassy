@@ -27,6 +27,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kmsitcomputer/primeclassy-go/internal/commission"
 	"github.com/kmsitcomputer/primeclassy-go/internal/inventory"
 	"github.com/kmsitcomputer/primeclassy-go/internal/money"
 	"github.com/kmsitcomputer/primeclassy-go/internal/whatsappnotify"
@@ -144,6 +145,11 @@ func (s *Service) UpdateStatus(ctx context.Context, in UpdateStatusInput) (*Orde
 	// delivered/cancelled) — dispatched inside the same transaction.
 	if nerr := whatsappnotify.NotifyOrderStatusChanged(ctx, tx, in.OrderID, previousStatus, in.NewStatus); nerr != nil {
 		slog.WarnContext(ctx, "order-status notification dispatch failed", "order_id", in.OrderID, "error", nerr)
+	}
+
+	// Owner rule 2026-12-18: the office status path may deliver an already-paid order.
+	if err := commission.ApproveIfSettled(ctx, tx, in.OrderID); err != nil {
+		return nil, err
 	}
 
 	// A manual move to diproses creates the Stock Request (Agent-sourced items only).

@@ -35,6 +35,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kmsitcomputer/primeclassy-go/internal/commission"
 	"github.com/kmsitcomputer/primeclassy-go/internal/inventory"
 	"github.com/kmsitcomputer/primeclassy-go/internal/money"
 	"github.com/kmsitcomputer/primeclassy-go/internal/whatsappnotify"
@@ -963,6 +964,9 @@ func (s *Service) recomputeOrderStatus(ctx context.Context, tx *sql.Tx, orderID 
 		// lifecycle) — dispatched in the same transaction with the same event semantics.
 		if nerr := whatsappnotify.NotifyOrderStatusChanged(ctx, tx, orderID, status, newStatus); nerr != nil {
 			slog.WarnContext(ctx, "fulfillment-driven order notification dispatch failed", "order_id", orderID, "error", nerr)
+		}
+		if err := commission.ApproveIfSettled(ctx, tx, orderID); err != nil {
+			return err
 		}
 		return nil
 	}

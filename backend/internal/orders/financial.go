@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"strconv"
 
+	"github.com/kmsitcomputer/primeclassy-go/internal/commission"
 	"github.com/kmsitcomputer/primeclassy-go/internal/money"
 	"github.com/kmsitcomputer/primeclassy-go/internal/whatsappnotify"
 )
@@ -754,6 +755,11 @@ func (s *Service) reconcileTotals(ctx context.Context, tx *sql.Tx, orderID, acto
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE orders SET remaining_amount = ?, payment_status = ?,
 		updated_at = UTC_TIMESTAMP() WHERE id = ?`, money.String(remaining), status, orderID); err != nil {
+		return err
+	}
+	// Owner rule 2026-12-18: settlement is the second half of the approval condition, so a previously
+	// delivered order gets its commissions approved here.
+	if err := commission.ApproveIfSettled(ctx, tx, orderID); err != nil {
 		return err
 	}
 	return s.syncInvoiceAfterChange(ctx, tx, orderID, actorID, "order_total_changed")

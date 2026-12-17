@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kmsitcomputer/primeclassy-go/internal/commission"
 	"github.com/kmsitcomputer/primeclassy-go/internal/media"
 	"github.com/kmsitcomputer/primeclassy-go/internal/whatsappnotify"
 )
@@ -360,10 +361,6 @@ func (s *Service) transition(ctx context.Context, tx *sql.Tx, a Actor, shipmentI
 				}
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE commissions SET status='approved', updated_at=UTC_TIMESTAMP(6)
-			WHERE status='pending' AND order_item_id IN (SELECT id FROM order_items WHERE order_id = ?)`, orderID); err != nil {
-			return err
-		}
 	}
 	// recomputeOrderStatus (monotonic)
 	var countAll, countDone, countMoving int
@@ -393,6 +390,12 @@ func (s *Service) transition(ctx context.Context, tx *sql.Tx, a Actor, shipmentI
 		if nerr := whatsappnotify.NotifyOrderStatusChanged(ctx, tx, orderID, orderStatus, newOrderStatus); nerr != nil {
 			slog.WarnContext(ctx, "shipment-driven order notification dispatch failed", "order_id", orderID, "error", nerr)
 		}
+	}
+	// Owner rule 2026-12-18: commissions are approved only once the order is BOTH delivered and settled.
+	// Called after the status write so this transaction sees the new status; self-guarding, so a delivery
+	// on an unpaid order leaves the rows pending until settlement.
+	if err := commission.ApproveIfSettled(ctx, tx, orderID); err != nil {
+		return err
 	}
 	return nil
 }
