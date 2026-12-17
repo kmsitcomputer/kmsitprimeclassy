@@ -694,6 +694,41 @@ describe('OrderDetailView PEMENUHAN KURANG', () => {
   })
 })
 
+describe('OrderDetailView order cancellation', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.listEligibleCouriers.mockResolvedValue([])
+  })
+
+  it.each(['admin', 'agen', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub', 'konsumen'])('%s can cancel an eligible order with a normalized reason', async (role) => {
+    authState.user = { id: 7, role, agent_id: 10 }
+    authState.permissions = role === 'admin' || role === 'agen' ? [...OFFICE_PERMISSIONS] : []
+    api.getOrder.mockResolvedValue(orderFixture({ status: 'diterima', items: [] }))
+    api.cancelOrder.mockResolvedValue(orderFixture({ status: 'dibatalkan', items: [] }))
+
+    const wrapper = mountDetail(1)
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'orders.cancelOrder')!.trigger('click')
+    const reason = wrapper.get('textarea')
+    await reason.setValue('   ')
+    expect((wrapper.findAll('button').find((button) => button.text() === 'orders.confirmCancel')!.element as HTMLButtonElement).disabled).toBe(true)
+    await reason.setValue('  Pembeli meminta batal  ')
+    await wrapper.findAll('button').find((button) => button.text() === 'orders.confirmCancel')!.trigger('click')
+    await flushPromises()
+
+    expect(api.cancelOrder).toHaveBeenCalledWith(1, 'Pembeli meminta batal')
+  })
+
+  it('does not show cancellation to roles that cannot call the cancellation route', async () => {
+    authState.user = { id: 8, role: 'keuangan', agent_id: 10 }
+    authState.permissions = []
+    api.getOrder.mockResolvedValue(orderFixture({ status: 'diterima', items: [] }))
+    const wrapper = mountDetail(1)
+    await flushPromises()
+    expect(wrapper.findAll('button').some((button) => button.text() === 'orders.cancelOrder')).toBe(false)
+  })
+})
+
 /* ------------------------------------------------------------------ */
 /* UAT-03: the one COD invoice is reachable by Pemesan, Sales, Korsal  */
 /* ------------------------------------------------------------------ */

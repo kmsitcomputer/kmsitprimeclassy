@@ -620,11 +620,12 @@ async function actOnCodProof(proofId: number, confirmed: boolean) {
 }
 
 async function submitCancel() {
-  if (!cancelReason.value) return
+  const reason = cancelReason.value.trim()
+  if (!reason || reason.length > 255) return
   cancelling.value = true
   cancelError.value = null
   try {
-    order.value = await cancelOrder(props.id, cancelReason.value)
+    order.value = await cancelOrder(props.id, reason)
     showCancelForm.value = false
   } catch (e) {
     cancelError.value = e instanceof ApiError ? e.message : t('orders.errors.cancel')
@@ -680,8 +681,10 @@ async function toggleCodPaid(paid: boolean) {
 }
 
 /** COD may still be cancelled while 'diproses'; every other method only while 'diterima'. */
+const canCancelOrder = computed(() => ['konsumen', 'agen', 'admin', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub', 'super_admin'].includes(auth.user?.role ?? ''))
 const canShowCancel = computed(() => {
   if (!order.value) return false
+  if (!canCancelOrder.value) return false
   if (order.value.status === 'diterima') return true
   return order.value.status === 'diproses' && order.value.payment_method?.type === 'cod'
 })
@@ -1760,9 +1763,10 @@ async function submitReturn(item: OrderItem) {
         <div v-else class="space-y-2 rounded-2xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900">
           <label class="block text-sm font-medium text-stone-700 dark:text-stone-200">{{ t('orders.cancelReasonLabel') }}</label>
           <p v-if="cancelError" class="text-xs text-red-600">{{ cancelError }}</p>
-          <textarea v-model="cancelReason" rows="2" class="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950" />
+          <textarea v-model="cancelReason" rows="2" maxlength="255" class="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950" />
+          <p class="text-right text-[11px] text-stone-400">{{ cancelReason.trim().length }}/255</p>
           <div class="flex gap-2">
-            <AppButton variant="danger" :disabled="!cancelReason || cancelling" @click="submitCancel">{{ t('orders.confirmCancel') }}</AppButton>
+            <AppButton variant="danger" :disabled="!cancelReason.trim() || cancelReason.trim().length > 255 || cancelling" @click="submitCancel">{{ t('orders.confirmCancel') }}</AppButton>
             <AppButton variant="ghost" @click="showCancelForm = false">{{ t('common.close') }}</AppButton>
           </div>
         </div>

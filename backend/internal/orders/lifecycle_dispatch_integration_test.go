@@ -320,6 +320,59 @@ func TestOrderServiceCancellationRestoresEachStockClassOnce(t *testing.T) {
 	}
 }
 
+func TestOrderServiceCancellationRetryReturnsExistingCancellation(t *testing.T) {
+	database := openDisposableOrdersDB(t)
+	t.Cleanup(func() { _ = database.Close() })
+	ctx := context.Background()
+	if _, err := database.ExecContext(ctx, `DELETE FROM orders WHERE order_no LIKE 'CANCEL-RETRY-%'`); err != nil {
+		t.Fatal("remove stale cancellation retry fixture:", err)
+	}
+	var agentID, superAdminID int64
+	if err := database.QueryRowContext(ctx, `SELECT id FROM users WHERE status='active' AND agent_id IS NOT NULL ORDER BY id LIMIT 1`).Scan(&agentID); err != nil {
+		t.Skipf("no active Agent fixture: %v", err)
+	}
+	if err := database.QueryRowContext(ctx, `SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id
+		WHERE r.slug='super_admin' AND u.status='active' ORDER BY u.id LIMIT 1`).Scan(&superAdminID); err != nil {
+		t.Skipf("no active Super Admin fixture: %v", err)
+	}
+	orderNo := fmt.Sprintf("CANCEL-RETRY-%x", time.Now().UTC().UnixNano())
+	res, err := database.ExecContext(ctx, `INSERT INTO orders
+		(order_no,agent_id,status,payment_status,subtotal_amount,total_amount,
+		recipient_name_snapshot,recipient_phone_snapshot,address_snapshot,
+		cancelled_at,cancelled_by,cancellation_reason,created_at,updated_at)
+		VALUES (?,?,'dibatalkan','unpaid',0,0,'Synthetic Cancel Retry','08000000000','Fixture',
+		UTC_TIMESTAMP(6),?,'Original cancellation reason',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`,
+		orderNo, agentID, superAdminID)
+	if err != nil {
+		t.Fatal("create cancelled order fixture:", err)
+	}
+	orderID, err := res.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := database.ExecContext(context.Background(), `DELETE FROM orders WHERE id=?`, orderID); err != nil {
+			t.Errorf("remove cancelled order fixture: %v", err)
+		}
+	})
+
+	service := &Service{Database: database, Messages: func(key string, _ ...string) string { return key }}
+	order, err := service.Cancel(ctx, CancelInput{ActorID: superAdminID, ActorRole: "super_admin", OrderID: orderID, Reason: "retry after response timeout"})
+	if err != nil {
+		t.Fatalf("retrying cancellation returned an error: %v", err)
+	}
+	if order.Status != "dibatalkan" {
+		t.Fatalf("retry returned order status %q, want dibatalkan", order.Status)
+	}
+	var reason string
+	if err := database.QueryRowContext(ctx, `SELECT cancellation_reason FROM orders WHERE id=?`, orderID).Scan(&reason); err != nil {
+		t.Fatal(err)
+	}
+	if reason != "Original cancellation reason" {
+		t.Fatalf("retry overwrote the original cancellation reason: %q", reason)
+	}
+}
+
 func openDisposableOrdersDB(t *testing.T) *db.DB {
 	t.Helper()
 	envPath := os.Getenv("GO_ENV_FILE")

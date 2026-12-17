@@ -109,6 +109,13 @@ The bounded worker count avoids process-start timeouts in constrained local envi
 - The interactive MapLibre picker now uses OpenFreeMap Liberty for the colorful street style, with red location pin, compass/zoom and browser geolocation control. Dark mode continues to use OpenFreeMap Dark. Provider documentation lists Liberty as a supported style: [OpenFreeMap Quick Start](https://openfreemap.org/quick_start/).
 - No production source, config, database, or container was changed for this new request; production verification remains pending deployment authorization.
 
+## Order cancellation retry and authorization — 2026-12-18
+
+- Order cancellation now returns the existing cancelled order for an authorized retry, so a lost response does not become a false 422 or repeat stock, notification, or financial effects. The cancellation route includes Admin, matching the branch-scoped `OrderPolicy::cancel` implementation and `orders.cancel` capability. The UI hides cancellation for roles excluded from that route and trims/limits the required reason to 255 characters.
+- `TestOrderServiceCancellationRetryReturnsExistingCancellation` — PASS on `primeclassy_testing`; confirms retry succeeds and preserves the original cancellation reason. `go test -p 1 ./internal/api ./internal/orders -count=1` — PASS; `go vet ./internal/api ./internal/orders` — PASS.
+- `OrderDetailView.spec.ts` — 42/42 PASS, including cancellation visibility by role, trimmed reason submission, and blank-reason blocking.
+- Frontend `npm run type-check` — PASS; `npm run build-only` — PASS. The existing >500 kB MapLibre chunk advisory remains. No production source, config, database, or container has been changed.
+
 ## KKS delivery and Excel courier reconciliation — 2026-12-17
 
 - `go test -p 1 ./internal/dispatch -run TestCoordinatorCanReassignPendingShipmentBeforeDispatch -count=1` — PASS against `primeclassy_testing`. The integration now verifies KKS is listed and assigned, sees the assigned order, is rejected without delivery proof, then successfully delivers with a generated proof image; order/item become `terkirim`, shipment becomes `delivered`, and exactly one proof row is stored. Test fixture and media root are cleaned afterward.

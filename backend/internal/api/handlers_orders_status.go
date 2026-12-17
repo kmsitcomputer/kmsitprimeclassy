@@ -3,12 +3,14 @@ package api
 // Order lifecycle endpoints.
 //
 //	PATCH /orders/{order}/status   (super_admin, agen, admin) — the office bulk forward transition
-//	POST  /orders/{order}/cancel   (the order's own konsumen, the branch owner agen, or super_admin)
+//	POST  /orders/{order}/cancel   (order owner/network roles authorized by OrderPolicy::cancel)
 
 import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/kmsitcomputer/primeclassy-go/internal/auth"
 	"github.com/kmsitcomputer/primeclassy-go/internal/checkout"
@@ -88,13 +90,14 @@ func (s *Server) handleOrderCancel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	if payload.Reason == nil || *payload.Reason == "" {
+	if payload.Reason == nil || strings.TrimSpace(*payload.Reason) == "" {
 		writeError(w, r, &httpx.Error{Status: http.StatusUnprocessableEntity,
 			Message: msg(ctx, "system.validation_failed"),
 			Fields:  map[string][]string{"reason": requiredField(ctx, "reason")}})
 		return
 	}
-	if len(*payload.Reason) > 255 {
+	reason := strings.TrimSpace(*payload.Reason)
+	if utf8.RuneCountInString(reason) > 255 {
 		writeError(w, r, &httpx.Error{Status: http.StatusUnprocessableEntity,
 			Message: msg(ctx, "system.validation_failed"),
 			Fields:  map[string][]string{"reason": maxString(ctx, "reason", 255)}})
@@ -103,7 +106,7 @@ func (s *Server) handleOrderCancel(w http.ResponseWriter, r *http.Request) {
 
 	service := s.orderService()
 	order, err := service.Cancel(ctx, orders.CancelInput{
-		ActorID: actor.ID, ActorRole: actor.Role, OrderID: id, Reason: *payload.Reason,
+		ActorID: actor.ID, ActorRole: actor.Role, OrderID: id, Reason: reason,
 	})
 	if err != nil {
 		writeError(w, r, orderError(ctx, err))

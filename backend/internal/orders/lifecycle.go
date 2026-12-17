@@ -429,6 +429,21 @@ func (s *Service) Cancel(ctx context.Context, in CancelInput) (*Order, error) {
 		return nil, err
 	}
 	paymentType := paymentTypeNull.String
+	// Cancellation is idempotent. A client may retry after losing the first
+	// response; return the existing cancelled order without replaying stock,
+	// notification, or financial effects.
+	if status == "dibatalkan" {
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		order, err := s.loadOrder(ctx, in.OrderID, 0)
+		if err != nil {
+			return nil, err
+		}
+		order.LoadActors = true
+		order.LoadItemShipment = true
+		return order, nil
+	}
 
 	if !canTransition(status, "dibatalkan") {
 		return nil, &Problem{Status: 422, Message: s.transitionError("order", status, "dibatalkan"),
