@@ -33,6 +33,7 @@ type storeOrderPayload struct {
 	RecipientName  *string  `json:"recipient_name"`
 	RecipientPhone *string  `json:"recipient_phone"`
 	AddressLine    *string  `json:"address_line"`
+	Notes          *string  `json:"notes"`
 	VillageID      *string  `json:"village_id"`
 	Latitude       *float64 `json:"latitude"`
 	Longitude      *float64 `json:"longitude"`
@@ -92,6 +93,14 @@ func (s *Server) handleOrderStore(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	replay, err := selfOrderIdempotencyReplay(ctx, s, actor, konsumen, idempotencyKey)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if !replay && denySelfOrderIfDisabled(w, r, s, actor, konsumen) {
+		return
+	}
 	if !canCreateOrder(actor, konsumen) {
 		writeError(w, r, &httpx.Error{Status: http.StatusForbidden, Message: "This action is unauthorized."})
 		return
@@ -142,6 +151,7 @@ func (s *Server) handleOrderStore(w http.ResponseWriter, r *http.Request) {
 		StockSource:       payload.StockSource,
 		SubLocationID:     payload.SubLocationID,
 		VoucherCode:       payload.VoucherCode,
+		Notes:             payload.Notes,
 	})
 	_ = replayed
 	if err != nil {
@@ -277,6 +287,9 @@ func validateStoreOrder(ctx context.Context, s *Server, p storeOrderPayload) map
 
 	if p.PostalCode != nil && len(*p.PostalCode) > 10 {
 		add("postal_code", maxString(ctx, "postal_code", 10))
+	}
+	if p.Notes != nil && len(*p.Notes) > 2000 {
+		add("notes", maxString(ctx, "notes", 2000))
 	}
 	if p.PaymentMethodCode == nil || *p.PaymentMethodCode == "" {
 		add("payment_method_code", requiredField(ctx, "payment_method_code"))

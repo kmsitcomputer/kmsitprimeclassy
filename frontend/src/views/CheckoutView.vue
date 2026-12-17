@@ -115,7 +115,6 @@ const destination = reactive({
 })
 const locating = ref(false)
 const locationError = ref<string | null>(null)
-
 /* Saved address book (konsumen only — see KonsumenAddressController's role:konsumen gate) — a
  * convenience on top of the manual fields above, never a separate code path: picking one just
  * fills the same `destination` fields (plus address_id, which the backend re-resolves from,
@@ -281,7 +280,6 @@ const applyingGpsRegion = ref(false)
 const selectedProvince = ref<string | null>(null)
 const selectedRegency = ref<string | null>(null)
 const selectedDistrict = ref<string | null>(null)
-
 listProvinces().then((list) => (provinces.value = list))
 
 watch(selectedProvince, async (id) => {
@@ -396,6 +394,7 @@ const konsumenSelected = computed(() => !needsKonsumenSelection.value || buyingF
 
 /* ---------- Delivery date step ---------- */
 const deliveryDate = ref<string>('')
+const orderNote = ref('')
 const minDeliveryDate = new Date().toISOString().slice(0, 10)
 
 /* ---------- Payment step ---------- */
@@ -581,6 +580,7 @@ async function placeOrder() {
     const order = await createOrder({
       items: orderLines.value,
       destination,
+      notes: orderNote.value.trim() || null,
       paymentMethodCode: selectedPaymentCode.value,
       deliveryDate: deliveryDate.value || null,
       shippingMethod: selectedShippingMethod.value,
@@ -662,6 +662,10 @@ async function refreshOrderStatus() {
     <h1 class="mb-4 font-display text-xl font-semibold text-stone-800 dark:text-stone-100">{{ t('checkout.title') }}</h1>
 
     <div v-if="loadingSteps" class="py-16 text-center text-sm text-stone-400">{{ t('checkout.loadingSteps') }}</div>
+
+    <div v-else-if="stepsConfig?.self_order_enabled === false" class="rounded-2xl border border-stone-200 bg-white p-6 text-sm text-stone-600 dark:border-stone-800 dark:bg-stone-900 dark:text-stone-300">
+      Pemesanan mandiri untuk jaringan ini sedang dinonaktifkan. Katalog dan riwayat transaksi tetap tersedia.
+    </div>
 
     <div v-else class="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
       <div class="rounded-2xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900">
@@ -772,6 +776,15 @@ async function refreshOrderStatus() {
               <label class="mb-1 block text-sm font-medium text-stone-700 dark:text-stone-200">{{ t('checkout.address.phone') }}</label>
               <input v-model="destination.recipient_phone" type="tel" class="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950" />
             </div>
+            <!-- OpenFreeMap/MapLibre picker — a second way to set lat/lng alongside GPS. -->
+            <p class="text-xs text-stone-500">
+              GPS: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" class="underline">© OpenStreetMap contributors</a>
+            </p>
+            <AddressMapPicker
+              :latitude="destination.latitude"
+              :longitude="destination.longitude"
+              @picked="onMapPicked"
+            />
           </template>
           <div v-if="selectedSavedAddressId === 'new'" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
@@ -809,16 +822,6 @@ async function refreshOrderStatus() {
               <textarea v-model="destination.address_line" rows="3" class="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950" />
             </div>
 
-            <!-- OpenFreeMap/MapLibre picker — a second way to set lat/lng alongside GPS. -->
-            <p class="text-xs text-stone-500">
-              GPS: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" class="underline">© OpenStreetMap contributors</a>
-            </p>
-            <AddressMapPicker
-              :latitude="destination.latitude"
-              :longitude="destination.longitude"
-              @picked="onMapPicked"
-            />
-
             <div v-if="destination.latitude !== null" class="grid grid-cols-2 gap-3">
               <div>
                 <label class="mb-1 block text-xs font-medium text-stone-500 dark:text-stone-400">{{ t('checkout.address.latitude') }}</label>
@@ -836,6 +839,10 @@ async function refreshOrderStatus() {
               {{ t('checkout.address.saveForNextTime') }}
             </label>
           </template>
+          <div>
+            <label class="mb-1 block text-sm font-medium text-stone-700 dark:text-stone-200">Catatan Pesanan <span class="font-normal text-stone-400">(opsional)</span></label>
+            <textarea v-model="orderNote" rows="2" maxlength="2000" placeholder="Instruksi khusus pesanan atau pengiriman" class="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950" />
+          </div>
         </div>
 
         <!-- Legacy renderer retained for backward-compatible stale step payloads; current backend never activates it. -->

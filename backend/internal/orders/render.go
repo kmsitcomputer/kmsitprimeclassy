@@ -106,6 +106,7 @@ func Render(ctx context.Context, s *Service, order *Order, viewer Viewer) (map[s
 		"recipient_name":  order.RecipientName,
 		"recipient_phone": order.RecipientPhone,
 		"address":         order.Address,
+		"notes":           nullableString(order.Notes),
 		"province_id":     nullableString(order.ProvinceID),
 		"regency_id":      nullableString(order.RegencyID),
 		"district_id":     nullableString(order.DistrictID),

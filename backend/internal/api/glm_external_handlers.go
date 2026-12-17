@@ -98,7 +98,7 @@ func (s *Server) geocodeLocate(lat, lng float64) map[string]any {
 	return map[string]any{
 		"province_id": c.pid, "regency_id": c.reid, "district_id": c.did, "village_id": c.vid,
 		"province_name": c.pname, "regency_name": c.rename, "district_name": c.dname,
-		"village_name": c.vname, "postal_code": labels["postal_code"],
+		"village_name": c.vname, "postal_code": labels["postal_code"], "address_line": labels["address_line"],
 	}
 }
 
@@ -160,12 +160,15 @@ func nominatimAddressLabels(address map[string]any) map[string]string {
 		}
 		return ""
 	}
+	street := get("road", "pedestrian", "residential", "street", "path")
+	house := get("house_number")
+	line := strings.TrimSpace(strings.Join([]string{street, house}, " "))
 	return map[string]string{
 		"province":    get("state", "province"),
 		"regency":     get("city", "municipality", "county", "town"),
 		"district":    get("city_district", "district", "suburb"),
 		"village":     get("village", "suburb", "neighbourhood", "hamlet"),
-		"postal_code": get("postcode"),
+		"postal_code": get("postcode"), "address_line": line,
 	}
 }
 

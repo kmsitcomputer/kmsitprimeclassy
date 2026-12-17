@@ -75,6 +75,7 @@ type Response struct {
 	ShippingMethods    []shipping.Method  `json:"shipping_methods"`
 	PickupLocation     *shipping.Location `json:"pickup_location"`
 	PaymentMethods     []payment.Method   `json:"payment_methods"`
+	SelfOrderEnabled   bool               `json:"self_order_enabled"`
 }
 
 // Resolve is CheckoutStepResolver::resolve.

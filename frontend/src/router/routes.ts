@@ -78,6 +78,7 @@ const loaders: Record<string, () => Promise<unknown>> = {
   'admin-notifications': () => import('@/views/dashboard/AdminNotificationsView.vue'),
   'whatsapp-gateway': () => import('@/views/dashboard/WhatsAppGatewayView.vue'),
   'website-settings': () => import('@/views/dashboard/WebsiteSettingsView.vue'),
+  'checkout-settings': () => import('@/views/dashboard/CheckoutSettingsView.vue'),
   'admin-homepage-blocks': () => import('@/views/admin/CmsHomepageBlocksView.vue'),
   'admin-homepage-blocks-create': () => import('@/views/admin/CmsHomepageBlockFormView.vue'),
   'admin-homepage-blocks-edit': () => import('@/views/admin/CmsHomepageBlockFormView.vue'),

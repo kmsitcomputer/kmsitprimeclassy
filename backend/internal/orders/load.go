@@ -22,6 +22,7 @@ func (s *Service) loadOrder(ctx context.Context, orderID, paymentTxnID int64) (*
 		provinceID, regencyID           sql.NullString
 		districtID, villageID           sql.NullString
 		postalCode                      sql.NullString
+		notes                           sql.NullString
 		deliveryDate                    sql.NullString
 		deliveryActual                  sql.NullTime
 		cancellationReason              sql.NullString
@@ -46,7 +47,7 @@ func (s *Service) loadOrder(ctx context.Context, orderID, paymentTxnID int64) (*
 			CAST(delivery_date_estimate AS CHAR), delivery_date_actual, cancellation_reason,
 			invoice_issued_at, CAST(due_date AS CHAR), konsumen_id, agent_id, sales_id, korsal_id,
 			placed_by_user_id, buyer_name_snapshot, buyer_phone_snapshot, crm_customer_id,
-			payment_method_id, created_at
+			notes, payment_method_id, created_at
 		FROM orders WHERE id = ?`, orderID).
 		Scan(&o.ID, &o.OrderNo, &o.Status, &o.PaymentStatus,
 			&subtotal, &shippingFee, &adminFee, &discount, &total, &dp, &paid, &remaining, &grossReceived,
@@ -57,7 +58,7 @@ func (s *Service) loadOrder(ctx context.Context, orderID, paymentTxnID int64) (*
 			&deliveryDate, &deliveryActual, &cancellationReason,
 			&invoiceIssuedAt, &dueDate, &konsumenID, &o.AgentID, &salesID, &korsalID,
 			&placedBy, &buyerName, &buyerPhone, &crmCustomerID,
-			&paymentMethodID, &o.CreatedAt)
+			&notes, &paymentMethodID, &o.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -83,6 +84,7 @@ func (s *Service) loadOrder(ctx context.Context, orderID, paymentTxnID int64) (*
 	o.DistrictID = nullStringPtr(districtID)
 	o.VillageID = nullStringPtr(villageID)
 	o.PostalCode = nullStringPtr(postalCode)
+	o.Notes = nullStringPtr(notes)
 	o.DeliveryDate = nullStringPtr(deliveryDate)
 	if deliveryActual.Valid {
 		t := deliveryActual.Time

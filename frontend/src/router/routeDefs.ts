@@ -502,6 +502,11 @@ export const routeDefs: RouteDef[] = [
       meta: { requiresAuth: true, requiresPermission: 'system.shipping.manage' },
     },
     {
+      path: '/dashboard/checkout-settings',
+      name: 'checkout-settings',
+      meta: { requiresAuth: true, requiresAnyRole: ['admin', 'super_admin'] },
+    },
+    {
       path: '/admin/google-auth',
       name: 'admin-google-auth',
       // Super Admin only — GoogleAuthSettingController authorizes

@@ -269,7 +269,7 @@ func (s *Service) insertPlaceholder(ctx context.Context, tx *sql.Tx, in Input, a
 		buyerPhone = nullIfEmpty(derefString(in.CRM.BuyerPhone))
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO orders
-		(order_no, idempotency_key, konsumen_id, crm_customer_id, placed_by_user_id, buyer_name_snapshot, buyer_phone_snapshot, sales_id, korsal_id, agent_id,
+		 (order_no, idempotency_key, konsumen_id, crm_customer_id, placed_by_user_id, buyer_name_snapshot, buyer_phone_snapshot, sales_id, korsal_id, agent_id, notes,
 		 payment_method_id, source_address_id, status, payment_status,
 		 subtotal_amount, shipping_fee_amount, admin_fee_amount, total_amount,
 		 recipient_name_snapshot, recipient_phone_snapshot, address_snapshot,
@@ -277,10 +277,10 @@ func (s *Service) insertPlaceholder(ctx context.Context, tx *sql.Tx, in Input, a
 		 latitude_snapshot, longitude_snapshot,
 		 province_id, regency_id, district_id, village_id, postal_code,
 		 delivery_date_estimate, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, 0, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, 0, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
 		"TEMP-"+placeholder, nullIfEmpty(in.IdempotencyKey), nullableOriginID(in.KonsumenID, in.CRM == nil), crmID, in.ActorID, buyerName, buyerPhone,
 		salesID, korsalID,
-		agentID, method.ID, nullableInt(dest.AddressID), status,
+		agentID, nullableString(in.Notes), method.ID, nullableInt(dest.AddressID), status,
 		derefStringPtr(dest.RecipientName), derefStringPtr(dest.RecipientPhone), derefStringPtr(dest.AddressLine),
 		nullableString(dest.VillageName), nullableString(dest.DistrictName), nullableString(dest.RegencyName),
 		nullableString(dest.ProvinceName), nullableFloat(dest.Latitude), nullableFloat(dest.Longitude),

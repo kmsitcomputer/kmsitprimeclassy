@@ -20,8 +20,14 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [vue(), vueDevTools(), tailwindcss()],
     resolve: {
+      // Pin this module to its tracked TypeScript source. Local legacy `.js`
+      // copies may exist outside Git and otherwise shadow the checkout API.
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
+        '@/api/checkout': fileURLToPath(new URL('./src/api/checkout.ts', import.meta.url)),
+        '@/dashboard/navConfig': fileURLToPath(new URL('./src/dashboard/navConfig.ts', import.meta.url)),
+        './routeDefs': fileURLToPath(new URL('./src/router/routeDefs.ts', import.meta.url)),
+        './routes': fileURLToPath(new URL('./src/router/routes.ts', import.meta.url)),
       },
     },
     server: {

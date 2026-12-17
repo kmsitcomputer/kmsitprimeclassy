@@ -339,9 +339,9 @@ func TestOrderServiceCancellationRetryReturnsExistingCancellation(t *testing.T) 
 	res, err := database.ExecContext(ctx, `INSERT INTO orders
 		(order_no,agent_id,status,payment_status,subtotal_amount,total_amount,
 		recipient_name_snapshot,recipient_phone_snapshot,address_snapshot,
-		cancelled_at,cancelled_by,cancellation_reason,created_at,updated_at)
+		notes,cancelled_at,cancelled_by,cancellation_reason,created_at,updated_at)
 		VALUES (?,?,'dibatalkan','unpaid',0,0,'Synthetic Cancel Retry','08000000000','Fixture',
-		UTC_TIMESTAMP(6),?,'Original cancellation reason',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`,
+		'Leave at the front desk',UTC_TIMESTAMP(6),?,'Original cancellation reason',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))`,
 		orderNo, agentID, superAdminID)
 	if err != nil {
 		t.Fatal("create cancelled order fixture:", err)
@@ -363,6 +363,9 @@ func TestOrderServiceCancellationRetryReturnsExistingCancellation(t *testing.T) 
 	}
 	if order.Status != "dibatalkan" {
 		t.Fatalf("retry returned order status %q, want dibatalkan", order.Status)
+	}
+	if order.Notes == nil || *order.Notes != "Leave at the front desk" {
+		t.Fatalf("order note was not loaded: %#v", order.Notes)
 	}
 	var reason string
 	if err := database.QueryRowContext(ctx, `SELECT cancellation_reason FROM orders WHERE id=?`, orderID).Scan(&reason); err != nil {

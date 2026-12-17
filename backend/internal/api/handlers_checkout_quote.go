@@ -77,6 +77,9 @@ func (s *Server) handleCheckoutQuote(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	if denySelfOrderIfDisabled(w, r, s, actor, konsumen) {
+		return
+	}
 	if !canCreateOrder(actor, konsumen) {
 		// OrderPolicy::create denial surfaces as Laravel's AuthorizationException, whose message is the raw
 		// English sentence — NOT the localised `system.unauthorized_action` used by the role middleware.

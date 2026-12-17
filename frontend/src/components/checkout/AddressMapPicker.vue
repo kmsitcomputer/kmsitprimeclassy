@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import MapLibreMapView from '@/components/maps/MapLibreMapView.vue'
 
-withDefaults(defineProps<{ latitude?: number | null; longitude?: number | null }>(), {
+withDefaults(defineProps<{ latitude?: number | null; longitude?: number | null; centerLatitude?: number | null; centerLongitude?: number | null }>(), {
   latitude: null,
   longitude: null,
+  centerLatitude: null,
+  centerLongitude: null,
 })
 
 const emit = defineEmits<{ picked: [{ lat: number; lng: number; formattedAddress: string }] }>()
@@ -18,6 +20,8 @@ function onPicked(point: { lat: number; lng: number }) {
     <MapLibreMapView
       :latitude="latitude"
       :longitude="longitude"
+      :center-latitude="centerLatitude"
+      :center-longitude="centerLongitude"
       :zoom="16"
       interactive
       class="h-72 w-full sm:h-80"

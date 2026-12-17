@@ -9,11 +9,15 @@ setWorkerUrl(mapWorkerUrl)
 const props = withDefaults(defineProps<{
   latitude?: number | null
   longitude?: number | null
+  centerLatitude?: number | null
+  centerLongitude?: number | null
   zoom?: number
   interactive?: boolean
 }>(), {
   latitude: null,
   longitude: null,
+  centerLatitude: null,
+  centerLongitude: null,
   zoom: 13,
   interactive: false,
 })
@@ -66,11 +70,12 @@ function initMap() {
   marker = null
   map?.remove()
   const hasPoint = props.latitude != null && props.longitude != null
+  const hasViewCenter = props.centerLatitude != null && props.centerLongitude != null
   const createdMap = new MapLibre({
     container: host.value,
     style: mapStyle(),
-    center: hasPoint ? [props.longitude!, props.latitude!] : [106.816666, -6.2],
-    zoom: hasPoint ? props.zoom : 11,
+    center: hasViewCenter ? [props.centerLongitude!, props.centerLatitude!] : hasPoint ? [props.longitude!, props.latitude!] : [106.816666, -6.2],
+    zoom: hasViewCenter || hasPoint ? props.zoom : 11,
     interactive: props.interactive,
     attributionControl: { compact: true },
   })
@@ -101,10 +106,11 @@ function mapStyle() {
     : 'https://tiles.openfreemap.org/styles/liberty'
 }
 
-watch(() => [props.latitude, props.longitude], ([lat, lng]) => {
-  if (!map || !map.loaded() || lat == null || lng == null) return
-  updateMarker(lat, lng, false)
-  map.easeTo({ center: [lng, lat] })
+watch(() => [props.latitude, props.longitude, props.centerLatitude, props.centerLongitude], ([lat, lng, centerLat, centerLng]) => {
+  if (!map || !map.loaded()) return
+  if (lat != null && lng != null) updateMarker(lat, lng, false)
+  if (centerLat != null && centerLng != null) map.easeTo({ center: [centerLng, centerLat] })
+  else if (lat != null && lng != null) map.easeTo({ center: [lng, lat] })
 })
 
 onMounted(() => {

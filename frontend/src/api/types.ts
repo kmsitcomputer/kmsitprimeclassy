@@ -166,6 +166,7 @@ export interface Order {
   recipient_name: string
   recipient_phone: string
   address: string
+  notes?: string | null
   latitude: string | null
   longitude: string | null
   /** A1-21: persisted structured-address ids + postal code (canonical region identifiers, nullable historically). */
@@ -310,6 +311,7 @@ export interface CheckoutStepsResponse {
   /** The order's own agent's store — where to collect when shipping_method = 'pickup'. Null until an agent is resolvable. */
   pickup_location: PickupLocation | null
   payment_methods: PaymentMethod[]
+  self_order_enabled?: boolean
 }
 
 export interface CheckoutQuote {

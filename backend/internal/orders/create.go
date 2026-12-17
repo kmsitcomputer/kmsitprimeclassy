@@ -72,6 +72,7 @@ type Input struct {
 	StockSource             *string
 	SubLocationID           *int64
 	VoucherCode             *string
+	Notes                   *string
 	CRM                     *CrmOrigin
 	ImportAttribution       *ImportAttribution
 	ImportSourcePaymentRef  string
@@ -116,6 +117,7 @@ type Order struct {
 	RecipientName      string
 	RecipientPhone     string
 	Address            string
+	Notes              *string
 	VillageSnapshot    *string
 	DistrictSnapshot   *string
 	RegencySnapshot    *string

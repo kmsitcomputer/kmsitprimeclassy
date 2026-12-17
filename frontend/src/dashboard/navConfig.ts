@@ -17,6 +17,7 @@ export type IconName =
   | 'chart-bar'
   | 'shield'
   | 'globe'
+  | 'cart'
 
 export interface NavItem {
   key: string
@@ -379,6 +380,13 @@ export const NAV_GROUPS: NavGroup[] = [
         routeName: 'admin-shipping-settings',
         icon: 'truck',
         show: (auth) => auth.can('system.shipping.manage'),
+      },
+      {
+        key: 'checkout-settings',
+        label: 'Pemesanan Konsumen',
+        routeName: 'checkout-settings',
+        icon: 'cart',
+        show: (auth) => isRole(auth, 'admin', 'super_admin'),
       },
       {
         key: 'agent-payment-methods',

@@ -1,5 +1,29 @@
 # 14 — Testing Status
 
+## Current Owner authorization — 2026-12-18
+
+For the current checkout completion assignment, the Owner explicitly authorizes a full backend and frontend run,
+including available unit, integration, regression, database, RBAC/security, inventory, payment, commission,
+checkout, Maps, build, type-check and static-analysis checks. This specific authorization supersedes the prior
+general decision that Full Test is not a release requirement. Run all database tests only against
+`primeclassy_testing`; do not run destructive tests against DEV or production. Browser E2E must use a test
+account and isolated test data. Record unavailable browser tooling as skipped with its concrete reason.
+
+## Checkout completion verification — 2026-12-18
+
+- Backend full suite: `bash tools/parity/run_go_tests.sh --no-seed` — PASS (all packages, exit 0; isolated
+  `primeclassy_testing`).
+- Frontend: `npm run test -- --maxWorkers=2` — PASS (66 files, 502 tests); `npm run type-check` — PASS;
+  `npm run build-only` — PASS; `npm run nuxt:typecheck` — PASS; `npm run nuxt:build` — PASS; `npx oxlint .`
+  — PASS (0 warnings/errors); `npx eslint . --no-cache` — PASS (0 errors, one existing unused-disable warning
+  in `src-pwa/sw.js:19`). Vite reports the existing large MapLibre chunk warning.
+- E2E fixtures: checkout smoke 56/56, i18n SSR 37/37, proxy routing 42/42 — PASS against isolated mock API.
+- DEV: rebuilt API, SPA and Nuxt using Docker Compose; API `/up` and storefront `/checkout` returned HTTP 200;
+  the SPA image contains the checkout and checkout-settings bundles; admin settings endpoint returns HTTP 401
+  without authentication. No test users or customer/order data were created in DEV.
+- Actual authenticated Safari role verification remains unavailable: SafariDriver session creation timed out,
+  and no valid DEV test account is present. Production was not changed; no production customer/order data was used.
+
 Test commands and verified evidence for the Go-only backend and Vue/Nuxt frontend. Run tests only against isolated `*_test` / `*_testing` databases. Production and the imported `primeclassy_go_local` snapshot are not test targets.
 
 ## Backend Go

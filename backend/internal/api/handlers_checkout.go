@@ -37,5 +37,13 @@ func (s *Server) handleCheckoutSteps(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	resolved.SelfOrderEnabled = true
+	if u := UserFrom(ctx); u != nil && u.IsRole(auth.RoleKonsumen) {
+		resolved.SelfOrderEnabled, err = selfOrderAllowed(ctx, s, u)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+	}
 	httpx.OK(w, resolved, "OK", nil)
 }

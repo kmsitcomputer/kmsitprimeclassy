@@ -1315,6 +1315,10 @@ async function submitReturn(item: OrderItem) {
         <h2 class="mb-2 text-sm font-semibold text-stone-800 dark:text-stone-100">{{ t('orders.shippingAddress') }}</h2>
         <p class="text-sm text-stone-600 dark:text-stone-300">{{ order.recipient_name }} · {{ order.recipient_phone }}</p>
         <p class="text-sm text-stone-500 dark:text-stone-400">{{ order.address }}</p>
+        <div v-if="order.notes" class="mt-3 rounded-lg bg-amber-50 px-3 py-2 dark:bg-amber-950/30">
+          <p class="text-xs font-semibold text-amber-800 dark:text-amber-300">Catatan Pesanan</p>
+          <p class="mt-1 whitespace-pre-wrap text-sm text-amber-900 dark:text-amber-200">{{ order.notes }}</p>
+        </div>
         <!-- A1-21: persisted postal code renders in the shipment address. -->
         <p v-if="order.postal_code" class="mt-0.5 text-xs text-stone-400">Kode Pos: {{ order.postal_code }}</p>
         <p v-if="order.konsumen" class="mt-1 text-xs text-stone-400">{{ t('orders.customer', { name: order.konsumen.name, phone: order.konsumen.phone }) }}</p>

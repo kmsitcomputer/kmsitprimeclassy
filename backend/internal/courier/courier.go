@@ -169,7 +169,7 @@ func (s *Service) Orders(ctx context.Context, a Actor, q map[string][]string) (m
 	rows, err := s.database.DB.QueryContext(ctx, `SELECT o.id, o.order_no, o.status, o.village_snapshot,
 		o.district_snapshot, o.regency_snapshot, o.province_snapshot, o.recipient_name_snapshot,
 		o.recipient_phone_snapshot, o.address_snapshot, o.latitude_snapshot, o.longitude_snapshot,
-		o.created_at FROM orders o WHERE `+where+`
+		o.notes, o.created_at FROM orders o WHERE `+where+`
 		ORDER BY o.delivery_date_estimate ASC, o.id DESC LIMIT ? OFFSET ?`, listArgs...)
 	if err != nil {
 		return nil, err
@@ -179,22 +179,27 @@ func (s *Service) Orders(ctx context.Context, a Actor, q map[string][]string) (m
 	for rows.Next() {
 		var id int64
 		var orderNo, status string
-		var village, district, regency, province, rname, rphone, addr, lat, lng sql.NullString
+		var village, district, regency, province, rname, rphone, addr, lat, lng, notes sql.NullString
 		var createdAt sql.NullTime
 		if err := rows.Scan(&id, &orderNo, &status, &village, &district, &regency, &province,
-			&rname, &rphone, &addr, &lat, &lng, &createdAt); err != nil {
+			&rname, &rphone, &addr, &lat, &lng, &notes, &createdAt); err != nil {
 			return nil, err
 		}
 		items, ierr := s.visibleItems(ctx, a, id, courierID)
 		if ierr != nil {
 			return nil, ierr
 		}
+		detailAvailable := len(items) > 0
+		var visibleNotes any
+		if detailAvailable {
+			visibleNotes = nullStr(notes)
+		}
 		data = append(data, map[string]any{
 			"id": id, "order_no": orderNo, "status": status, "detail_available": true,
 			"village": nullStr(village), "district": nullStr(district), "regency": nullStr(regency),
 			"province": nullStr(province), "items": items, "created_at": fmtTime(createdAt),
 			"recipient_name": nullStr(rname), "recipient_phone": nullStr(rphone),
-			"address": nullStr(addr), "latitude": nullStr(lat), "longitude": nullStr(lng),
+			"address": nullStr(addr), "latitude": nullStr(lat), "longitude": nullStr(lng), "notes": visibleNotes,
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -480,7 +485,7 @@ func (s *Service) DeliveredReport(ctx context.Context, a Actor, q map[string][]s
 	rows, err := s.database.DB.QueryContext(ctx, `SELECT o.id, o.order_no, o.status, o.village_snapshot,
 		o.district_snapshot, o.regency_snapshot, o.province_snapshot, o.recipient_name_snapshot,
 		o.recipient_phone_snapshot, o.address_snapshot, o.latitude_snapshot, o.longitude_snapshot,
-		o.created_at FROM orders o WHERE `+where+`
+		o.notes, o.created_at FROM orders o WHERE `+where+`
 		ORDER BY o.updated_at DESC, o.id DESC LIMIT ? OFFSET ?`,
 		append(append([]any(nil), args...), perPage, (page-1)*perPage)...)
 	if err != nil {
@@ -491,22 +496,27 @@ func (s *Service) DeliveredReport(ctx context.Context, a Actor, q map[string][]s
 	for rows.Next() {
 		var id int64
 		var orderNo, status string
-		var village, district, regency, province, rname, rphone, addr, lat, lng sql.NullString
+		var village, district, regency, province, rname, rphone, addr, lat, lng, notes sql.NullString
 		var createdAt sql.NullTime
 		if err := rows.Scan(&id, &orderNo, &status, &village, &district, &regency, &province,
-			&rname, &rphone, &addr, &lat, &lng, &createdAt); err != nil {
+			&rname, &rphone, &addr, &lat, &lng, &notes, &createdAt); err != nil {
 			return nil, err
 		}
 		items, ierr := s.visibleItems(ctx, a, id, courierID)
 		if ierr != nil {
 			return nil, ierr
 		}
+		detailAvailable := len(items) > 0
+		var visibleNotes any
+		if detailAvailable {
+			visibleNotes = nullStr(notes)
+		}
 		orders = append(orders, map[string]any{
 			"id": id, "order_no": orderNo, "status": status, "detail_available": true,
 			"village": nullStr(village), "district": nullStr(district), "regency": nullStr(regency),
 			"province": nullStr(province), "items": items, "created_at": fmtTime(createdAt),
 			"recipient_name": nullStr(rname), "recipient_phone": nullStr(rphone), "address": nullStr(addr),
-			"latitude": nullStr(lat), "longitude": nullStr(lng),
+			"latitude": nullStr(lat), "longitude": nullStr(lng), "notes": visibleNotes,
 		})
 	}
 	if err := rows.Err(); err != nil {

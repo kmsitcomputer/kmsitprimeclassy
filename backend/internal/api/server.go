@@ -277,6 +277,8 @@ func (s *Server) routes() {
 	s.mux.Handle("PATCH /api/v1/admin/languages/{language}/toggle-active", chain(http.HandlerFunc(s.handleAdminLanguageToggle), RequireAuth, s.RequireAgentLinked, cfgRole))
 	s.mux.Handle("GET /api/v1/admin/settings", chain(http.HandlerFunc(s.handleAdminSettingsShow), RequireAuth, s.RequireAgentLinked, cfgRole))
 	s.mux.Handle("PUT /api/v1/admin/settings", chain(http.HandlerFunc(s.handleAdminSettingsUpdate), RequireAuth, s.RequireAgentLinked, cfgRole))
+	s.mux.Handle("GET /api/v1/admin/checkout-settings", chain(http.HandlerFunc(s.handleCheckoutSettingsGet), RequireAuth, s.RequireAgentLinked, RequireRole("admin,super_admin")))
+	s.mux.Handle("PUT /api/v1/admin/checkout-settings", chain(http.HandlerFunc(s.handleCheckoutSettingsPut), RequireAuth, s.RequireAgentLinked, RequireRole("admin,super_admin")))
 
 	// Machine-readable parity report (Go-only, additive, underscore-prefixed so it can never collide with a
 	// Laravel route).

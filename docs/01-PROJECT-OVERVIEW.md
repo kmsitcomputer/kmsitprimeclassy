@@ -11,7 +11,9 @@ PrimeClassy V2 is a multi-branch cake and cookies commerce platform. Each Agent 
 | Database | Existing MariaDB schema; local database `primeclassy_go_local` | shared `primeclassy-mariadb` service |
 | Runtime storage | Public and private application files | repository-root `storage/` |
 | Local routing | Caddy → Go API, Vue SPA, Nuxt | `http://primeclassy-go-local.kmsit.localhost` |
-| API | 375 in-scope routes; the 19 REM-11 Historical POS routes are excluded by Owner decision | `backend/internal/api/parity_routes.json` |
+| API | 375 in-scope compatibility routes; the 19 REM-11 Historical POS routes are excluded by Owner decision | `backend/internal/api/parity_routes.json` |
+
+Go-native owner-authorized checkout operations may extend the API without changing the 375-route compatibility snapshot.
 
 The Go service preserves the established API, session, database and business-rule contracts. Historical Laravel terminology in compatibility comments and parity artifacts describes those contracts; PHP/Laravel is not required to build or run the active application.
 

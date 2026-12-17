@@ -26,3 +26,26 @@ func TestNominatimAddressLabelsUseProviderKeyVariants(t *testing.T) {
 		t.Fatalf("unexpected normalized labels: %#v", got)
 	}
 }
+
+func TestNominatimAddressLabelsBuildEditableStreetAddress(t *testing.T) {
+	got := nominatimAddressLabels(map[string]any{"road": "Jalan Melati", "house_number": "12A"})
+	if got["address_line"] != "Jalan Melati 12A" {
+		t.Fatalf("address_line = %q", got["address_line"])
+	}
+}
+
+func TestSelfOrderSettingKeyUsesRoleAndRelationship(t *testing.T) {
+	cases := []struct {
+		ownerIndex int
+		role, want string
+	}{
+		{0, "sales", selfOrderSales}, {0, "sales-kurir-sub", selfOrderSKS},
+		{1, "korsal", selfOrderKorsal}, {1, "korsal-kurir-sub", selfOrderKKS},
+		{0, "korsal", ""}, {1, "sales", ""},
+	}
+	for _, tc := range cases {
+		if got := selfOrderSettingKey(tc.ownerIndex, tc.role); got != tc.want {
+			t.Errorf("selfOrderSettingKey(%d,%q)=%q want %q", tc.ownerIndex, tc.role, got, tc.want)
+		}
+	}
+}

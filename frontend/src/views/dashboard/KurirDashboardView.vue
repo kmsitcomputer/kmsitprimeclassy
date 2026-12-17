@@ -407,6 +407,7 @@ onMounted(() => {
             <p class="text-stone-500 dark:text-stone-400">
               {{ order.address }}, {{ order.village }}, {{ order.district }}, {{ order.regency }}, {{ order.province }}
             </p>
+            <p v-if="order.notes" class="mt-2 whitespace-pre-wrap rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">Catatan Pesanan: {{ order.notes }}</p>
           </div>
           <ul class="mb-3 space-y-1 text-sm text-stone-600 dark:text-stone-300">
             <li v-for="item in order.items" :key="item.id" class="flex flex-wrap items-center justify-between gap-2">

@@ -28,6 +28,7 @@ export interface CourierOrder {
   recipient_name?: string
   recipient_phone?: string
   address?: string
+  notes?: string | null
   village: string
   district: string
   regency: string

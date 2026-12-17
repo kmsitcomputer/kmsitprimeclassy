@@ -29,6 +29,7 @@ export interface CheckoutDestination {
 export interface CreateOrderPayload {
   items: OrderLine[]
   destination: CheckoutDestination
+  notes?: string | null
   paymentMethodCode: string
   deliveryDate?: string | null
   /** DP only — the partial nominal the konsumen pays now (server re-validates 0 < dp < total). */
@@ -62,6 +63,7 @@ export async function createOrder(payload: CreateOrderPayload) {
       ...(payload.konsumenId ? { konsumen_id: payload.konsumenId } : {}),
       ...(payload.stockSource ? { stock_source: payload.stockSource } : {}),
       ...(payload.voucherCode ? { voucher_code: payload.voucherCode } : {}),
+      ...(payload.notes?.trim() ? { notes: payload.notes.trim() } : {}),
     },
     { headers: { 'Idempotency-Key': payload.idempotencyKey } },
   )

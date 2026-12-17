@@ -11,6 +11,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/cookiejar"
@@ -865,5 +866,87 @@ func TestParityReportIsConsistent(t *testing.T) {
 		if got.status == http.StatusNotImplemented {
 			t.Errorf("%s is advertised as implemented but answered 501", entry)
 		}
+	}
+}
+
+func TestCheckoutSettingsAdminRoutesAreRoleScoped(t *testing.T) {
+	h := newHarness(t)
+	keys := []string{"checkout_self_order_sales", "checkout_self_order_korsal", "checkout_self_order_sks", "checkout_self_order_kks"}
+	original := map[string]sql.NullString{}
+	for _, key := range keys {
+		var value sql.NullString
+		err := h.db.QueryRowContext(context.Background(), "SELECT value FROM settings WHERE `key`=? AND `group`='checkout'", key).Scan(&value)
+		if err != nil && err != sql.ErrNoRows {
+			t.Fatalf("read initial setting %s: %v", key, err)
+		}
+		original[key] = value
+	}
+	if _, err := h.db.ExecContext(context.Background(), "DELETE FROM settings WHERE `key` IN (?,?,?,?) AND `group`='checkout'", keys[0], keys[1], keys[2], keys[3]); err != nil {
+		t.Fatalf("clear test setting state: %v", err)
+	}
+	t.Cleanup(func() {
+		for key, value := range original {
+			if value.Valid {
+				_, _ = h.db.ExecContext(context.Background(), "UPDATE settings SET value=? WHERE `key`=? AND `group`='checkout'", value.String, key)
+			} else {
+				_, _ = h.db.ExecContext(context.Background(), "DELETE FROM settings WHERE `key`=? AND `group`='checkout'", key)
+			}
+		}
+	})
+	if res := h.do(http.MethodGet, "/api/v1/admin/checkout-settings", nil); res.status != http.StatusUnauthorized {
+		t.Fatalf("anonymous GET status = %d", res.status)
+	}
+	token := h.csrf()
+	login := h.post("/api/v1/auth/login", map[string]any{"identifier": "admin@imp010.test", "password": "Secret123!"}, token)
+	if login.status != http.StatusOK {
+		t.Fatalf("Admin login status = %d body=%s", login.status, login.body)
+	}
+	res := h.do(http.MethodGet, "/api/v1/admin/checkout-settings", nil)
+	if res.status != http.StatusOK {
+		t.Fatalf("Admin GET status = %d body=%s", res.status, res.body)
+	}
+	_, _, data, _ := h.decode(res)
+	values := data.(map[string]any)
+	for _, key := range []string{"checkout_self_order_sales", "checkout_self_order_korsal", "checkout_self_order_sks", "checkout_self_order_kks"} {
+		if values[key] != true {
+			t.Fatalf("default-on setting %q = %#v", key, values[key])
+		}
+	}
+	body, err := json.Marshal(map[string]any{"checkout_self_order_sales": false, "checkout_self_order_korsal": true, "checkout_self_order_sks": false, "checkout_self_order_kks": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := http.NewRequest(http.MethodPut, h.server.URL+"/api/v1/admin/checkout-settings", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("X-XSRF-TOKEN", h.cookie("XSRF-TOKEN"))
+	response, err := h.client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("Admin PUT status = %d", response.StatusCode)
+	}
+	saved := h.do(http.MethodGet, "/api/v1/admin/checkout-settings", nil)
+	_, _, settings, _ := h.decode(saved)
+	if settings.(map[string]any)["checkout_self_order_sales"] != false || settings.(map[string]any)["checkout_self_order_sks"] != false {
+		t.Fatalf("settings not saved: %#v", settings)
+	}
+	logout := h.post("/api/v1/auth/logout", nil, h.cookie("XSRF-TOKEN"))
+	if logout.status != http.StatusOK {
+		t.Fatalf("logout status = %d", logout.status)
+	}
+	consumerToken := h.csrf()
+	consumerLogin := h.post("/api/v1/auth/login", map[string]any{"identifier": "konsumen2@imp010.test", "password": "Secret123!"}, consumerToken)
+	if consumerLogin.status != http.StatusOK {
+		t.Fatalf("Consumer login status = %d body=%s", consumerLogin.status, consumerLogin.body)
+	}
+	denied := h.do(http.MethodGet, "/api/v1/admin/checkout-settings", nil)
+	if denied.status != http.StatusForbidden {
+		t.Fatalf("consumer settings GET status = %d", denied.status)
 	}
 }
