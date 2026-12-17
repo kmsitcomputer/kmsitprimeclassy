@@ -23,7 +23,7 @@ export interface AddressSearchResult {
   type: string
 }
 
-/** Debounced checkout address suggestions from the configured Nominatim provider. */
+/** Debounced checkout address suggestions from the configured Photon provider. */
 export async function searchCheckoutAddress(query: string) {
   const { data } = await http.get<ApiEnvelope<AddressSearchResult[]>>('/checkout/address-search', { params: { q: query } })
   return data.data

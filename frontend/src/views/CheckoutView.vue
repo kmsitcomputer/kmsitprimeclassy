@@ -116,16 +116,27 @@ const destination = reactive({
 const locating = ref(false)
 const locationError = ref<string | null>(null)
 const addressSuggestions = ref<AddressSearchResult[]>([])
+const addressQuery = ref('')
 const searchingAddress = ref(false)
+const mapCenterLatitude = ref<number | null>(null)
+const mapCenterLongitude = ref<number | null>(null)
 let addressSearchTimer: ReturnType<typeof setTimeout> | undefined
 let addressSearchSeq = 0
+let autoAddressLine = ''
 
 function onAddressInput() {
   if (addressSearchTimer) clearTimeout(addressSearchTimer)
   const seq = ++addressSearchSeq
   destination.latitude = null
   destination.longitude = null
-  const query = destination.address_line.trim()
+  const regionContext = [
+    villages.value.find(item => item.id === destination.village_id)?.name,
+    districts.value.find(item => item.id === selectedDistrict.value)?.name,
+    regencies.value.find(item => item.id === selectedRegency.value)?.name,
+    provinces.value.find(item => item.id === selectedProvince.value)?.name,
+    'Indonesia',
+  ].filter(Boolean).join(', ')
+  const query = [addressQuery.value.trim(), regionContext].filter(Boolean).join(', ')
   addressSuggestions.value = []
   if (query.length < 3) { searchingAddress.value = false; return }
   searchingAddress.value = true
@@ -146,7 +157,11 @@ async function selectAddressSuggestion(result: AddressSearchResult) {
   if (addressSearchTimer) clearTimeout(addressSearchTimer)
   searchingAddress.value = false
   addressSuggestions.value = []
-  destination.address_line = result.display_name
+  addressQuery.value = result.display_name
+  mapCenterLatitude.value = null
+  mapCenterLongitude.value = null
+  if (!destination.address_line.trim() || destination.address_line === autoAddressLine) destination.address_line = result.display_name
+  autoAddressLine = result.display_name
   const lat = Number(result.lat), lng = Number(result.lon)
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return
   await onMapPicked({ lat, lng })
@@ -221,15 +236,18 @@ function useMyLocation() {
               selectedDistrict.value = destination.district_id = region.district_id
               destination.village_id = region.village_id
               destination.postal_code = region.postal_code ?? destination.postal_code
+              applyGeocodedStreet(region.address_line)
               await nextTick()
             } finally {
               applyingGpsRegion.value = false
             }
           }
         } else {
+          await clearGeocodedRegion()
           locationError.value = t('checkout.address.geolocationNoRegion')
         }
       } catch {
+        await clearGeocodedRegion()
         // geocode unavailable — coordinates are still set; keep manual selectors.
       } finally {
         locating.value = false
@@ -256,6 +274,7 @@ async function applyLocatedRegion(region: {
   district_id?: string | null
   village_id?: string | null
   postal_code?: string | null
+  address_line?: string | null
 }): Promise<void> {
   if (!region.province_id || !region.regency_id || !region.district_id || !region.village_id) return
   const [rg, dst, vil] = await Promise.all([
@@ -273,6 +292,32 @@ async function applyLocatedRegion(region: {
     selectedDistrict.value = destination.district_id = region.district_id
     destination.village_id = region.village_id
     destination.postal_code = region.postal_code ?? destination.postal_code
+    applyGeocodedStreet(region.address_line)
+    await nextTick()
+  } finally {
+    applyingGpsRegion.value = false
+  }
+}
+
+function applyGeocodedStreet(street?: string | null) {
+  if (!street) return
+  if (!destination.address_line.trim() || destination.address_line === autoAddressLine) {
+    destination.address_line = street
+  }
+  autoAddressLine = street
+}
+
+async function clearGeocodedRegion() {
+  applyingGpsRegion.value = true
+  try {
+    selectedProvince.value = destination.province_id = null
+    selectedRegency.value = destination.regency_id = null
+    selectedDistrict.value = destination.district_id = null
+    destination.village_id = null
+    destination.postal_code = null
+    regencies.value = []
+    districts.value = []
+    villages.value = []
     await nextTick()
   } finally {
     applyingGpsRegion.value = false
@@ -295,9 +340,11 @@ async function onMapPicked(picked: { lat: number; lng: number }) {
     } else {
       // Coordinates stay authoritative; the manual cascading selectors remain
       // fully usable (no fabricated administrative data).
+      await clearGeocodedRegion()
       locationError.value = t('checkout.address.geolocationNoRegion')
     }
   } catch {
+    await clearGeocodedRegion()
     // geocode unavailable — coordinates preserved, manual entry stays open.
   }
 }
@@ -317,6 +364,31 @@ const selectedProvince = ref<string | null>(null)
 const selectedRegency = ref<string | null>(null)
 const selectedDistrict = ref<string | null>(null)
 listProvinces().then((list) => (provinces.value = list))
+let regionMapSearchTimer: ReturnType<typeof setTimeout> | undefined
+let regionMapSearchSeq = 0
+
+watch([selectedProvince, selectedRegency, selectedDistrict, () => destination.village_id], () => {
+  if (regionMapSearchTimer) clearTimeout(regionMapSearchTimer)
+  const seq = ++regionMapSearchSeq
+  if (applyingGpsRegion.value || destination.latitude !== null || selectedSavedAddressId.value !== 'new') return
+  const context = [
+    villages.value.find(item => item.id === destination.village_id)?.name,
+    districts.value.find(item => item.id === selectedDistrict.value)?.name,
+    regencies.value.find(item => item.id === selectedRegency.value)?.name,
+    provinces.value.find(item => item.id === selectedProvince.value)?.name,
+    'Indonesia',
+  ].filter(Boolean).join(', ')
+  if (context.length < 3) return
+  regionMapSearchTimer = setTimeout(async () => {
+    try {
+      const results = await searchCheckoutAddress(context)
+      if (seq === regionMapSearchSeq && destination.latitude === null && results[0]) {
+        mapCenterLatitude.value = Number(results[0].lat)
+        mapCenterLongitude.value = Number(results[0].lon)
+      }
+    } catch { /* Keep the manual region selections and default map view usable. */ }
+  }, 600)
+})
 
 watch(selectedProvince, async (id) => {
   if (applyingGpsRegion.value) return
@@ -812,6 +884,19 @@ async function refreshOrderStatus() {
               <label class="mb-1 block text-sm font-medium text-stone-700 dark:text-stone-200">{{ t('checkout.address.phone') }}</label>
               <input v-model="destination.recipient_phone" type="tel" class="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950" />
             </div>
+            <div>
+              <label for="checkout-address-search" class="mb-1 block text-sm font-medium text-stone-700 dark:text-stone-200">Cari alamat atau nama jalan</label>
+              <div class="relative">
+                <input id="checkout-address-search" v-model="addressQuery" type="search" autocomplete="street-address" role="combobox" aria-autocomplete="list" aria-controls="checkout-address-suggestions" :aria-expanded="addressSuggestions.length > 0" @input="onAddressInput" @keydown.esc="addressSuggestions = []" class="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950" placeholder="Contoh: Jalan Sudirman" />
+                <p v-if="searchingAddress" class="mt-1 text-xs text-stone-400">Mencari alamat…</p>
+                <ul v-if="addressSuggestions.length" id="checkout-address-suggestions" role="listbox" class="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-xl border border-stone-200 bg-white shadow-lg dark:border-stone-700 dark:bg-stone-900">
+                  <li v-for="(result, index) in addressSuggestions" :key="`${result.lat}:${result.lon}:${index}`" role="option" :aria-selected="false">
+                    <button type="button" class="w-full px-3 py-2 text-left text-sm hover:bg-stone-50 dark:hover:bg-stone-800" @click="selectAddressSuggestion(result)">{{ result.display_name }}</button>
+                  </li>
+                </ul>
+              </div>
+              <p class="mt-1 text-xs text-stone-400">Saran Photon/OpenStreetMap mengikuti wilayah yang dipilih. Pilih hasil untuk mengarahkan pin; alamat lengkap tetap dapat diedit di bawah.</p>
+            </div>
             <!-- OpenFreeMap/MapLibre picker — a second way to set lat/lng alongside GPS. -->
             <p class="text-xs text-stone-500">
               GPS: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" class="underline">© OpenStreetMap contributors</a>
@@ -819,6 +904,8 @@ async function refreshOrderStatus() {
             <AddressMapPicker
               :latitude="destination.latitude"
               :longitude="destination.longitude"
+              :center-latitude="mapCenterLatitude"
+              :center-longitude="mapCenterLongitude"
               @picked="onMapPicked"
             />
           </template>
@@ -855,16 +942,7 @@ async function refreshOrderStatus() {
           <template v-if="selectedSavedAddressId === 'new'">
             <div>
               <label class="mb-1 block text-sm font-medium text-stone-700 dark:text-stone-200">{{ t('checkout.address.fullAddress') }}</label>
-              <div class="relative">
-                <textarea v-model="destination.address_line" rows="2" autocomplete="street-address" aria-autocomplete="list" aria-controls="checkout-address-suggestions" @input="onAddressInput" @keydown.esc="addressSuggestions = []" class="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950" />
-                <p v-if="searchingAddress" class="mt-1 text-xs text-stone-400">Mencari alamat…</p>
-                <ul v-if="addressSuggestions.length" id="checkout-address-suggestions" role="listbox" class="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-xl border border-stone-200 bg-white shadow-lg dark:border-stone-700 dark:bg-stone-900">
-                  <li v-for="(result, index) in addressSuggestions" :key="`${result.lat}:${result.lon}:${index}`" role="option" aria-selected="false">
-                    <button type="button" class="w-full px-3 py-2 text-left text-sm hover:bg-stone-50 dark:hover:bg-stone-800" @click="selectAddressSuggestion(result)">{{ result.display_name }}</button>
-                  </li>
-                </ul>
-              </div>
-              <p class="mt-1 text-xs text-stone-400">Saran alamat dari OpenStreetMap. Pilih saran untuk menandai titik di peta; koordinat dapat disesuaikan dengan menggeser peta.</p>
+              <textarea v-model="destination.address_line" rows="3" autocomplete="street-address" class="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950" placeholder="Nomor rumah, RT/RW, blok, patokan" />
             </div>
 
             <div v-if="destination.latitude !== null" class="grid grid-cols-2 gap-3">

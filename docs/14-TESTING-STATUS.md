@@ -26,16 +26,38 @@ account and isolated test data. Record unavailable browser tooling as skipped wi
 
 ## Checkout address autocomplete follow-up — 2026-12-18
 
-- Added debounced address suggestions through the already configured Nominatim provider and selection that
-  updates address text, coordinates, and the existing MapLibre pin. Search and reverse requests share a
-  one-request-per-second provider pacer; browser requests are throttled and the query is restricted to Indonesia.
+- Added debounced Photon address suggestions; selection updates coordinates and the existing MapLibre pin.
+  Search queries include manually selected administrative region names, and manual region selection biases the
+  map via Photon results. Search uses a 10-minute bounded in-memory cache, one-request-per-second provider
+  pacing, and a browser-facing rate limit. Nominatim remains limited to reverse-geocoding.
 - Restored registration of the existing reverse-geocode endpoint, which the frontend already called but the
   Go router did not expose.
-- Verification: `bash tools/parity/run_go_tests.sh --no-seed` — PASS (all backend packages); focused checkout
-  API tests — PASS; frontend type-check — PASS; checkout/map/API focused tests — PASS (3 files, 6 tests);
-  Vite/PWA build — PASS (existing large MapLibre chunk warning). DEV endpoint returned five real Jakarta address
-  suggestions with coordinates; the rebuilt SPA contains the new checkout bundle. No production changes or data
-  were made.
+- `bash tools/parity/run_go_tests.sh --no-seed` — PASS (all Go packages, `primeclassy_testing`); `go vet` PASS.
+- Frontend full run — PASS: 67 files / 503 tests; `npm run type-check`, Vite/PWA build, Nuxt typecheck/build,
+  Oxlint all PASS. ESLint has 0 errors and one existing unused-disable warning at `src-pwa/sw.js:19`.
+  Checkout/map focused run — PASS: 3 files / 6 tests, type-check and Vite/PWA build PASS.
+- Rebuilt DEV API and SPA. Direct API request inside the running API container returned HTTP 200 with five real
+  Photon results for `Jalan Sudirman Jakarta`, each with valid coordinates. No test data was written to DEV.
+- Actual Chromium browser test on DEV used browser-only auth/cart/checkout fixtures and did not submit an order.
+  It loaded the checkout SPA, queried the real Photon-backed API, selected “Jalan Kendal Sudirman”, moved the
+  MapLibre marker to `-6.2024081, 106.8234493`, and rendered OpenFreeMap Liberty tiles. The browser supplied a
+  test GPS position; the reverse-geocode response did not match a master region and the UI kept region selectors
+  available for manual correction. Console errors: 0; failed network requests: 0. Screenshot:
+  `/tmp/primeclassy-checkout-autocomplete.png` (captured 2026-12-18; no credentials or persisted customer data).
+- Browser/plugin discovery: no browser-driver plugin/tool is connected in this session. SafariDriver is installed,
+  but its WebDriver session creation timed out; Chromium via the available Playwright container completed the
+  browser verification. The browser session used route fixtures for identity/cart/checkout steps, so authenticated
+  account, payment and saved-customer workflows were not browser-tested in this pass.
+- No production deployment or mutation was performed for this autocomplete follow-up.
+
+## Photon checkout autocomplete — browser evidence
+
+- Screenshot evidence: `/tmp/primeclassy-checkout-autocomplete.png`. Browser network log from the run recorded
+  successful Photon API and OpenFreeMap style, sprite, font and vector-tile responses (HTTP 200), with no blocked
+  CSP/CORS requests or API-key errors. Browser console and failed-request lists were empty.
+- Browser action sequence: open DEV checkout using in-memory route fixtures → enter `Jalan Sudirman Jakarta` →
+  wait for debounced suggestions → select Photon result → verify selected address, coordinates and map marker →
+  grant browser test geolocation → verify coordinates update and unmatched region remains manually editable.
 
 Test commands and verified evidence for the Go-only backend and Vue/Nuxt frontend. Run tests only against isolated `*_test` / `*_testing` databases. Production and the imported `primeclassy_go_local` snapshot are not test targets.
 

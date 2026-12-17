@@ -43,6 +43,18 @@ Integrasi eksternal yang terdefinisi di repository. Kredensial tidak pernah dica
 
 - Tombol "Gunakan Lokasi Saya" di checkout (`POST /checkout/geocode`) → koordinat → alamat terdekat → cocokkan master wilayah. Default Human-approved.
 
+## 5a. Photon — checkout address autocomplete
+
+- `GET /checkout/address-search?q=...` uses Photon (`GEOCODE_SEARCH_PROVIDER=photon`, default; optional
+  `GEOCODE_SEARCH_BASE_URL`, default `https://photon.komoot.io`) for typed address suggestions. Public
+  Nominatim is never used for autocomplete.
+- The UI debounces requests; the Go API caches normalized searches for 10 minutes (bounded in memory), paces
+  provider requests to one per second per API process, and applies a request throttle. Photon failures return an
+  empty suggestion list so manual address entry and the MapLibre picker continue to work.
+- Search includes selected administrative region names and Indonesia, and a region-only search recenters the map
+  without assigning a pin. Photon demo service is intended for reasonable/occasional use and has no availability
+  guarantee; production-scale volume requires a separately operated Photon instance/provider.
+
 ## 6. Google Sheets — one-way export
 
 - 17 dataset terdaftar (`DatasetRegistry`): products, stock, transactions, transaction_items, order_initial_transactions, order_payment_positions, sales, korsal, courier_deliveries, sales_fees, courier_fees, korsal_fees, payment_status, refunds, additional_payments, transaction_report, financial_summary.
