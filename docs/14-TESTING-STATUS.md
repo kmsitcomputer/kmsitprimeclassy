@@ -104,6 +104,10 @@ account and isolated test data. Record unavailable browser tooling as skipped wi
   authenticated production reverse-geocode endpoint itself was not called in that browser session; its exact
   missing-province behavior is covered by the isolated test-database integration test above. Screenshot:
   `/tmp/primeclassy-production-region-autocomplete.png`.
+- Read-only production master lookup using the actual reverse labels `village=Menteng`, `district=Menteng`,
+  `regency=Jakarta Pusat`, and no province returned exactly one canonical chain:
+  Daerah Khusus Ibukota Jakarta → Kota Jakarta Pusat → Menteng → Menteng. This confirms the repaired matcher finds
+  a unique production master result for the real previously failing city case without changing production data.
 
 Test commands and verified evidence for the Go-only backend and Vue/Nuxt frontend. Run tests only against isolated `*_test` / `*_testing` databases. Production and the imported `primeclassy_go_local` snapshot are not test targets.
 
