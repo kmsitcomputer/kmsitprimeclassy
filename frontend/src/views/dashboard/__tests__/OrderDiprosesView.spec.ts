@@ -23,6 +23,7 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
 const api = vi.hoisted(() => ({ listWarehouseDiprosesOrders: vi.fn(), getWarehouseStockRequestByOrder: vi.fn(), submitWarehouseHandover: vi.fn() }))
 vi.mock('@/api/warehouseFulfillment', () => ({ ...api }))
+vi.mock('@/api/orders', () => ({ listOrderRegionOptions: vi.fn().mockResolvedValue({ provinces: [], regencies: [], districts: [], villages: [] }) }))
 
 import OrderDiprosesView from '../OrderDiprosesView.vue'
 
@@ -176,10 +177,23 @@ describe('OrderDiprosesView handover', () => {
     it('defaults to the Koordinator requests and can show every order', async () => {
       const w = mount(OrderDiprosesView, { global: { stubs } })
       await flushPromises()
-      expect(api.listWarehouseDiprosesOrders).toHaveBeenLastCalledWith(1, true)
+      expect(api.listWarehouseDiprosesOrders).toHaveBeenLastCalledWith(1, true, { search: '', status: '', delivery_date: '', province_id: '', regency_id: '', district_id: '', village_id: '' })
       await w.get('[data-testid="filter-all"]').trigger('click')
       await flushPromises()
-      expect(api.listWarehouseDiprosesOrders).toHaveBeenLastCalledWith(1, false)
+      expect(api.listWarehouseDiprosesOrders).toHaveBeenLastCalledWith(1, false, { search: '', status: '', delivery_date: '', province_id: '', regency_id: '', district_id: '', village_id: '' })
+    })
+
+    it('applies order search, delivery date and region filters without leaving the queue scope', async () => {
+      const w = mount(OrderDiprosesView, { global: { stubs } })
+      await flushPromises()
+      await w.get('[aria-label="Cari no. order atau penerima"]').setValue('ORD-7')
+      await w.get('[aria-label="Filter status order"]').setValue('diproses')
+      await w.get('input[type="date"]').setValue('2026-12-18')
+      await w.get('[data-testid="warehouse-order-filters"]').trigger('submit')
+      await flushPromises()
+      expect(api.listWarehouseDiprosesOrders).toHaveBeenLastCalledWith(1, true, {
+        search: 'ORD-7', status: 'diproses', delivery_date: '2026-12-18', province_id: '', regency_id: '', district_id: '', village_id: '',
+      })
     })
 
     it('reports a handover that waits for the Koordinator receipt', async () => {

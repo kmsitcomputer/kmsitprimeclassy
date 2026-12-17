@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kmsitcomputer/primeclassy-go/internal/httpx"
@@ -12,6 +13,44 @@ import (
 	"github.com/kmsitcomputer/primeclassy-go/internal/media"
 	"github.com/kmsitcomputer/primeclassy-go/internal/orders"
 )
+
+// warehouseOrderFilterSQL creates only narrowing predicates; it cannot replace the queue scope.
+func warehouseOrderFilterSQL(r *http.Request) (string, []any) {
+	var where string
+	args := []any{}
+	// These are the non-financial order filters available to warehouse staff. They only
+	// narrow the existing warehouse queue; the status, branch and delivery exclusions above
+	// remain authoritative and cannot be overridden by query parameters.
+	if search := strings.TrimSpace(httpx.QueryString(r, "search")); search != "" {
+		if len(search) > 100 {
+			search = search[:100]
+		}
+		search = strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(search)
+		where += ` AND (o.order_no LIKE ? OR o.recipient_name_snapshot LIKE ?)`
+		args = append(args, "%"+search+"%", "%"+search+"%")
+	}
+	for _, filter := range []struct{ query, column string }{
+		{"delivery_date", "i.requested_delivery_date"},
+		{"province_id", "o.province_id"},
+		{"regency_id", "o.regency_id"},
+		{"district_id", "o.district_id"},
+		{"village_id", "o.village_id"},
+	} {
+		if value := strings.TrimSpace(httpx.QueryString(r, filter.query)); value != "" {
+			if filter.query == "delivery_date" {
+				where += ` AND EXISTS (SELECT 1 FROM order_items i WHERE i.order_id=o.id AND ` + filter.column + `=?)`
+			} else {
+				where += ` AND ` + filter.column + `=?`
+			}
+			args = append(args, value)
+		}
+	}
+	if status := httpx.QueryString(r, "status"); status == "diproses" || status == "dikirim" {
+		where += ` AND o.status=?`
+		args = append(args, status)
+	}
+	return where, args
+}
 
 // handleWarehouseOrdersDiproses ports WarehouseOrderController::diproses. Keep the branch, status,
 // courier/self-delivery visibility predicates in SQL so direct client filters cannot widen the queue.
@@ -52,6 +91,9 @@ func (s *Server) handleWarehouseOrdersDiproses(w http.ResponseWriter, r *http.Re
 		base += ` AND EXISTS (SELECT 1 FROM stock_requests rq WHERE rq.order_id = o.id
 			AND rq.coordinator_requested_at IS NOT NULL AND rq.status IN ('pending','partial'))`
 	}
+	filterSQL, filterArgs := warehouseOrderFilterSQL(r)
+	base += filterSQL
+	args = append(args, filterArgs...)
 	var total int
 	if err := s.database.QueryRowContext(ctx, `SELECT COUNT(*) FROM orders o WHERE `+base, args...).Scan(&total); err != nil {
 		writeError(w, r, err)

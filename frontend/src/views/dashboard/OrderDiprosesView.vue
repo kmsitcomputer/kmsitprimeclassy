@@ -9,6 +9,7 @@ import { listWarehouseDiprosesOrders, getWarehouseStockRequestByOrder, submitWar
 import { ApiError } from '@/api/client'
 import { formatApiError } from '@/utils/apiError'
 import { formatDate, orderStatusLabel } from '@/utils/format'
+import { listOrderRegionOptions, type OrderListFilters, type OrderRegionOptions } from '@/api/orders'
 
 /**
  * IMP-001 UAT remediation (Gap 2) — Gudang's "Order Diproses" work queue.
@@ -28,6 +29,8 @@ const orders = ref<Awaited<ReturnType<typeof listWarehouseDiprosesOrders>>['orde
 const meta = ref<{ current_page: number; last_page: number; total: number; requested_total?: number }>({ current_page: 1, last_page: 1, total: 0 })
 /** Default: what the Koordinator Kurir asked for. The Gudang can still switch to every order in the queue. */
 const filter = ref<'requested' | 'all'>('requested')
+const filters = ref<Pick<OrderListFilters, 'search' | 'status' | 'delivery_date' | 'province_id' | 'regency_id' | 'district_id' | 'village_id'>>({ search: '', status: '', delivery_date: '', province_id: '', regency_id: '', district_id: '', village_id: '' })
+const regionOptions = ref<OrderRegionOptions>({ provinces: [], regencies: [], districts: [], villages: [] })
 const loading = ref(true)
 const errorMessage = ref('')
 const successMessage = ref('')
@@ -52,7 +55,7 @@ async function load(page = 1) {
   loading.value = true
   errorMessage.value = ''
   try {
-    const result = await listWarehouseDiprosesOrders(page, filter.value === 'requested')
+    const result = await listWarehouseDiprosesOrders(page, filter.value === 'requested', filters.value)
     orders.value = result.orders
     meta.value = result.meta
   } catch (e) {
@@ -60,6 +63,23 @@ async function load(page = 1) {
   } finally {
     loading.value = false
   }
+}
+
+async function loadRegions() {
+  try {
+    regionOptions.value = await listOrderRegionOptions(filters.value)
+  } catch {
+    regionOptions.value = { provinces: [], regencies: [], districts: [], villages: [] }
+  }
+}
+
+function onProvinceChange() { filters.value.regency_id = ''; filters.value.district_id = ''; filters.value.village_id = ''; void loadRegions() }
+function onRegencyChange() { filters.value.district_id = ''; filters.value.village_id = ''; void loadRegions() }
+function onDistrictChange() { filters.value.village_id = ''; void loadRegions() }
+function resetFilters() {
+  filters.value = { search: '', status: '', delivery_date: '', province_id: '', regency_id: '', district_id: '', village_id: '' }
+  void loadRegions()
+  void load(1)
 }
 
 async function openOrder(orderId: number) {
@@ -211,7 +231,7 @@ function onPage(d: number) {
   void load(next)
 }
 
-onMounted(() => load())
+onMounted(() => { void load(); void loadRegions() })
 </script>
 
 <template>
@@ -245,6 +265,32 @@ onMounted(() => load())
         Semua order diproses
       </button>
     </div>
+
+    <form class="mb-4 grid gap-2 rounded-xl border border-stone-200 bg-white p-3 text-xs sm:grid-cols-3 dark:border-stone-800 dark:bg-stone-900" data-testid="warehouse-order-filters" @submit.prevent="load(1)">
+      <input v-model="filters.search" type="search" placeholder="Cari no. order / penerima" aria-label="Cari no. order atau penerima" class="rounded-lg border border-stone-200 bg-white px-2 py-1.5 dark:border-stone-700 dark:bg-stone-950" />
+      <select v-model="filters.status" aria-label="Filter status order" class="rounded-lg border border-stone-200 bg-white px-2 py-1.5 dark:border-stone-700 dark:bg-stone-950">
+        <option value="">Status order: semua</option><option value="diproses">Diproses</option><option value="dikirim">Dikirim</option>
+      </select>
+      <label class="flex flex-col gap-1 text-stone-600 dark:text-stone-300">Tanggal kirim
+        <input v-model="filters.delivery_date" type="date" class="rounded-lg border border-stone-200 bg-white px-2 py-1.5 dark:border-stone-700 dark:bg-stone-950" />
+      </label>
+      <select v-model="filters.province_id" aria-label="Filter provinsi" class="rounded-lg border border-stone-200 bg-white px-2 py-1.5 dark:border-stone-700 dark:bg-stone-950" @change="onProvinceChange">
+        <option value="">Provinsi: semua</option><option v-for="o in regionOptions.provinces" :key="o.id" :value="o.id">{{ o.name }}</option>
+      </select>
+      <select v-model="filters.regency_id" aria-label="Filter kabupaten atau kota" :disabled="!filters.province_id" class="rounded-lg border border-stone-200 bg-white px-2 py-1.5 disabled:opacity-50 dark:border-stone-700 dark:bg-stone-950" @change="onRegencyChange">
+        <option value="">Kab/Kota: semua</option><option v-for="o in regionOptions.regencies" :key="o.id" :value="o.id">{{ o.name }}</option>
+      </select>
+      <select v-model="filters.district_id" aria-label="Filter kecamatan" :disabled="!filters.regency_id" class="rounded-lg border border-stone-200 bg-white px-2 py-1.5 disabled:opacity-50 dark:border-stone-700 dark:bg-stone-950" @change="onDistrictChange">
+        <option value="">Kecamatan: semua</option><option v-for="o in regionOptions.districts" :key="o.id" :value="o.id">{{ o.name }}</option>
+      </select>
+      <select v-model="filters.village_id" aria-label="Filter kelurahan" :disabled="!filters.district_id" class="rounded-lg border border-stone-200 bg-white px-2 py-1.5 disabled:opacity-50 dark:border-stone-700 dark:bg-stone-950">
+        <option value="">Kelurahan: semua</option><option v-for="o in regionOptions.villages" :key="o.id" :value="o.id">{{ o.name }}</option>
+      </select>
+      <div class="flex gap-2 sm:col-span-3">
+        <button type="submit" class="rounded-lg bg-brand-600 px-3 py-1.5 font-medium text-white">Terapkan filter</button>
+        <button type="button" class="rounded-lg bg-stone-100 px-3 py-1.5 text-stone-700 dark:bg-stone-800 dark:text-stone-200" @click="resetFilters">Reset</button>
+      </div>
+    </form>
 
     <div v-if="loading" class="space-y-3">
       <div v-for="i in 3" :key="i" class="h-20 animate-pulse rounded-2xl bg-stone-100 dark:bg-stone-800" />

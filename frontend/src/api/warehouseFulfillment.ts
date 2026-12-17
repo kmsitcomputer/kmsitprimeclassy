@@ -2,6 +2,7 @@ import { http } from './client'
 import { uploadConfig } from './payments'
 import type { ApiEnvelope } from './client'
 import type { Order, PaginationMeta } from './types'
+import type { OrderListFilters } from './orders'
 import { secureUuid } from '@/utils/uuid'
 
 /**
@@ -34,9 +35,9 @@ export interface QueueFulfillmentRequest {
 export type QueueOrder = Order & { fulfillment_request?: QueueFulfillmentRequest | null }
 
 /** Server-side scoped: status === 'diproses' AND no courier assigned yet. `requestedOnly` = only what the Koordinator asked for. */
-export async function listWarehouseDiprosesOrders(page = 1, requestedOnly = false) {
+export async function listWarehouseDiprosesOrders(page = 1, requestedOnly = false, filters: Pick<OrderListFilters, 'search' | 'status' | 'delivery_date' | 'province_id' | 'regency_id' | 'district_id' | 'village_id'> = {}) {
   const { data } = await http.get<ApiEnvelope<QueueOrder[]>>('/warehouse/orders/diproses', {
-    params: { page, ...(requestedOnly ? { requested: 1 } : {}) },
+    params: { page, ...filters, ...(requestedOnly ? { requested: 1 } : {}) },
   })
   return { orders: data.data, meta: data.meta as unknown as PaginationMeta & { requested_total?: number } }
 }
