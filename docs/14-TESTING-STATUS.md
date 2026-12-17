@@ -22,7 +22,8 @@ account and isolated test data. Record unavailable browser tooling as skipped wi
   the SPA image contains the checkout and checkout-settings bundles; admin settings endpoint returns HTTP 401
   without authentication. No test users or customer/order data were created in DEV.
 - Actual authenticated Safari role verification remains unavailable: SafariDriver session creation timed out,
-  and no valid DEV test account is present. Production was not changed; no production customer/order data was used.
+  and no valid DEV test account is present. At this initial verification checkpoint production had not changed;
+  the later checkout-region deployment is documented below and used no production customer/order data.
 
 ## Checkout address autocomplete follow-up — 2026-12-18
 
@@ -48,7 +49,8 @@ account and isolated test data. Record unavailable browser tooling as skipped wi
   but its WebDriver session creation timed out; Chromium via the available Playwright container completed the
   browser verification. The browser session used route fixtures for identity/cart/checkout steps, so authenticated
   account, payment and saved-customer workflows were not browser-tested in this pass.
-- No production deployment or mutation was performed for this autocomplete follow-up.
+- At the end of this initial autocomplete verification production had not changed. The later combined checkout
+  autocomplete/region deployment is documented below.
 
 ## Photon checkout autocomplete — browser evidence
 
