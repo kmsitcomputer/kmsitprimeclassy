@@ -463,8 +463,9 @@ func (q *Quoter) loadProduct(ctx context.Context, id int64) (*ProductRow, error)
 		weight    sql.NullInt64
 		sku       sql.NullString
 	)
-	err := q.Database.QueryRowContext(ctx, `SELECT id, name, has_variations, CAST(base_price AS CHAR), weight_grams, sku
-		FROM products WHERE id = ? AND status = 'active' AND deleted_at IS NULL`, id).
+	err := q.Database.QueryRowContext(ctx, `SELECT p.id, p.name, p.has_variations, CAST(p.base_price AS CHAR), p.weight_grams,
+		COALESCE(NULLIF(p.sku,''),(SELECT cs.sku FROM catalog_skus cs WHERE cs.owner_type='product' AND cs.owner_id=p.id))
+		FROM products p WHERE p.id = ? AND p.status = 'active' AND p.deleted_at IS NULL`, id).
 		Scan(&p.ID, &p.Name, &has, &basePrice, &weight, &sku)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -491,8 +492,9 @@ func (q *Quoter) loadVariation(ctx context.Context, productID, variationID int64
 		weight sql.NullInt64
 		sku    sql.NullString
 	)
-	err := q.Database.QueryRowContext(ctx, `SELECT id, product_id, CAST(price AS CHAR), weight_grams, sku
-		FROM product_variations WHERE id = ? AND product_id = ? AND is_active = 1`, variationID, productID).
+	err := q.Database.QueryRowContext(ctx, `SELECT v.id, v.product_id, CAST(v.price AS CHAR), v.weight_grams,
+		COALESCE(NULLIF(v.sku,''),(SELECT cs.sku FROM catalog_skus cs WHERE cs.owner_type='variant' AND cs.owner_id=v.id))
+		FROM product_variations v WHERE v.id = ? AND v.product_id = ? AND v.is_active = 1`, variationID, productID).
 		Scan(&v.ID, &v.ProductID, &price, &weight, &sku)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

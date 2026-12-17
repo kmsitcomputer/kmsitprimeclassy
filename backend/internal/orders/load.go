@@ -144,7 +144,11 @@ func (s *Service) loadOrder(ctx context.Context, orderID, paymentTxnID int64) (*
 
 func (s *Service) loadItems(ctx context.Context, orderID int64) ([]Item, error) {
 	rows, err := s.Database.QueryContext(ctx, `SELECT i.id, i.product_id, i.product_variation_id, i.stock_source, i.sub_location_id,
-			i.product_name_snapshot, i.variation_label_snapshot, i.sku_snapshot,
+			i.product_name_snapshot, i.variation_label_snapshot,
+			COALESCE(NULLIF(i.sku_snapshot,''), CASE
+				WHEN i.product_variation_id IS NOT NULL THEN (SELECT cs.sku FROM catalog_skus cs WHERE cs.owner_type='variant' AND cs.owner_id=i.product_variation_id)
+				ELSE (SELECT cs.sku FROM catalog_skus cs WHERE cs.owner_type='product' AND cs.owner_id=i.product_id)
+			END) AS sku,
 			CAST(i.unit_price_snapshot AS CHAR), CAST(i.agent_fee_amount AS CHAR), CAST(i.sales_fee_amount AS CHAR),
 			CAST(i.courier_fee_amount AS CHAR), CAST(i.subtotal_snapshot AS CHAR),
 			i.original_quantity, i.fulfilled_quantity, i.cancelled_quantity, i.returned_quantity, i.refund_quantity,
