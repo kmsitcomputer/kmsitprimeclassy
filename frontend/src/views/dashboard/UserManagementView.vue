@@ -151,9 +151,9 @@ const reassignTargetId = ref<number | null>(null)
 const reassignError = ref('')
 const reassigning = ref(false)
 
-// Candidate selector is bounded and server-filtered (never page-1 only, never the whole table):
-// at most CANDIDATE_LIMIT rows per target role, narrowed by a debounced server-side search.
-const CANDIDATE_LIMIT = 20
+// Candidate selector is server-filtered and loads every page for the target roles in this branch.
+// Search remains available to make large networks practical without silently hiding valid targets.
+const CANDIDATE_PAGE_SIZE = 100
 const candidateSearch = ref('')
 const candidateTotal = ref(0)
 const candidatesLoading = ref(false)
@@ -166,15 +166,28 @@ async function loadCandidates() {
   const seq = ++candidateSeq
   candidatesLoading.value = true
   try {
-    const targetRoles = isSalesSeller(user) ? ['korsal'] : ['sales', 'sales-kurir-sub']
-    const pages = await Promise.all(
-      targetRoles.map((role) =>
-        listUsers(1, { role, agent_id: user.agent_id ?? undefined, status: 'active', search: candidateSearch.value.trim() || undefined, per_page: CANDIDATE_LIMIT }),
-      ),
-    )
+    const targetRoles = isSalesSeller(user) ? ['korsal', 'korsal-kurir-sub'] : ['sales', 'sales-kurir-sub']
+    const pages = await Promise.all(targetRoles.map(async (role) => {
+      const candidates: AuthUser[] = []
+      let page = 1
+      let lastPage = 1
+      do {
+        const result = await listUsers(page, {
+          role,
+          agent_id: user.agent_id ?? undefined,
+          status: 'active',
+          search: candidateSearch.value.trim() || undefined,
+          per_page: CANDIDATE_PAGE_SIZE,
+        })
+        candidates.push(...result.users)
+        lastPage = result.meta.last_page
+        page++
+      } while (page <= lastPage)
+      return { candidates, total: candidates.length }
+    }))
     if (seq !== candidateSeq) return
-    reassignCandidates.value = pages.flatMap((p) => p.users).filter((c) => c.id !== user.id)
-    candidateTotal.value = pages.reduce((sum, p) => sum + p.meta.total, 0)
+    reassignCandidates.value = pages.flatMap((p) => p.candidates).filter((c) => c.id !== user.id)
+    candidateTotal.value = reassignCandidates.value.length
   } catch (e) {
     if (seq !== candidateSeq) return
     reassignError.value = e instanceof ApiError ? formatApiError(e) : 'Gagal memuat kandidat.'

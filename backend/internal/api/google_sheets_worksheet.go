@@ -16,7 +16,7 @@ func (s *Server) sheetsWorksheetQuery(ctx context.Context, agentID sql.NullInt64
 	query := `SELECT i.id AS no,o.order_no AS invoice_no,DATE_FORMAT(o.created_at,'%d/%m/%Y') AS order_date,
 		agent_users.name AS agent_name,` + korsalName + ` AS korsal_name,` + salesName + ` AS sales_name,
 		sales_users.phone AS sales_phone,COALESCE(NULLIF(o.recipient_name_snapshot,''),customers.name,'-') AS customer_name,
-		customers.phone AS customer_phone,o.address_snapshot AS customer_address,COALESCE(NULLIF(i.sku_snapshot,''),'-') AS sku,
+		customers.phone AS customer_phone,o.address_snapshot AS customer_address,` + sheetsItemSKUExpression() + ` AS sku,
 		CASE WHEN i.variation_label_snapshot IS NULL OR i.variation_label_snapshot='' THEN i.product_name_snapshot ELSE CONCAT(i.product_name_snapshot,' - ',i.variation_label_snapshot) END AS product_name,
 		pc.name AS category_name,i.unit_price_snapshot+0 AS unit_price,i.fulfilled_quantity+0 AS quantity,i.subtotal_snapshot+0 AS line_total,
 		CASE WHEN ` + first + ` THEN o.shipping_fee_amount+0 ELSE NULL END AS shipping_fee,
@@ -44,7 +44,8 @@ func (s *Server) sheetsWorksheetQuery(ctx context.Context, agentID sql.NullInt64
 		LEFT JOIN users customers ON customers.id=o.konsumen_id LEFT JOIN roles customer_roles ON customer_roles.id=customers.role_id
 		LEFT JOIN users sales_users ON sales_users.id=o.sales_id LEFT JOIN users korsal_users ON korsal_users.id=o.korsal_id
 		LEFT JOIN users agent_users ON agent_users.id=o.agent_id LEFT JOIN payment_methods pm ON pm.id=o.payment_method_id
-		LEFT JOIN products pr ON pr.id=i.product_id LEFT JOIN product_categories pc ON pc.id=pr.category_id
+		LEFT JOIN products pr ON pr.id=i.product_id LEFT JOIN product_variations pv ON pv.id=i.product_variation_id
+		LEFT JOIN product_categories pc ON pc.id=pr.category_id
 		LEFT JOIN shipments sh ON sh.id=i.shipment_id LEFT JOIN couriers c ON c.id=sh.courier_id
 		LEFT JOIN users courier_users ON courier_users.id=c.user_id
 		LEFT JOIN users self_delivered_users ON self_delivered_users.id=sh.self_delivered_by_user_id WHERE 1=1`
@@ -97,6 +98,13 @@ func (s *Server) sheetsWorksheetQuery(ctx context.Context, agentID sql.NullInt64
 		out = append(out, item)
 	}
 	return out, rows.Err()
+}
+
+// Laporan C's Kode Kue is the SKU of the sold catalog item: variation SKU when
+// a variation was selected, otherwise the product SKU. Keep the order snapshot
+// as a fallback for legacy rows whose catalog record is no longer available.
+func sheetsItemSKUExpression() string {
+	return `COALESCE(NULLIF(pv.sku,''),NULLIF(pr.sku,''),NULLIF(i.sku_snapshot,''),'-')`
 }
 
 func sheetsPeriodBounds(filters map[string]any, now time.Time) (*string, *string) {

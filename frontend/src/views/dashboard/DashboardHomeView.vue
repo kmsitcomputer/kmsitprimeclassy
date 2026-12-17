@@ -128,6 +128,7 @@ const savedNetworkFilters = readNetworkTransactionFilters()
 
 type ChartPoint = { date: string; order_count: number; quantity_sold: number; total_amount: number | null; paid_amount: number | null; outstanding_amount: number | null }
 const series = ref<ChartPoint[] | null>(null)
+const lifetimeTotals = ref<{ order_count: number; quantity_sold: number } | null>(null)
 const chartFinancial = ref(false)
 const chartPeriod = ref<'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom'>('daily')
 const chartFrom = ref(savedNetworkFilters.from || isoDaysAgo(13))
@@ -160,7 +161,11 @@ async function loadChart() {
   chartLoading.value = true
   const range = chartDateRange()
   const filters = { ...range, status: txStatus.value || undefined, agent_id: R.value === 'super_admin' ? txAgentId.value : undefined }
-  const jobs: Promise<unknown>[] = [getNetworkTransactionSeries(filters).then((result) => { series.value = result.series; chartFinancial.value = result.financial }).catch(() => { series.value = null })]
+  const jobs: Promise<unknown>[] = [getNetworkTransactionSeries(filters).then((result) => {
+    series.value = result.series
+    lifetimeTotals.value = result.lifetime_totals
+    chartFinancial.value = result.financial
+  }).catch(() => { series.value = null; lifetimeTotals.value = null })]
   if (hasTx.value) jobs.push(getNetworkTransactions(filters).then((report) => { networkTransactions.value = report }).catch(() => { networkTransactions.value = null }))
   try { await Promise.all(jobs) } finally { chartLoading.value = false }
 }
@@ -214,7 +219,7 @@ const chartDatasets = computed(() => [
   ] : []),
   { label: 'Jumlah Order', values: chartPoints.value.map((p) => p.order_count) },
 ])
-const chartQuantitySold = computed(() => chartPoints.value.reduce((total, point) => total + point.quantity_sold, 0))
+const chartQuantitySold = computed(() => lifetimeTotals.value?.quantity_sold ?? null)
 
 const R = computed(() => role.value)
 const hasSummary = computed(() => ['super_admin', 'agen', 'admin', 'korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub'].includes(R.value))
@@ -365,21 +370,18 @@ const kpiCards = computed<KpiCard[]>(() => {
     case 'super_admin':
       return [
         { label: 'Total Nilai Transaksi', value: rp(f?.total_amount), hint: 'Nilai seluruh order dalam cakupan akses Anda' },
-        { label: 'Total Order', value: num(s?.total_orders), hint: 'Ringkasan dashboard' },
         { label: 'Total Diterima (Termasuk DP)', value: rp(f?.total_received), hint: 'Pembayaran konsumen yang tercatat' },
         { label: 'Total Refund', value: rp(f?.total_refunds), hint: 'Refund tercatat pada laporan keuangan' },
       ]
     case 'agen':
       return [
         { label: 'Total Nilai Transaksi', value: rp(f?.total_amount), hint: 'Nilai seluruh order dalam cakupan cabang' },
-        { label: 'Total Order', value: num(s?.total_orders), hint: 'Ringkasan cabang' },
         { label: 'Jumlah Sales Aktif', value: num(s?.total_sales), hint: 'Jumlah akun Sales aktif di cabang' },
         { label: 'Komisi Pribadi Agen', value: rp(kpis.value?.own_fee?.total), hint: 'Fee pribadi Agen: pending + disetujui + dibayar (reversed tidak dihitung)' },
       ]
     case 'admin':
       return [
         { label: 'Total Nilai Transaksi', value: rp(f?.total_amount), hint: 'Nilai seluruh order dalam cakupan cabang' },
-        { label: 'Total Order', value: num(s?.total_orders), hint: 'Ringkasan cabang' },
         { label: 'Belum Ditugaskan', value: num(dispatchQueue.value), hint: 'Antrean dispatch' },
         { label: 'Retur Tertunda', value: num(returnsAwaitingReview.value), hint: 'Retur menunggu review Admin' },
       ]
@@ -414,14 +416,12 @@ const kpiCards = computed<KpiCard[]>(() => {
     case 'korsal':
       return [
         { label: 'Total Transaksi (Lunas)', value: rp(s?.total_revenue), hint: 'Ringkasan tim untuk order berstatus lunas' },
-        { label: 'Total Order', value: num(s?.total_orders), hint: 'Ringkasan tim' },
         { label: 'Sales Tim', value: num(s?.total_sales), hint: 'Ringkasan tim' },
         { label: 'Komisi Tim', value: rp(kpis.value?.team_commissions?.totals.total), hint: 'Fee Sales per anggota (rincian di bawah) — bukan fee Korsal' },
       ]
     case 'sales':
       return [
         { label: 'Customer Saya', value: num(salesCustomersTotal.value), hint: 'Konsumen saya' },
-        { label: 'Total Order', value: num(s?.total_orders), hint: 'Ringkasan' },
         {
           label: 'Perlu Tindakan',
           value: kpis.value?.follow_ups ? String(kpis.value.follow_ups.due_today + kpis.value.follow_ups.overdue) : null,
@@ -432,7 +432,6 @@ const kpiCards = computed<KpiCard[]>(() => {
     case 'sales-kurir-sub':
       return [
         { label: 'Customer Saya', value: num(salesCustomersTotal.value), hint: 'Konsumen saya' },
-        { label: 'Total Order', value: num(s?.total_orders), hint: 'Ringkasan' },
         { label: 'Sedang Dikirim', value: num(courierShipping.value), hint: 'Tugas delivery' },
         { label: 'Stok Sub', value: num(subStockUnits.value), hint: 'Stok fisik teralokasi di Sub Location Anda (belum terjual/diretur)' },
       ]
@@ -565,16 +564,22 @@ const loadingKpis = computed(() => phase.value === 'loading')
     <!-- KPI row -->
     <section class="pc-kpis" aria-label="Indikator kinerja">
       <template v-if="loadingKpis">
-        <article v-for="i in 4" :key="i" class="pc-card pc-kpi animate-pulse" aria-busy="true">
+        <article v-for="i in 6" :key="i" class="pc-card pc-kpi animate-pulse" aria-busy="true">
           <div class="pc-kpi-skel" />
         </article>
       </template>
       <template v-else>
+        <article class="pc-card pc-kpi" data-testid="lifetime-orders-kpi">
+          <span class="pc-kpi-symbol" aria-hidden="true">▦</span>
+          <div class="pc-kpi-label">Total Order</div>
+          <strong class="pc-kpi-value">{{ lifetimeTotals?.order_count ?? '—' }}</strong>
+          <small class="pc-kpi-hint">Semua transaksi dalam cakupan akun · tidak mengikuti grafik</small>
+        </article>
         <article class="pc-card pc-kpi" data-testid="quantity-sold-kpi">
           <span class="pc-kpi-symbol" aria-hidden="true">▦</span>
           <div class="pc-kpi-label">Qty Terjual</div>
-          <strong class="pc-kpi-value">{{ chartLoading || !series ? '—' : chartQuantitySold }}</strong>
-          <small class="pc-kpi-hint">Σ kuantitas item order · mengikuti periode grafik</small>
+          <strong class="pc-kpi-value">{{ chartQuantitySold ?? '—' }}</strong>
+          <small class="pc-kpi-hint">Σ kuantitas seluruh transaksi dalam cakupan akun · grafik dapat difilter</small>
         </article>
         <article v-for="(card, i) in kpiCards" :key="card.label" class="pc-card pc-kpi">
           <span class="pc-kpi-symbol" aria-hidden="true">{{ KPI_SYMBOLS[i % 4] }}</span>

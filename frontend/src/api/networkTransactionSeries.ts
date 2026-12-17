@@ -21,13 +21,18 @@ export interface NetworkTransactionSeriesPoint {
   outstanding_amount: number | null
 }
 
+export interface NetworkTransactionLifetimeTotals {
+  order_count: number
+  quantity_sold: number
+}
+
 export async function getNetworkTransactionSeries(filters: {
   from?: string
   to?: string
   status?: string
   agent_id?: number
 }) {
-  const { data } = await http.get<{ data: { series: NetworkTransactionSeriesPoint[]; financial: boolean } }>(
+  const { data } = await http.get<{ data: { series: NetworkTransactionSeriesPoint[]; financial: boolean; lifetime_totals: NetworkTransactionLifetimeTotals } }>(
     '/reports/network-transaction-series', { params: filters },
   )
   return data.data

@@ -1018,6 +1018,31 @@ func (s *Service) NetworkTransactionSeries(ctx context.Context, actor Actor, q u
 	if err != nil {
 		return nil, err
 	}
+	// Dashboard lifetime totals deliberately ignore chart dates and status filters. Keep the
+	// same actor/branch scope so changing chart granularity never changes the headline counts.
+	lifetimeFilters := url.Values{}
+	if agentID := q.Get("agent_id"); actor.Role == "super_admin" && agentID != "" {
+		lifetimeFilters.Set("agent_id", agentID)
+	}
+	lifetimeQuery, lifetimeArgs, err := networkTransactionLifetimeOrderQuery(actor, lifetimeFilters)
+	if err != nil {
+		return nil, err
+	}
+	var lifetimeOrders int
+	var lifetimeQuantity int64
+	lifetimeSQL := `SELECT COUNT(*),COALESCE(SUM(COALESCE(iq.quantity_sold,0)),0)
+		FROM (` + lifetimeQuery + `) scoped JOIN orders o ON o.id=scoped.id
+		LEFT JOIN (SELECT order_id,SUM(CASE WHEN status='dibatalkan' THEN 0 ELSE original_quantity END) AS quantity_sold
+			FROM order_items GROUP BY order_id) iq ON iq.order_id=o.id`
+	if actor.Role == "kurir" {
+		// A courier's quantity is limited to the order items on that courier's own shipments.
+		lifetimeSQL = `SELECT COUNT(DISTINCT o.id),COALESCE(SUM(CASE WHEN i.status='dibatalkan' THEN 0 ELSE i.original_quantity END),0)
+			FROM orders o JOIN order_items i ON i.order_id=o.id JOIN shipments sh ON sh.id=i.shipment_id
+			JOIN couriers c ON c.id=sh.courier_id WHERE o.agent_id=? AND sh.delivery_mode='standard' AND c.user_id=?`
+	}
+	if err := s.database.QueryRowContext(ctx, lifetimeSQL, lifetimeArgs...).Scan(&lifetimeOrders, &lifetimeQuantity); err != nil {
+		return nil, err
+	}
 	metrics := `COALESCE(SUM(COALESCE(iq.quantity_sold, 0)), 0),0,0,0`
 	if financial {
 		metrics = `COALESCE(SUM(COALESCE(iq.quantity_sold, 0)), 0), COALESCE(SUM(o.total_amount),0), COALESCE(SUM(o.paid_amount),0), COALESCE(SUM(` + collectibleSQL("o") + `),0)`
@@ -1061,7 +1086,22 @@ func (s *Service) NetworkTransactionSeries(ctx context.Context, actor Actor, q u
 			series = append(series, point)
 		}
 	}
-	return map[string]any{"series": series, "from": from.Format("2006-01-02"), "to": to.Format("2006-01-02"), "scope": actor.Role, "financial": financial}, nil
+	return map[string]any{"series": series, "from": from.Format("2006-01-02"), "to": to.Format("2006-01-02"), "scope": actor.Role, "financial": financial,
+		"lifetime_totals": map[string]any{"order_count": lifetimeOrders, "quantity_sold": lifetimeQuantity}}, nil
+}
+
+func networkTransactionLifetimeOrderQuery(actor Actor, q url.Values) (string, []any, error) {
+	if actor.Role == "kurir" {
+		if actor.AgentID == nil {
+			return "", nil, ErrForbidden
+		}
+		return `SELECT DISTINCT o.id FROM orders o WHERE o.agent_id=? AND EXISTS(
+			SELECT 1 FROM order_items i JOIN shipments sh ON sh.id=i.shipment_id
+			JOIN couriers c ON c.id=sh.courier_id WHERE i.order_id=o.id AND sh.delivery_mode='standard' AND c.user_id=?)`,
+			[]any{*actor.AgentID, actor.ID}, nil
+	}
+	query, args, _, err := networkTransactionSeriesOrderQuery(actor, q)
+	return query, args, err
 }
 
 func networkTransactionSeriesOrderQuery(actor Actor, q url.Values) (string, []any, bool, error) {

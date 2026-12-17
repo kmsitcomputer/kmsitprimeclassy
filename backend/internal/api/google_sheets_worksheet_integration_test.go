@@ -5,11 +5,24 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kmsitcomputer/primeclassy-go/internal/config"
 	"github.com/kmsitcomputer/primeclassy-go/internal/db"
 )
+
+func TestLaporanCKueCodeUsesVariationOrProductSKUWithLegacySnapshotFallback(t *testing.T) {
+	expression := sheetsItemSKUExpression()
+	for _, source := range []string{"pv.sku", "pr.sku", "i.sku_snapshot"} {
+		if !strings.Contains(expression, source) {
+			t.Errorf("Laporan C SKU expression %q omits %s", expression, source)
+		}
+	}
+	if !strings.Contains(expression, "COALESCE(NULLIF(pv.sku,''),NULLIF(pr.sku,''),NULLIF(i.sku_snapshot,''),'-')") {
+		t.Fatalf("unexpected Laporan C SKU precedence: %s", expression)
+	}
+}
 
 func TestGoogleSheetsWorksheetProjectionUsesLaravelColumns(t *testing.T) {
 	envPath := os.Getenv("GO_ENV_FILE")

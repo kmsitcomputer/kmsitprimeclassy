@@ -86,6 +86,29 @@ func TestNetworkTransactionSeriesOrderQueryKeepsOperationalScopesCountOnly(t *te
 	}
 }
 
+func TestNetworkTransactionLifetimeOrderQueryIgnoresChartFiltersAndKeepsCourierAssignmentScope(t *testing.T) {
+	agentID := int64(19)
+	query, args, err := networkTransactionLifetimeOrderQuery(Actor{ID: 7, Role: "kurir", AgentID: &agentID}, url.Values{
+		"from": {"2026-12-01"}, "to": {"2026-12-10"}, "status": {"dikirim"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"o.agent_id=?", "sh.delivery_mode='standard'", "c.user_id=?"} {
+		if !strings.Contains(query, want) {
+			t.Errorf("lifetime query missing %q: %s", want, query)
+		}
+	}
+	for _, excluded := range []string{"o.created_at", "i.status=?", "i.status IN"} {
+		if strings.Contains(query, excluded) {
+			t.Errorf("lifetime query unexpectedly filters on %q: %s", excluded, query)
+		}
+	}
+	if len(args) != 2 || args[0] != agentID || args[1] != int64(7) {
+		t.Fatalf("lifetime args = %#v", args)
+	}
+}
+
 func TestFinanceSummarySeparatesFullOrderValueFromPaidTransactions(t *testing.T) {
 	query := financeSummaryOrderAggregateSQL()
 	for _, want := range []string{

@@ -56,6 +56,17 @@ const sales = (id: number, agentID: number): AuthUser => ({
   parent_id: 10,
 } as AuthUser)
 
+const kks = (id: number, agentID: number): AuthUser => ({
+  id,
+  name: `KKS ${id}`,
+  email: `kks-${id}@test.invalid`,
+  phone: '',
+  role: 'korsal-kurir-sub',
+  status: 'active',
+  agent_id: agentID,
+  parent_id: 10,
+} as AuthUser)
+
 describe('UserManagementView KKS conversion', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -91,5 +102,28 @@ describe('UserManagementView KKS conversion', () => {
     await flushPromises()
 
     expect(wrapper.findAll('button').some((button) => button.text().includes('Jadikan Korsal Kurir Sub'))).toBe(false)
+  })
+
+  it('loads every same-branch Korsal page and Korsal Kurir Sub as Sales reassignment targets', async () => {
+    const firstPage = Array.from({ length: 100 }, (_, i) => korsal(100 + i, 10))
+    mocks.listUsers.mockImplementation(async (page: number, filters: { role?: string } = {}) => {
+      if (!filters.role) return { users: [sales(23, 10)], meta: { current_page: 1, last_page: 1, total: 1 } }
+      if (filters.role === 'korsal' && page === 1) return { users: firstPage, meta: { current_page: 1, last_page: 2, total: 101 } }
+      if (filters.role === 'korsal' && page === 2) return { users: [korsal(250, 10)], meta: { current_page: 2, last_page: 2, total: 101 } }
+      if (filters.role === 'korsal-kurir-sub') return { users: [kks(300, 10)], meta: { current_page: 1, last_page: 1, total: 1 } }
+      return { users: [], meta: { current_page: 1, last_page: 1, total: 0 } }
+    })
+
+    const wrapper = mount(UserManagementView)
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text().includes('Pindah Korsal'))!.trigger('click')
+    await flushPromises()
+
+    const candidateSelect = wrapper.findAll('select').at(-1)!
+    const options = candidateSelect.findAll('option').map((option) => option.text())
+    expect(options).toContain('Korsal 250')
+    expect(options).toContain('KKS 300')
+    expect(options).toHaveLength(103)
+    expect(mocks.listUsers).toHaveBeenCalledWith(2, expect.objectContaining({ role: 'korsal', per_page: 100 }))
   })
 })

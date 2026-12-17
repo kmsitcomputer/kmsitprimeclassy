@@ -57,6 +57,7 @@ describe('DashboardHomeView KPI contracts', () => {
     m.reports.getNetworkTransactions.mockResolvedValue({ scope: 'cabang sendiri', totals: { order_count: 1, total_amount: 100, paid_amount: 20, outstanding_amount: 80 }, by_status: [{ status: 'diterima', order_count: 1, total_amount: 100 }], by_korsal: null, by_sales: null })
     m.networkSeries.getNetworkTransactionSeries.mockResolvedValue({
       financial: true,
+      lifetime_totals: { order_count: 31, quantity_sold: 42 },
       series: [{ date: '2026-12-01', order_count: 2, quantity_sold: 7, total_amount: 300000, paid_amount: 100000, outstanding_amount: 200000 }],
     })
   })
@@ -100,12 +101,25 @@ describe('DashboardHomeView KPI contracts', () => {
     expect(w.text()).toContain('Total Nilai Transaksi')
   })
 
-  it('shows canonical sold quantity from the selected chart period for every dashboard role', async () => {
+  it('shows lifetime sold quantity independent of chart period for every dashboard role', async () => {
     for (const role of ['super_admin', 'admin', 'agen', 'korsal', 'sales', 'sales-kurir-sub', 'keuangan', 'kurir', 'gudang', 'koordinator-kurir', 'konsumen']) {
       const w = mountAs(role)
       await flushPromises()
-      expect(w.find('[data-testid="quantity-sold-kpi"]').text()).toContain('7')
+      expect(w.find('[data-testid="lifetime-orders-kpi"]').text()).toContain('31')
+      expect(w.find('[data-testid="quantity-sold-kpi"]').text()).toContain('42')
+      expect(w.find('[data-testid="quantity-sold-kpi"]').text()).toContain('grafik dapat difilter')
       w.unmount()
+    }
+  })
+
+  it('keeps lifetime order and quantity cards fixed when the graph switches periods', async () => {
+    const w = mountAs('agen')
+    await flushPromises()
+    for (const period of ['weekly', 'monthly', 'yearly']) {
+      await w.get('select[aria-label="Granularitas grafik"]').setValue(period)
+      await flushPromises()
+      expect(w.find('[data-testid="lifetime-orders-kpi"]').text()).toContain('31')
+      expect(w.find('[data-testid="quantity-sold-kpi"]').text()).toContain('42')
     }
   })
 
