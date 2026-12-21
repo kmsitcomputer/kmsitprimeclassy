@@ -344,3 +344,10 @@ Fresh backup `…PRIMECLASSY-INTEGRATED-REMED7-<UTC ts>` (db.sql.gz + storage.tg
 - Sebelum: k1/k2 (Playwright, klik nyata) — order tanpa bukti: form unggah saja; Keuangan unggah sendiri lalu Setujui → `HTTP 403`.
 - Sesudah (desktop 1280 dan mobile 390): A order tanpa bukti → notice=1; B Keuangan unggah sendiri → notice=1, Setujui disabled=true, Tolak enabled → tolak HTTP 200; C bukti dari Sales → Setujui enabled → HTTP 200 → `paid`. COD pending: Setujui/Tolak terlihat (k1).
 - Vitest: 4 tes baru (`OrderDetailView Keuangan payment verification`); 68 file / 531 tes lulus; `vue-tsc --build` lolos; `git diff --check` bersih.
+
+### N.5 Deploy produksi `remed8-428053c` (hanya SPA)
+- Backup: `/opt/primeclassy-go/backups/PRIMECLASSY-INTEGRATED-REMED8-<UTC>` (db.sql.gz lengkap "Dump completed", compose.yaml.pre, SHA256SUMS). Tidak ada perubahan skema/data/backend, sehingga restore terisolasi tidak dijalankan ulang (NOT RUN, tidak relevan); agregat sebelum = sesudah (orders 1122, paid_amount 37.582.000,00).
+- Image tar sha256 `d129d799b545b9d5…` diverifikasi di VPS; hanya container `spa` diganti, gateway di-restart. API, worker, DB, Redis, Nuxt, Laravel tidak disentuh.
+- Pasca-deploy: `/`, `/login`, `/up`, `/api/v1/products`, `/sw.js`, `/config.js` = 200; aset berisi teks baru.
+- Rollback: kembalikan tag `primeclassy-go-spa:remed7-3b6d12f` di compose lalu `docker compose -f deploy/compose.yaml -p primeclassy-go-prod up -d --no-deps spa`.
+- Acceptance terautentikasi di produksi: BLOCKED (tidak ada akun yang diotorisasi Owner). Cek Owner: buka order Diterima tanpa bukti sebagai Keuangan → muncul pesan "Verifikasi pembayaran: menunggu bukti".
