@@ -358,6 +358,17 @@ func ApproveOpname(ctx context.Context, d *db.DB, actor Actor, opnameID int64) (
 
 		for _, item := range ordered {
 			target := Target{ProductID: item.ProductID, VariationID: item.VariationID}
+			// Plan reconciliation decides on the reservation commitment, so it takes the canonical FIRST lock
+			// (Agent commitment row) before any warehouse row — the same order checkout reservations and
+			// transfers use (AGENTS.md §11). Without it a concurrent checkout could commit a reservation
+			// between the check below and this commit, and the plan reduction would overcommit the target.
+			reservedLocked := 0
+			if plan {
+				reservedLocked, err = lockCommitment(ctx, tx, op.AgentID, target)
+				if err != nil {
+					return err
+				}
+			}
 			stock, err := lockWarehouseRow(ctx, tx, op.AgentID, target, op.StockType, op.SubLocationID)
 			if err != nil {
 				return err
@@ -401,10 +412,7 @@ func ApproveOpname(ctx context.Context, d *db.DB, actor Actor, opnameID int64) (
 				if !planEnabled || current+delta < 0 {
 					return transferInvalid("Plan reconciliation tidak valid.")
 				}
-				reserved, err := reservedForTx(ctx, tx, op.AgentID, target)
-				if err != nil {
-					return err
-				}
+				reserved := reservedLocked
 				transitRow, err := lockWarehouseRow(ctx, tx, op.AgentID, target, "transit", nil)
 				if err != nil {
 					return err

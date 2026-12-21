@@ -406,6 +406,25 @@ func ReservedQuantity(ctx context.Context, q queryExecer, agentID int64, target 
 	return reservedForQuery(ctx, q, agentID, target)
 }
 
+// reservedLockedTx reads the commitment quantity with FOR UPDATE (latest committed value, not the snapshot).
+func reservedLockedTx(ctx context.Context, tx *sql.Tx, agentID int64, target Target) (int, error) {
+	var (
+		reserved int
+		err      error
+	)
+	if target.ProductID != nil {
+		err = tx.QueryRowContext(ctx, `SELECT quantity_reserved FROM product_stocks WHERE agent_id = ? AND product_id = ? LIMIT 1 FOR UPDATE`,
+			agentID, *target.ProductID).Scan(&reserved)
+	} else {
+		err = tx.QueryRowContext(ctx, `SELECT quantity_reserved FROM product_variation_stocks WHERE agent_id = ? AND product_variation_id = ? LIMIT 1 FOR UPDATE`,
+			agentID, *target.VariationID).Scan(&reserved)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return reserved, err
+}
+
 func reservedForQuery(ctx context.Context, q queryExecer, agentID int64, target Target) (int, error) {
 	var (
 		reserved int

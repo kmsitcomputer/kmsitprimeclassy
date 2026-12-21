@@ -1247,7 +1247,9 @@ func lockAgentCapacityForTransitToSub(ctx context.Context, tx *sql.Tx, agentID i
 	if err := lockAgentCapacity(ctx, tx, agentID, target); err != nil {
 		return nil, err
 	}
-	reserved, err := reservedForQuery(ctx, tx, agentID, target)
+	// LOCKING read: under REPEATABLE READ a plain SELECT here would return the snapshot taken before this
+	// transaction waited for the commitment lock, i.e. miss a checkout that committed in the meantime.
+	reserved, err := reservedLockedTx(ctx, tx, agentID, target)
 	if err != nil {
 		return nil, err
 	}

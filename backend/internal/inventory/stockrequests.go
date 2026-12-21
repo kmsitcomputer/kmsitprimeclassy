@@ -466,6 +466,12 @@ func adjustFactoryPlan(ctx context.Context, tx *sql.Tx, actorID, agentID int64, 
 		return err
 	}
 
+	// Canonical first lock: the Agent commitment row, BEFORE the Plan bucket (same order as checkout
+	// reservations and transfers), and a locking read of the reserved figure below — see ApproveOpname.
+	reserved, err := lockCommitment(ctx, tx, agentID, Target{ProductID: productID, VariationID: variationID})
+	if err != nil {
+		return err
+	}
 	stockID, err := lockOrCreateBucket(ctx, tx, agentID, productID, variationID, "factory_plan")
 	if err != nil {
 		return err
@@ -477,10 +483,6 @@ func adjustFactoryPlan(ctx context.Context, tx *sql.Tx, actorID, agentID int64, 
 	}
 	newQuantity := current + delta
 
-	reserved, err := reservedForQuery(ctx, tx, agentID, Target{ProductID: productID, VariationID: variationID})
-	if err != nil {
-		return err
-	}
 	transit, err := transitQuantity(ctx, tx, agentID, productID, variationID)
 	if err != nil {
 		return err
