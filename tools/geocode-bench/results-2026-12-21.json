@@ -1,0 +1,850 @@
+[
+{
+"q": "Gedung Sate Bandung",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 79,
+"photon_ms": 869
+},
+{
+"q": "Gedung Sat Bandung",
+"cat": "typo",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 24,
+"photon_ms": 1063
+},
+{
+"q": "Alun-alun Bandung",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 50,
+"photon_ms": 864
+},
+{
+"q": "Alun alun Kota Bandung",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 27,
+"photon_ms": 884
+},
+{
+"q": "Stasiun Bandung",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 52,
+"photon_ms": 866
+},
+{
+"q": "Stasiun Kereta Api Bandung",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 30,
+"photon_ms": 790
+},
+{
+"q": "Bandara Husein Sastranegara",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 28,
+"photon_ms": 992
+},
+{
+"q": "Institut Teknologi Bandung",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 33,
+"photon_ms": 1096
+},
+{
+"q": "ITB Ganesha",
+"cat": "abbrev",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 24,
+"photon_ms": 929
+},
+{
+"q": "Trans Studio Bandung",
+"cat": "building",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 32,
+"photon_ms": 858
+},
+{
+"q": "Paris Van Java Bandung",
+"cat": "building",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 38,
+"photon_ms": 899
+},
+{
+"q": "PVJ Sukajadi",
+"cat": "abbrev",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 17,
+"photon_ms": 1028
+},
+{
+"q": "Cihampelas Walk",
+"cat": "building",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 24,
+"photon_ms": 1082
+},
+{
+"q": "Cihampelas Walk Jl Cihampelas",
+"cat": "building",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 18,
+"photon_ms": 940
+},
+{
+"q": "Braga City Walk",
+"cat": "building",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 24,
+"photon_ms": 930
+},
+{
+"q": "Jl. Asia Afrika Bandung",
+"cat": "main_street",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 29,
+"photon_ms": 1240
+},
+{
+"q": "Jl Asia Afrika No 8 Bdg",
+"cat": "abbrev",
+"pelias_top5": false,
+"photon_top5": false,
+"pelias_ms": 18,
+"photon_ms": 958
+},
+{
+"q": "Jalan Braga Bandung",
+"cat": "main_street",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 40,
+"photon_ms": 1058
+},
+{
+"q": "Pasar Baru Bandung",
+"cat": "shop",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 57,
+"photon_ms": 865
+},
+{
+"q": "Museum Geologi Bandung",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 27,
+"photon_ms": 1086
+},
+{
+"q": "Lapangan Gasibu",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 28,
+"photon_ms": 895
+},
+{
+"q": "Kebun Binatang Bandung",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 26,
+"photon_ms": 893
+},
+{
+"q": "Terminal Leuwipanjang",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 36,
+"photon_ms": 1238
+},
+{
+"q": "Terminal Cicaheum",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 32,
+"photon_ms": 1120
+},
+{
+"q": "Universitas Padjadjaran Dipati Ukur",
+"cat": "landmark",
+"pelias_top5": false,
+"photon_top5": false,
+"pelias_ms": 18,
+"photon_ms": 944
+},
+{
+"q": "Universitas Pendidikan Indonesia Setiabudi",
+"cat": "landmark",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 20,
+"photon_ms": 811
+},
+{
+"q": "UPI Bandung",
+"cat": "abbrev",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 52,
+"photon_ms": 914
+},
+{
+"q": "Bandung Indah Plaza BIP",
+"cat": "building",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 27,
+"photon_ms": 804
+},
+{
+"q": "Summarecon Mall Bandung",
+"cat": "building",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 41,
+"photon_ms": 936
+},
+{
+"q": "Gedung Merdeka Bandung",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 30,
+"photon_ms": 911
+},
+{
+"q": "Jl Dipati Ukur Bandung",
+"cat": "main_street",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 16,
+"photon_ms": 1236
+},
+{
+"q": "Jl. Pasteur Bandung",
+"cat": "main_street",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 30,
+"photon_ms": 1151
+},
+{
+"q": "Jl Dr Djunjunan Bandung",
+"cat": "main_street",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 31,
+"photon_ms": 899
+},
+{
+"q": "Jl Sukajadi Bandung",
+"cat": "main_street",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 34,
+"photon_ms": 1054
+},
+{
+"q": "Jl. Cihampelas Bandung",
+"cat": "main_street",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 29,
+"photon_ms": 1012
+},
+{
+"q": "Jl Dago Bandung",
+"cat": "main_street",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 42,
+"photon_ms": 804
+},
+{
+"q": "Jl. Riau Bandung",
+"cat": "main_street",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 34,
+"photon_ms": 826
+},
+{
+"q": "Jl. Buah Batu Bandung",
+"cat": "main_street",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 40,
+"photon_ms": 964
+},
+{
+"q": "Jl Soekarno Hatta Bandung",
+"cat": "main_street",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 35,
+"photon_ms": 1023
+},
+{
+"q": "Jl Kopo Bandung",
+"cat": "main_street",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 38,
+"photon_ms": 887
+},
+{
+"q": "Jl Ahmad Yani Bandung",
+"cat": "main_street",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 30,
+"photon_ms": 1253
+},
+{
+"q": "Kecamatan Coblong Bandung",
+"cat": "admin",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 25,
+"photon_ms": 793
+},
+{
+"q": "Kecamatan Sukajadi Kota Bandung",
+"cat": "admin",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 29,
+"photon_ms": 1170
+},
+{
+"q": "Kecamatan Lengkong Bandung",
+"cat": "admin",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 28,
+"photon_ms": 947
+},
+{
+"q": "Kelurahan Cihapit Bandung",
+"cat": "admin",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 16,
+"photon_ms": 1116
+},
+{
+"q": "Kota Bandung",
+"cat": "admin",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 54,
+"photon_ms": 862
+},
+{
+"q": "Soreang Kabupaten Bandung",
+"cat": "admin",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 16,
+"photon_ms": 857
+},
+{
+"q": "Kantor Bupati Bandung Soreang",
+"cat": "building",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 17,
+"photon_ms": 861
+},
+{
+"q": "Cileunyi Kabupaten Bandung",
+"cat": "admin",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 17,
+"photon_ms": 1121
+},
+{
+"q": "Kawah Putih Ciwidey",
+"cat": "landmark",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 14,
+"photon_ms": 1144
+},
+{
+"q": "Ciwidey Kabupaten Bandung",
+"cat": "admin",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 19,
+"photon_ms": 992
+},
+{
+"q": "Rancaekek Kabupaten Bandung",
+"cat": "admin",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 19,
+"photon_ms": 1030
+},
+{
+"q": "Majalaya Kabupaten Bandung",
+"cat": "admin",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 17,
+"photon_ms": 874
+},
+{
+"q": "Dayeuhkolot Bandung",
+"cat": "admin",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 44,
+"photon_ms": 1025
+},
+{
+"q": "Baleendah Kabupaten Bandung",
+"cat": "admin",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 15,
+"photon_ms": 941
+},
+{
+"q": "Lembang Bandung Barat",
+"cat": "admin",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 43,
+"photon_ms": 891
+},
+{
+"q": "Floating Market Lembang",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 24,
+"photon_ms": 979
+},
+{
+"q": "Tangkuban Parahu",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 28,
+"photon_ms": 892
+},
+{
+"q": "Ngamprah Kabupaten Bandung Barat",
+"cat": "admin",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 42,
+"photon_ms": 1098
+},
+{
+"q": "Padalarang Bandung Barat",
+"cat": "admin",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 44,
+"photon_ms": 1018
+},
+{
+"q": "Cisarua Bandung Barat",
+"cat": "admin",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 40,
+"photon_ms": 1215
+},
+{
+"q": "Alun-alun Cimahi",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 35,
+"photon_ms": 1140
+},
+{
+"q": "Pasar Atas Cimahi",
+"cat": "shop",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 28,
+"photon_ms": 1095
+},
+{
+"q": "Kota Cimahi",
+"cat": "admin",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 39,
+"photon_ms": 921
+},
+{
+"q": "Jl Jenderal Amir Machmud Cimahi",
+"cat": "main_street",
+"pelias_top5": false,
+"photon_top5": false,
+"pelias_ms": 16,
+"photon_ms": 1117
+},
+{
+"q": "Jl Baros Cimahi",
+"cat": "main_street",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 28,
+"photon_ms": 937
+},
+{
+"q": "Alun-alun Sumedang",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 30,
+"photon_ms": 925
+},
+{
+"q": "Kabupaten Sumedang",
+"cat": "admin",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 29,
+"photon_ms": 1071
+},
+{
+"q": "Jatinangor Sumedang",
+"cat": "admin",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 53,
+"photon_ms": 1116
+},
+{
+"q": "Universitas Padjadjaran Jatinangor",
+"cat": "landmark",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 16,
+"photon_ms": 924
+},
+{
+"q": "IPDN Jatinangor",
+"cat": "abbrev",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 25,
+"photon_ms": 881
+},
+{
+"q": "Monas Jakarta",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 42,
+"photon_ms": 1001
+},
+{
+"q": "Monumen Nasional",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 30,
+"photon_ms": 1000
+},
+{
+"q": "Bundaran HI Jakarta",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 33,
+"photon_ms": 964
+},
+{
+"q": "Stasiun Gambir",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 33,
+"photon_ms": 882
+},
+{
+"q": "Grand Indonesia Mall",
+"cat": "building",
+"pelias_top5": false,
+"photon_top5": false,
+"pelias_ms": 15,
+"photon_ms": 831
+},
+{
+"q": "Plaza Senayan",
+"cat": "building",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 38,
+"photon_ms": 842
+},
+{
+"q": "Blok M Jakarta Selatan",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 55,
+"photon_ms": 818
+},
+{
+"q": "Kota Tua Jakarta",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 40,
+"photon_ms": 841
+},
+{
+"q": "Bandara Soekarno Hatta",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 46,
+"photon_ms": 800
+},
+{
+"q": "Jl. MH Thamrin Jakarta",
+"cat": "main_street",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 18,
+"photon_ms": 881
+},
+{
+"q": "Jl Jend Sudirman Jakarta",
+"cat": "main_street",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 19,
+"photon_ms": 836
+},
+{
+"q": "Kelapa Gading Jakarta Utara",
+"cat": "admin",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 45,
+"photon_ms": 830
+},
+{
+"q": "Tebet Jakarta Selatan",
+"cat": "admin",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 47,
+"photon_ms": 855
+},
+{
+"q": "Kemang Jakarta Selatan",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 47,
+"photon_ms": 828
+},
+{
+"q": "Tugu Yogyakarta",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 44,
+"photon_ms": 969
+},
+{
+"q": "Malioboro Yogyakarta",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 47,
+"photon_ms": 779
+},
+{
+"q": "Candi Borobudur",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 32,
+"photon_ms": 832
+},
+{
+"q": "Tunjungan Plaza Surabaya",
+"cat": "building",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 34,
+"photon_ms": 845
+},
+{
+"q": "Lawang Sewu Semarang",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 24,
+"photon_ms": 920
+},
+{
+"q": "Alun-alun Malang",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 26,
+"photon_ms": 863
+},
+{
+"q": "Pasar Gede Solo",
+"cat": "shop",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 19,
+"photon_ms": 905
+},
+{
+"q": "Keraton Kasepuhan Cirebon",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 28,
+"photon_ms": 925
+},
+{
+"q": "Kebun Raya Bogor",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 33,
+"photon_ms": 833
+},
+{
+"q": "Alun-alun Tasikmalaya",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 33,
+"photon_ms": 969
+},
+{
+"q": "Gedung Sate",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 35,
+"photon_ms": 1048
+},
+{
+"q": "Perumahan Griya Bandung Asri Bandung",
+"cat": "housing",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 26,
+"photon_ms": 974
+},
+{
+"q": "Komplek Setra Duta Bandung",
+"cat": "housing",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 49,
+"photon_ms": 822
+},
+{
+"q": "Gang Tubagus Ismail Bandung",
+"cat": "alley",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 56,
+"photon_ms": 1079
+},
+{
+"q": "Kampung Gajah Bandung",
+"cat": "village",
+"pelias_top5": false,
+"photon_top5": false,
+"pelias_ms": 32,
+"photon_ms": 794
+},
+{
+"q": "Toko Kue Prima Rasa Bandung",
+"cat": "shop",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 17,
+"photon_ms": 839
+},
+{
+"q": "Pantai Kuta Bali",
+"cat": "outside_java",
+"pelias_top5": false,
+"photon_top5": true,
+"pelias_ms": 20,
+"photon_ms": 798
+},
+{
+"q": "Tugu Pahlawan Surabaya",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 27,
+"photon_ms": 801
+},
+{
+"q": "Gedung Sate Bandung Jawa Barat",
+"cat": "landmark",
+"pelias_top5": true,
+"photon_top5": true,
+"pelias_ms": 43,
+"photon_ms": 798
+},
+{
+"q": "Rumah Sakit Hasan Sadikin Bandung",
+"cat": "building",
+"pelias_top5": false,
+"photon_top5": false,
+"pelias_ms": 21,
+"photon_ms": 1010
+},
+{
+"q": "RS Borromeus Bandung",
+"cat": "building",
+"pelias_top5": false,
+"photon_top5": false,
+"pelias_ms": 27,
+"photon_ms": 799
+}
+]
