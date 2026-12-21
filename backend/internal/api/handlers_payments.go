@@ -18,6 +18,9 @@ package api
 import (
 	"context"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 
 	"github.com/kmsitcomputer/primeclassy-go/internal/auth"
 	"github.com/kmsitcomputer/primeclassy-go/internal/httpx"
@@ -162,6 +165,10 @@ func (s *Server) handlePaymentProofForImportEvent(w http.ResponseWriter, r *http
 		writeError(w, r, orderError(ctx, err))
 		return
 	}
+	if paymentTransactionID == 0 && form.filled("evidence") {
+		s.attachEvidence(w, r, actor, order, form)
+		return
+	}
 	paidBy, err := resolvePaidBy(r, actor, form)
 	if err != nil {
 		writeError(w, r, err)
@@ -169,6 +176,12 @@ func (s *Server) handlePaymentProofForImportEvent(w http.ResponseWriter, r *http
 	}
 
 	service := s.paymentService(r)
+	if paymentTransactionID == 0 {
+		if err := service.EnsureOpenPaymentTransaction(ctx, order.id, actor.ID); err != nil {
+			writeError(w, r, paymentError(ctx, err))
+			return
+		}
+	}
 	transaction, err := service.SubmitBankTransferProof(ctx, orders.SubmitBankTransferProofInput{
 		OrderID: order.id, PaymentTransactionID: paymentTransactionID, ImportSourcePaymentRef: importSourcePaymentRef, ActorID: actor.ID, ActorRole: actor.Role, PaidBy: paidBy, Proof: *form.files["proof"],
 	})
@@ -237,6 +250,12 @@ func (s *Server) handlePaymentCodProofForImportEvent(w http.ResponseWriter, r *h
 		return
 	}
 
+	if paymentTransactionID == 0 {
+		if err := service.EnsureOpenPaymentTransaction(ctx, order.id, actor.ID); err != nil {
+			writeError(w, r, paymentError(ctx, err))
+			return
+		}
+	}
 	transaction, err := service.SubmitCodPaymentProof(ctx, orders.SubmitCodProofInput{
 		OrderID: order.id, PaymentTransactionID: paymentTransactionID, ImportSourcePaymentRef: importSourcePaymentRef, ActorID: actor.ID, ActorRole: actor.Role, PaidBy: paidBy, Amount: amount,
 		Proof: *form.files["proof"],
@@ -265,3 +284,69 @@ func (s *Server) paymentService(r *http.Request) *orders.Service {
 
 // paymentError maps the order domain problems onto the envelope.
 func paymentError(ctx context.Context, err error) error { return orderError(ctx, err) }
+
+// attachEvidence stores a proof file for a payment that is ALREADY recorded as paid (historical / imported) without
+// changing any amount or status. It is reached through POST /orders/{order}/payment/proof with `evidence=1` (the
+// 375-route matrix is locked, so no new route), after the same authorisation as every other proof upload. It is not a
+// verification.
+func (s *Server) attachEvidence(w http.ResponseWriter, r *http.Request, actor *auth.User, order *boundOrder, form *paymentForm) {
+	ctx := r.Context()
+	var transactionID int64
+	if form.filled("payment_transaction_id") {
+		if text, ok := stringValue(form.fields["payment_transaction_id"]); ok {
+			if n, perr := strconv.ParseInt(strings.TrimSpace(text), 10, 64); perr == nil && n > 0 {
+				transactionID = n
+			}
+		}
+	}
+	result, err := s.paymentService(r).AttachPaymentEvidence(ctx, orders.AttachEvidenceInput{
+		OrderID: order.id, PaymentTransactionID: transactionID, ActorID: actor.ID, ActorRole: actor.Role, Proof: *form.files["proof"],
+	})
+	if err != nil {
+		writeError(w, r, paymentError(ctx, err))
+		return
+	}
+	httpx.OK(w, map[string]any{"evidence": result}, msg(ctx, "payment.proof_submitted"), nil)
+}
+
+// servePaymentEvidence serves GET /orders/{order}?payment_evidence_id={media}: a private file, visible to exactly the
+// people who may see the order's other payment proofs.
+func (s *Server) servePaymentEvidence(w http.ResponseWriter, r *http.Request, orderID, id int64) {
+	ctx := r.Context()
+	actor := UserFrom(ctx)
+	if actor == nil {
+		writeError(w, r, unauthorizedError(ctx))
+		return
+	}
+	service := s.paymentService(r)
+	file, err := service.LoadEvidenceFile(ctx, id)
+	if err != nil || file.OrderID != orderID {
+		writeError(w, r, notFoundError(ctx))
+		return
+	}
+	allowed := actor.IsRole(auth.RoleSuperAdmin) ||
+		(file.Konsumen != nil && *file.Konsumen == actor.ID) ||
+		(actor.HasAnyRole("agen", "admin", "keuangan") && actor.AgentID != nil && *actor.AgentID == file.AgentID)
+	if !allowed && actor.HasAnyRole("korsal", "korsal-kurir-sub", "sales", "sales-kurir-sub") {
+		onBehalf, perr := service.PayOnBehalf(ctx, roleScopesOf(actor), file.OrderID)
+		if perr != nil {
+			writeError(w, r, perr)
+			return
+		}
+		allowed = onBehalf
+	}
+	if !allowed {
+		writeError(w, r, notFoundError(ctx))
+		return
+	}
+	content, err := os.ReadFile(file.AbsolutePath())
+	if err != nil {
+		writeError(w, r, notFoundError(ctx))
+		return
+	}
+	w.Header().Set("Content-Type", http.DetectContentType(content))
+	w.Header().Set("Content-Length", strconv.Itoa(len(content)))
+	w.Header().Set("Cache-Control", "must-revalidate, no-cache, no-store, private")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(content)
+}

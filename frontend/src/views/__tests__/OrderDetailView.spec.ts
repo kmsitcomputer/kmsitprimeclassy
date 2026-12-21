@@ -810,3 +810,53 @@ describe('OrderDetailView payment card for on-behalf roles', () => {
     expect(w.find('[data-testid="transfer-proof-upload"]').exists()).toBe(false)
   })
 })
+
+/* ------------------------------------------------------------------ */
+/* Universal payment proof: COD form with no payment transaction yet,  */
+/* evidence for an already-recorded (historical) payment.              */
+/* ------------------------------------------------------------------ */
+
+describe('OrderDetailView universal payment proof', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.listEligibleCouriers.mockResolvedValue([])
+  })
+
+  it.each(['konsumen', 'sales', 'sales-kurir-sub', 'korsal', 'korsal-kurir-sub', 'agen'])('COD order without any payment transaction still shows the COD proof form to %s', async (role) => {
+    authState.user = { id: 7, role, agent_id: 10 }
+    authState.permissions = []
+    api.getOrder.mockResolvedValue(orderFixture({
+      payment_method: { code: 'cod', name: 'COD', type: 'cod' },
+      payment_transaction: null,
+      payment_actions: { can_submit_proof: true, proof_kind: 'cod', can_attach_evidence: false, evidence_transaction_id: null },
+    } as Partial<Order>))
+    const w = mountDetail(1)
+    await flushPromises()
+    expect(w.find('[data-testid="cod-proof-upload"]').exists(), role).toBe(true)
+  })
+
+  it('offers the evidence form for a paid order lacking proof and lists existing evidence', async () => {
+    authState.user = { id: 7, role: 'sales', agent_id: 10 }
+    authState.permissions = []
+    api.getOrder.mockResolvedValue(orderFixture({
+      payment_method: { code: 'bank_transfer', name: 'Transfer Bank', type: 'manual' },
+      payment_actions: { can_submit_proof: false, proof_kind: null, can_attach_evidence: true, evidence_transaction_id: 55 },
+    } as Partial<Order>))
+    const w = mountDetail(1)
+    await flushPromises()
+    expect(w.find('[data-testid="payment-evidence-upload"]').exists()).toBe(true)
+    expect(w.find('[data-testid="transfer-proof-upload"]').exists()).toBe(false)
+  })
+
+  it('hides the evidence form when the server does not offer it', async () => {
+    authState.user = { id: 7, role: 'sales', agent_id: 10 }
+    authState.permissions = []
+    api.getOrder.mockResolvedValue(orderFixture({
+      payment_method: { code: 'bank_transfer', name: 'Transfer Bank', type: 'manual' },
+      payment_actions: { can_submit_proof: false, proof_kind: null, can_attach_evidence: false, evidence_transaction_id: null },
+    } as Partial<Order>))
+    const w = mountDetail(1)
+    await flushPromises()
+    expect(w.find('[data-testid="payment-evidence-upload"]').exists()).toBe(false)
+  })
+})

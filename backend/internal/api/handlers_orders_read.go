@@ -7,6 +7,7 @@ package api
 //	GET /orders/{order}   policy-gated detail
 
 import (
+	"errors"
 	"database/sql"
 	"net/http"
 	"strconv"
@@ -132,6 +133,15 @@ func (s *Server) handleOrderShow(w http.ResponseWriter, r *http.Request) {
 		s.serveHandoverProof(w, r, proposalID, 0, id)
 		return
 	}
+	if raw, present := r.URL.Query()["payment_evidence_id"]; present {
+		evidenceID, err := strconv.ParseInt(raw[0], 10, 64)
+		if err != nil || evidenceID < 1 {
+			writeError(w, r, httpx.NewError(http.StatusNotFound, msg(ctx, "system.not_found")))
+			return
+		}
+		s.servePaymentEvidence(w, r, id, evidenceID)
+		return
+	}
 	order, err := service.LoadOrderForRead(ctx, id, true)
 	if err != nil {
 		writeError(w, r, orderError(ctx, err))
@@ -145,6 +155,9 @@ func (s *Server) handleOrderShow(w http.ResponseWriter, r *http.Request) {
 	if rendered != nil {
 		m := rendered
 		m["payment_actions"] = s.paymentActions(r, actor, id)
+		if ev, err := service.PaymentEvidenceForOrder(ctx, id); err == nil {
+			m["payment_evidence"] = ev
+		}
 	}
 	httpx.OK(w, rendered, "OK", nil)
 }
@@ -180,41 +193,34 @@ func (s *Server) handleOrderRegions(w http.ResponseWriter, r *http.Request) {
 	}, "OK", nil)
 }
 
-// paymentActions is the server's single answer to "may THIS viewer attach payment proof to THIS order now?".
-// It reuses the exact policy the upload endpoints enforce (authorizeProofSubmission → PayOnBehalf/ownership) and the
-// same open-transaction rule as the upload target, so the form the frontend shows can never disagree with the
-// endpoint. Additive key; absent for roles that never upload.
+// paymentActions is the server's single answer to "what may THIS viewer attach to THIS order's payment now?".
+// It reuses the exact policy the upload endpoints enforce (authorizeProofSubmission → PayOnBehalf/ownership), so the
+// form the frontend shows can never disagree with the endpoint. Additive keys; the viewer who may not act gets all-false.
+//
+//   - can_submit_proof / proof_kind: a proof can be submitted against an open payment (new, or re-upload after a
+//     rejection). An order that owes money but has no open transaction yet also qualifies — the submit path creates
+//     the transaction atomically (EnsureOpenPaymentTransaction). "Owes money" is total − paid, NEVER the stored
+//     remaining_amount column, which stays 0 until the first money event (Universal Payment Proof, 2026-12-21).
+//   - can_attach_evidence / evidence_transaction_id: a payment already recorded as paid has no proof file (historical /
+//     imported): a file may be attached without touching any amount or status.
 func (s *Server) paymentActions(r *http.Request, actor *auth.User, orderID int64) map[string]any {
 	ctx := r.Context()
-	out := map[string]any{"can_submit_proof": false, "proof_kind": nil}
+	out := map[string]any{"can_submit_proof": false, "proof_kind": nil, "can_attach_evidence": false, "evidence_transaction_id": nil}
 	var (
 		status, payStatus string
 		agentID           int64
 		konsumenID        sql.NullInt64
-		remaining         float64
+		total, paid       float64
+		methodType        sql.NullString
+		methodCode        sql.NullString
 	)
-	if err := s.database.QueryRowContext(ctx, `SELECT status, payment_status, agent_id, konsumen_id, remaining_amount+0
-		FROM orders WHERE id = ?`, orderID).Scan(&status, &payStatus, &agentID, &konsumenID, &remaining); err != nil {
+	if err := s.database.QueryRowContext(ctx, `SELECT o.status, o.payment_status, o.agent_id, o.konsumen_id,
+			o.total_amount+0, o.paid_amount+0, pm.type, pm.code
+		FROM orders o LEFT JOIN payment_methods pm ON pm.id = o.payment_method_id WHERE o.id = ?`, orderID).
+		Scan(&status, &payStatus, &agentID, &konsumenID, &total, &paid, &methodType, &methodCode); err != nil {
 		return out
 	}
-	if status == "dibatalkan" || payStatus == "paid" || remaining <= 0 {
-		return out
-	}
-	var kind string
-	var proofStatus sql.NullString
-	err := s.database.QueryRowContext(ctx, `SELECT pm.type,
-		COALESCE((SELECT v.status FROM bank_transfer_verifications v WHERE v.payment_transaction_id = pt.id LIMIT 1),
-		         (SELECT c.status FROM cod_payment_proofs c WHERE c.payment_transaction_id = pt.id LIMIT 1))
-		FROM payment_transactions pt JOIN payment_methods pm ON pm.id = pt.payment_method_id
-		WHERE pt.order_id = ? AND pt.type IN ('payment','additional_payment') AND pt.status NOT IN ('paid','cancelled','refunded')
-		AND pm.type IN ('manual','cod') ORDER BY pt.id DESC LIMIT 1`, orderID).Scan(&kind, &proofStatus)
-	if err != nil {
-		return out
-	}
-	// Open = not paid/cancelled/refunded (a rejected proof leaves the transaction `failed`, still resubmittable — the same
-	// set latestSubmittableManualTransaction uses). A pending or confirmed proof is awaiting/finished review; only
-	// "no proof yet" or "rejected" accepts a new one.
-	if proofStatus.Valid && proofStatus.String != "rejected" {
+	if status == "dibatalkan" {
 		return out
 	}
 	bound := &boundOrder{id: orderID, agentID: agentID}
@@ -225,7 +231,37 @@ func (s *Server) paymentActions(r *http.Request, actor *auth.User, orderID int64
 	if s.authorizeProofSubmission(r, actor, bound) != nil {
 		return out
 	}
-	out["can_submit_proof"] = true
-	out["proof_kind"] = map[string]string{"manual": "bank_transfer", "cod": "cod"}[kind]
+
+	// 1) proof against an open payment.
+	var kind string
+	var proofStatus sql.NullString
+	err := s.database.QueryRowContext(ctx, `SELECT pm.type,
+		COALESCE((SELECT v.status FROM bank_transfer_verifications v WHERE v.payment_transaction_id = pt.id LIMIT 1),
+		         (SELECT c.status FROM cod_payment_proofs c WHERE c.payment_transaction_id = pt.id LIMIT 1))
+		FROM payment_transactions pt JOIN payment_methods pm ON pm.id = pt.payment_method_id
+		WHERE pt.order_id = ? AND pt.type IN ('payment','additional_payment') AND pt.status NOT IN ('paid','cancelled','refunded')
+		AND pm.type IN ('manual','cod') ORDER BY pt.id DESC LIMIT 1`, orderID).Scan(&kind, &proofStatus)
+	switch {
+	case err == nil:
+		// A pending or confirmed proof is awaiting/finished review; only "no proof yet" or "rejected" accepts a new one.
+		if !proofStatus.Valid || proofStatus.String == "rejected" {
+			out["can_submit_proof"] = true
+			out["proof_kind"] = map[string]string{"manual": "bank_transfer", "cod": "cod"}[kind]
+		}
+	case errors.Is(err, sql.ErrNoRows):
+		// No open transaction: still submittable when money is owed and the method takes a proof (the submit path
+		// creates the transaction). Only bank transfer / COD — DP and gateway have their own creation paths.
+		if payStatus != "paid" && total-paid > 0.004 && methodType.Valid &&
+			(methodType.String == "cod" || (methodType.String == "manual" && methodCode.String == "bank_transfer")) {
+			out["can_submit_proof"] = true
+			out["proof_kind"] = map[string]string{"manual": "bank_transfer", "cod": "cod"}[methodType.String]
+		}
+	}
+
+	// 2) evidence for a payment that is already recorded as paid but has no proof file.
+	if id, err := s.orderService().EvidenceCandidateID(ctx, s.database, orderID); err == nil && id > 0 {
+		out["can_attach_evidence"] = true
+		out["evidence_transaction_id"] = id
+	}
 	return out
 }

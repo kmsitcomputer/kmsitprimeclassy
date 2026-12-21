@@ -12,7 +12,7 @@ import FulfillmentShortagePanel from '@/components/orders/FulfillmentShortagePan
 import OrderRefundLedgerPanel from '@/components/orders/OrderRefundLedgerPanel.vue'
 import OrderItemReceiptsPanel from '@/components/orders/OrderItemReceiptsPanel.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
-import { getOrder, cancelOrder, submitBankTransferProof, updateOrderStatus } from '@/api/orders'
+import { getOrder, cancelOrder, submitBankTransferProof, attachPaymentEvidence, updateOrderStatus } from '@/api/orders'
 import { verifyBankTransfer, markCodPayment, submitCodPaymentProof, confirmCodPayment, requestDpSettlement } from '@/api/payments'
 import { updateShipmentStatus, assignCourier, adminMarkOrderDelivered } from '@/api/shipments'
 import { listEligibleCouriers, type EligibleCourier } from '@/api/dispatch'
@@ -688,6 +688,25 @@ async function submitCancel() {
     cancelError.value = e instanceof ApiError ? e.message : t('orders.errors.cancel')
   } finally {
     cancelling.value = false
+  }
+}
+
+/* ---------- Evidence for a payment that is already recorded as paid (historical/imported): never changes money ---------- */
+const evidenceFile = ref<File | null>(null)
+const uploadingEvidence = ref(false)
+const showEvidenceForm = computed(() => !!order.value?.payment_actions?.can_attach_evidence)
+async function uploadEvidence() {
+  if (!evidenceFile.value || !order.value) return
+  uploadingEvidence.value = true
+  paymentActionError.value = null
+  try {
+    await attachPaymentEvidence(props.id, evidenceFile.value, order.value.payment_actions?.evidence_transaction_id ?? null, beginUpload())
+    evidenceFile.value = null
+    await load()
+  } catch (e) {
+    paymentActionError.value = isUploadCancelled(e) ? 'Upload dibatalkan.' : e instanceof ApiError ? e.message : t('orders.paymentEvidenceError')
+  } finally {
+    uploadingEvidence.value = false
   }
 }
 
@@ -1656,6 +1675,36 @@ async function submitReturn(item: OrderItem) {
 
         <OrderPaymentTools v-if="auth.user" :order="order" :role="auth.user.role" @changed="load()" />
 
+        <!-- Universal payment proof: evidence for payments already recorded as paid (no amount/status change) -->
+        <div v-if="showEvidenceForm || (order.payment_evidence && order.payment_evidence.length)" class="mt-3 rounded-lg bg-stone-50 p-3 dark:bg-stone-800/60" data-testid="payment-evidence">
+          <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">{{ t('orders.paymentEvidenceTitle') }}</p>
+          <ul v-if="order.payment_evidence && order.payment_evidence.length" class="mb-2 space-y-1 text-xs text-stone-600 dark:text-stone-300">
+            <li v-for="ev in order.payment_evidence" :key="ev.id">
+              <ProtectedFileViewer :url="ev.url" :label="t('orders.paymentEvidenceView')" :filename-base="`bukti-pembayaran-${order.order_no}-${ev.id}`" />
+              <span class="ml-1 text-stone-500 dark:text-stone-400">{{ t('orders.paymentEvidenceBy') }} {{ ev.uploaded_by.name }}<template v-if="ev.uploaded_at"> ({{ formatDate(ev.uploaded_at) }})</template></span>
+            </li>
+          </ul>
+          <template v-if="showEvidenceForm">
+            <p class="mb-2 text-xs text-stone-500 dark:text-stone-400">{{ t('orders.paymentEvidenceHint') }}</p>
+            <label class="mb-1 block text-xs font-medium text-stone-600 dark:text-stone-300">{{ t('orders.paymentEvidenceLabel') }}</label>
+            <PrimeFileUpload
+              :model-value="evidenceFile ? [evidenceFile] : []"
+              accept="image/jpeg,image/png,image/webp"
+              capture="environment"
+              :uploading="uploadingEvidence"
+              :progress="uploadProgress"
+              :error="paymentActionError"
+              test-id="payment-evidence-upload"
+              @update:model-value="evidenceFile = $event[0] ?? null"
+              @retry="uploadEvidence"
+              @cancel="cancelUpload"
+            />
+            <AppButton class="mt-2" size="sm" :disabled="!evidenceFile || uploadingEvidence" @click="uploadEvidence">
+              {{ uploadingEvidence ? t('orders.uploading') : t('orders.paymentEvidenceSend') }}
+            </AppButton>
+          </template>
+        </div>
+
         <!-- Manual transfer: bank details + proof upload (konsumen) -->
         <template v-if="order.payment_method?.type === 'manual'">
           <div v-if="order.payment_transaction?.instructions" class="mt-3 rounded-lg bg-stone-50 p-2.5 text-sm dark:bg-stone-800/60">
@@ -1802,6 +1851,15 @@ async function submitReturn(item: OrderItem) {
             </p>
           </div>
 
+          <a
+            v-if="order.payment_transaction?.cod_payment_proof?.proof_url"
+            :href="order.payment_transaction.cod_payment_proof.proof_url"
+            target="_blank" rel="noopener noreferrer"
+            class="mt-2 inline-block text-xs font-medium text-brand-600 dark:text-brand-400"
+            data-testid="cod-proof-link"
+          >
+            {{ t('orders.viewCodProof') }}
+          </a>
           <dl v-if="order.payment_transaction?.cod_payment_proof" class="mt-2 space-y-0.5 text-xs text-stone-500 dark:text-stone-400">
             <div>Pembayar: <strong>{{ paidByLabel(order.payment_transaction.cod_payment_proof.paid_by) }}</strong></div>
             <div v-if="order.payment_transaction.cod_payment_proof.submitted_by">Bukti di-upload oleh: <strong>{{ roleLabel(order.payment_transaction.cod_payment_proof.submitted_by.role) }} — {{ order.payment_transaction.cod_payment_proof.submitted_by.name }}</strong></div>

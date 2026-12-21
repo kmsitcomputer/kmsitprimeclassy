@@ -225,7 +225,15 @@ export interface Order {
   payment_method: PaymentMethod | null
   payment_transaction: PaymentTransaction | null
   /** Server verdict on proof upload for THIS viewer (same policy as the upload endpoints). Absent on old responses. */
-  payment_actions?: { can_submit_proof: boolean; proof_kind: 'bank_transfer' | 'cod' | null }
+  payment_actions?: {
+    can_submit_proof: boolean
+    proof_kind: 'bank_transfer' | 'cod' | null
+    /** A payment already recorded as paid but without a proof file (historical/imported): evidence may be attached. */
+    can_attach_evidence?: boolean
+    evidence_transaction_id?: number | null
+  }
+  /** Evidence files attached to already-recorded payments (private; served through /payment-evidence/{id}). */
+  payment_evidence?: { id: number; payment_transaction_id: number; url: string; uploaded_at: string | null; uploaded_by: { name: string; role: string } }[]
   /** Canonical payment figures (PaymentSummaryService) — the single source for Grand Total / DP / Total Dibayar / Sisa Pembayaran everywhere they're displayed. */
   payment_summary: PaymentSummary
   created_at: string

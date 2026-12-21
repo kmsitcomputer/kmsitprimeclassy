@@ -132,6 +132,20 @@ export async function updateOrderStatus(id: number, status: 'diproses' | 'dikiri
   return data.data
 }
 
+/** Attach a proof file to a payment that is already recorded as paid. Never changes amounts or statuses. */
+export async function attachPaymentEvidence(orderId: number, proof: File, paymentTransactionId?: number | null, opts?: UploadOptions) {
+  const form = new FormData()
+  form.append('proof', proof)
+  form.append('evidence', '1')
+  if (paymentTransactionId) form.append('payment_transaction_id', String(paymentTransactionId))
+  const { data } = await http.post<ApiEnvelope<{ evidence: { id: number; payment_transaction_id: number; url: string } }>>(
+    `/orders/${orderId}/payment/proof`,
+    form,
+    uploadConfig(opts),
+  )
+  return data.data
+}
+
 export async function submitBankTransferProof(orderId: number, proof: File, paidBy: 'konsumen' | 'sales' | 'korsal' = 'konsumen', opts?: UploadOptions) {
   const form = new FormData()
   form.append('proof', proof)
