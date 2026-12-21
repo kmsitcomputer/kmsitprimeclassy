@@ -45,25 +45,22 @@ func AdjustStock(ctx context.Context, d *db.DB, actor Actor, productID, variatio
 				stockID, _ = res.LastInsertId()
 				onHand = 0
 			}
-			resulting := onHand + delta
-			if resulting < 0 {
-				return &DomainError{
-					Status:  422,
-					Message: "Penyesuaian ini akan membuat stok menjadi negatif.",
-					Fields:  map[string]string{"quantity_on_hand": itoa(onHand), "delta": itoa(delta)},
-				}
-			}
-			if _, err := tx.ExecContext(ctx, `UPDATE product_variation_stocks SET quantity_on_hand = ?, updated_at = UTC_TIMESTAMP()
-				WHERE id = ?`, resulting, stockID); err != nil {
+			target := VariationTarget(*variationID)
+			stockType, err := applyAdjustment(ctx, tx, actor.AgentID, target, "product_variation_stocks", stockID, onHand, delta, &onHand)
+			if err != nil {
 				return err
 			}
 			if err := writeMovement(ctx, tx, movement{
-				AgentID: actor.AgentID, VariationID: variationID, Type: "adjustment",
+				AgentID: actor.AgentID, VariationID: variationID, Type: "adjustment", StockType: stockType,
 				Quantity: delta, CreatedBy: actor.ID, Note: reason,
 			}); err != nil {
 				return err
 			}
 			out, err = variationStockJSON(ctx, tx, stockID)
+			if err == nil && stockType == "transit" {
+				out["quantity_on_hand"] = onHand
+				out["stock_source"] = "warehouse"
+			}
 			return err
 		}
 
@@ -98,31 +95,97 @@ func AdjustStock(ctx context.Context, d *db.DB, actor Actor, productID, variatio
 			stockID, _ = res.LastInsertId()
 			onHand = 0
 		}
-		resulting := onHand + delta
-		if resulting < 0 {
-			return &DomainError{
-				Status:  422,
-				Message: "Penyesuaian ini akan membuat stok menjadi negatif.",
-				Fields:  map[string]string{"quantity_on_hand": itoa(onHand), "delta": itoa(delta)},
-			}
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE product_stocks SET quantity_on_hand = ?, updated_at = UTC_TIMESTAMP()
-			WHERE id = ?`, resulting, stockID); err != nil {
+		target := ProductTarget(*productID)
+		stockType, err := applyAdjustment(ctx, tx, actor.AgentID, target, "product_stocks", stockID, onHand, delta, &onHand)
+		if err != nil {
 			return err
 		}
 		if err := writeMovement(ctx, tx, movement{
-			AgentID: actor.AgentID, ProductID: productID, Type: "adjustment",
+			AgentID: actor.AgentID, ProductID: productID, Type: "adjustment", StockType: stockType,
 			Quantity: delta, CreatedBy: actor.ID, Note: reason,
 		}); err != nil {
 			return err
 		}
 		out, err = productStockJSON(ctx, tx, stockID)
+		if err == nil && stockType == "transit" {
+			out["quantity_on_hand"] = onHand
+			out["stock_source"] = "warehouse"
+		}
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// applyAdjustment writes the delta to the stock source that the canonical sellable projection actually reads.
+//
+// A target holding ANY warehouse_stocks row is warehouse-authoritative (see sellable.go): its sellable base is
+// the `transit` row, so the adjustment goes there and the legacy quantity_on_hand is left untouched — writing
+// legacy would be invisible to catalog, checkout and reports. A legacy-only target keeps adjusting
+// quantity_on_hand. Exactly ONE source is ever written, so the two can never be double-counted.
+//
+// The Agent commitment row is already locked by the caller (canonical first lock); the transit row is locked
+// second, which is the same order reservations and transfers use. On return *onHand holds the resulting
+// quantity of the source that was written, and the returned stock type is "transit" or "" (legacy).
+func applyAdjustment(ctx context.Context, tx *sql.Tx, agentID int64, target Target, legacyTable string,
+	legacyStockID, legacyOnHand, delta int64, onHand *int64) (string, error) {
+	clause, args := target.clause()
+
+	var anyWarehouse bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM warehouse_stocks WHERE agent_id = ? AND `+clause+`)`,
+		append([]any{agentID}, args...)...).Scan(&anyWarehouse); err != nil {
+		return "", err
+	}
+
+	negative := func(current int64) error {
+		return &DomainError{
+			Status:  422,
+			Message: "Penyesuaian ini akan membuat stok menjadi negatif.",
+			Fields:  map[string]string{"quantity_on_hand": itoa(current), "delta": itoa(delta)},
+		}
+	}
+
+	if !anyWarehouse {
+		resulting := legacyOnHand + delta
+		if resulting < 0 {
+			return "", negative(legacyOnHand)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE `+legacyTable+` SET quantity_on_hand = ?, updated_at = UTC_TIMESTAMP()
+			WHERE id = ?`, resulting, legacyStockID); err != nil {
+			return "", err
+		}
+		*onHand = resulting
+		return "", nil
+	}
+
+	var transitID, transit int64
+	err := tx.QueryRowContext(ctx, `SELECT id, quantity FROM warehouse_stocks
+		WHERE agent_id = ? AND stock_type = 'transit' AND sub_location_id IS NULL AND `+clause+` FOR UPDATE`,
+		append([]any{agentID}, args...)...).Scan(&transitID, &transit)
+	if errors.Is(err, sql.ErrNoRows) {
+		transitID, transit = 0, 0
+	} else if err != nil {
+		return "", err
+	}
+	resulting := transit + delta
+	if resulting < 0 {
+		return "", negative(transit)
+	}
+	if transitID == 0 {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO warehouse_stocks
+			(agent_id, product_id, product_variation_id, stock_type, sub_location_id, quantity, created_at, updated_at)
+			VALUES (?, ?, ?, 'transit', NULL, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
+			agentID, nullableInt(target.ProductID), nullableInt(target.VariationID), resulting); err != nil {
+			return "", err
+		}
+	} else if _, err := tx.ExecContext(ctx, `UPDATE warehouse_stocks SET quantity = ?, updated_at = UTC_TIMESTAMP()
+		WHERE id = ?`, resulting, transitID); err != nil {
+		return "", err
+	}
+	*onHand = resulting
+	return "transit", nil
 }
 
 // lockProductStock takes the canonical first lock and returns the row's id + on-hand (0/0 when absent).
