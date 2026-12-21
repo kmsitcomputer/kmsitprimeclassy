@@ -1,9 +1,9 @@
 # PrimeClassy Go — Integrated Remediation Report (2026-12-21)
 
-Status (actual): **implemented, pushed to `origin/main` (`20eeff0` + report), deployed to DEV and to production
-(api/worker/spa; first deploy `e60f9ac`, second deploy `20eeff0`, both 2026-12-21).** Overall remediation: see section I
-(final-completion work log, authoritative for status) — it supersedes the earlier acceptance notes in section F. Section G is
-the production record (updated for the second deploy).
+Status (actual): **implemented, pushed to `origin/main`, deployed to DEV and to production (first deploy `e60f9ac`, second
+`20eeff0`, third — api/worker only — `08600d9`, all 2026-12-21).** Overall remediation: see section J (final completion,
+round 2) which is authoritative for status and supersedes I.5 and the acceptance notes in section F. Sections I.1–I.4 stay as
+the work log of round 1; section G is the production record of the first deploy.
 
 ## A. Scope and baseline
 Baseline `a9e9642`. One repository, no worktrees left (the temporary commission worktree was merged and removed).
@@ -172,5 +172,69 @@ decides.
 - **NOT verified in production:** authenticated role flows (no production test accounts by design — requires an Owner-provided account or Owner-run check of: KKS order detail now shows the payment card; rejected-proof retry form; Admin "Catat terkirim"; Back/filter), inventory/ledger reconciliation beyond aggregate counts. Production functional acceptance is therefore **not claimed PASS**.
 - Rollback: restore `private/compose.yaml.pre-remed2-*.bak` (previous tags `remed-e60f9ac` remain on the VPS) and `docker compose up -d --no-deps api worker spa`; no DB rollback needed.
 
-### I.5 Overall status
-**OPEN.** Closed with evidence: items above marked PASS. Still open: the NOT RUN / BLOCKED / PARTIAL cells (notably end-to-end inventory lifecycle variants, order-level concurrency with adjustment/opname, full-master region sync in a browser, authenticated production acceptance, Pelias). Not claimed CLOSED.
+### I.5 Overall status (superseded by section J)
+**OPEN (as of round 1).** Closed with evidence: items above marked PASS. Still open: the NOT RUN / BLOCKED / PARTIAL cells (notably end-to-end inventory lifecycle variants, order-level concurrency with adjustment/opname, full-master region sync in a browser, authenticated production acceptance, Pelias). Not claimed CLOSED.
+
+
+## J. Final completion — round 2 (2026-12-21, same remediation, no new IMP/REMED/worktree)
+
+Baseline verified at the start: `main` == `origin/main` == `1748f66`; production API/worker on `remed2-20eeff0`; DEV healthy.
+Status words: PASS / FAIL / PARTIAL / BLOCKED / NOT RUN.
+
+### J.1 Defects found this round (each with a real-database regression and its own commit)
+| # | Defect | Root cause | Fix |
+|---|---|---|---|
+| 5 | **Checkout vs Factory-Plan opname could overcommit a target** (reproduced on iteration 0: reserved 14 > transit 12 + plan 0, both transactions "succeeded") | `ApproveOpname` (plan reconciliation) took the warehouse row first and read `quantity_reserved` with a plain `SELECT` (REPEATABLE READ snapshot) — it neither used the canonical first lock (Agent commitment row) nor a locking read | Plan path now locks the commitment row first (`lockCommitment`) and uses that locked value. `6e018d9` |
+| 6 | Same class in **Transit→Sub transfer approval** (reserved 10 > transit 2 + plan 4) | `lockAgentCapacityForTransitToSub` locked the commitment row then read `reserved` with a plain snapshot read | New locking read `reservedLockedTx` (FOR UPDATE). `6e018d9` |
+| 7 | Same class in the **plan stock request** (`factory_plan` change) | plan bucket locked before the commitment row, plain `reserved` read | commitment row first + locked value. `6e018d9` |
+
+Tests: `inventory/checkout_vs_mutation_test.go` — `TestCheckoutVsPlanOpnameNeverOvercommits` (40 real races), `TestCheckoutVsTransitToSubTransferNeverOvercommits` (30), `TestCheckoutVsLegacyAdjustSerialises` (30; on-hand always 15, ledger == counters), `TestTwoLegacyAdjustmentsNeverGoNegative` (20), `TestReserveWaitsForOpnameThenSeesNewQuantity` (deterministic: the reservation blocks on the held Transit row and then decides on the committed quantity). No deadlock in any iteration. Existing opname/transfer/stock-request suites still pass.
+Observed behaviours kept as-is (not changed — existing parity/business rules): a *physical* opname or a legacy `AdjustStock` may lower on-hand below already-reserved units (physical truth; only the non-negative floor is enforced); recorded here for the Owner, not "fixed".
+Test-quality fix: a new test of mine left cancellation rows that blocked its own cleanup in a full run (`8495e02`).
+
+### J.2 Results by work item
+| Item (mandate §) | Status | Evidence |
+|---|---|---|
+| Baseline (§2) | PASS | as above |
+| Inventory lifecycle matrix (§3) | **PARTIAL** | Covered by real-DB tests (cite): three-source isolation (Agent / KKS / SKS: reserve, dispatch consume, replay, cancel release, KKS return restock); Sub consume/idempotency; cancellation restores each stock class once; historical consume/restore (no double deduction); Admin deliver lifecycle; stock-source policy (SKS/KKS Agent or own Sub; regular Sales and Sales under a KKS refused Sub). **NOT RUN** as one scripted end-to-end matrix (input → adjustment → opname → checkout → … → return for every product/variation × source × Factory-Plan × historical cell): the cells above are covered piecewise, not as a single cross-product run. |
+| Concurrency (§4) | PASS (scope) | Checkout vs plan opname (**bug found/fixed**), vs Transit→Sub transfer (**bug found/fixed**), vs legacy adjustment, adjustment vs adjustment, reservation vs physical opname (lock-wait proof), same variation, same Sub Location, consume ×3, consume vs release, two-Admin deliver, **cancel vs Admin deliver in both start orders** (exclusive: Terkirim ⇒ Sub debited once / reservation consumed; Dibatalkan ⇒ stock 10, reservation released; never an active orphan). **NOT RUN:** checkout vs a *physical* opname's decrement under pressure (only the lock-wait proof), quantity-change vs fulfilment, worker-retry races. |
+| HTTP 403 in Gudang mode (§5) | PASS (root cause) | **Correct rejection by locked design, not a bug.** `POST /stock/adjust` is `403` for everyone while `WAREHOUSE_STOCK_AUTHORITATIVE` is on (the default); documented in `handlers_inventory_mut.go` and verified against the reference. The legitimate paths are Gudang stock-addition request → Admin approve, Gudang opname → Admin approve, transfers. No permission was widened. |
+| Cross-surface stock (§5) | PARTIAL → PASS for the exercised paths | Browser session, testing DB, variation 2: legitimate Transit input (+5, Gudang request → Admin approve) then a physical opname (count 11): after each mutation the **public catalog, stock list, warehouse stock card and warehouse-stock rows agree** (9 → 14 → 11; reserved 0; sellable = transit). Earlier round: legacy product 3 = 22 on all surfaces. **NOT RUN:** Shipping, Sub page, inventory reports, dashboard, fulfilment/cancel/return before-after on the pages. |
+| Region master + sync (§6) | PASS (backend) / PARTIAL (browser) | The 4 reference tables (38 / 514 / 7,265 / 83,202 rows, no personal data) were read from DEV with a read-only dump and loaded into the testing DB (`INSERT IGNORE`; nothing written to DEV or production). Browser (1280×900, geolocation stubbed to real coordinates): Sukajadi → Jawa Barat / **Kota Bandung** / Sukajadi / Pasteur; Soreang → Jawa Barat / **Kabupaten Bandung** / Soreang / Pamekaran; Lembang and Kebayoran → `matched:false`. `TestGeocodeLocateAgainstFullRegionMaster` seeds the exact official rows it needs and proves: bare "Bandung" + district resolves to the right regency; **ambiguous Kota/Kabupaten (village Cipedes) is not guessed**; province contradicting regency → no match; village unknown to the master → no match; returned ids are always one canonical chain. Master data: 17 (village, district, regency) duplicates and 291 district names shared across regencies exist, hence the exact-single-match rule. **Behaviour to know:** on `matched:false` the frontend clears a previously auto-filled region (so a stale region never contradicts moved coordinates) and shows the manual-selection message; for Lembang OSM returns suburb "DUSUN 1" (no kelurahan) so a district-level partial prefill is possible but was **not** implemented (it would be a new behaviour — recommended follow-up, Owner decision). **NOT RUN:** saved-address edit flow and mobile run against the full master; the testing DB was restored to its 1-row fixture afterwards (the full master stays in DEV). |
+| Pelias after enrichment (§7.1) | **PARTIAL / NOT activated** | No further enrichment was done: the PoC dataset (Java OSM + polylines + WOF-ID) is unchanged. Placeholder/OpenAddresses/GeoNames/BPS-boundary ingestion was not attempted, so kecamatan/kelurahan coverage is still absent. Conclusion unchanged: Pelias is not usable as primary. |
+| Photon self-hosted (§7.2) | **PASS (PoC)** | Official Indonesia extract `photon-db-id-250720` (md5 verified) + Photon 0.7.4 in a separate container outside the Compose project. **Resources (measured):** ~1.0 GB RSS after 106 queries (heap capped 3 GB), 902 MB disk, whole of Indonesia (Pelias PoC: ~4 GB RAM across 4 containers, 2.4 GB disk, Java only). **Caveat:** the extract is dated **2025-07-20** (about 5 months old); there is no update pipeline yet. |
+| Benchmark (§7.3) | PASS (as a measurement) | 106 queries, same machine, `tools/geocode-bench/results-2026-12-21-threeway.json`: see J.3 |
+| Production geocoding provider (§7.4) | **Photon public stays primary** | Reason below. No infrastructure installed on the production VPS; Pelias not enabled anywhere. |
+| Public-Photon mitigation (§8) | PASS (review) | Already present: debounce, minimum 3 characters, stale-response discard, server-side proxy (no browser→Photon), 10-minute cache (256 entries), `Throttle(30/min)` on the endpoint, request timeouts, failure → empty list so manual address + map pin still work. No load test was run against the public service. Not present: aborting the in-flight HTTP request (stale responses are discarded instead). |
+| Full Test (§11) | PASS | `bash tools/parity/run_go_tests.sh --no-seed` on `8495e02`/HEAD content: exit 0, **32 packages ok**, `go vet` clean; frontend `vue-tsc --build` exit 0, vitest **68 files / 518 tests**, `build-only` OK, `git diff --check` clean. (A first run failed in `dispatch` because of my own test's cleanup — fixed and re-run green; nothing was weakened.) Nuxt source unchanged this round (not re-run). |
+| Browser acceptance desktop/mobile | PARTIAL | This round: desktop region sync + cross-surface stock. Mobile/regression runs of round 1 were not repeated (no frontend change). |
+| DEV deploy (§12) | PASS | DEV backup `~/primeclassy-dev-backups/primeclassy_go_local-pre-remed3-…sql.gz`; api/worker rebuilt via the DEV Compose; healthy; SPA/Nuxt unchanged. |
+| Git (§13) | PASS | `main` pushed (no force) through `08600d9`; untracked Owner files untouched; no dataset/credential in Git. |
+| Production backup + restore verification (§14) | PASS | `/opt/primeclassy-go/backups/PRIMECLASSY-INTEGRATED-REMED3-20261221T090433Z/` (db.sql.gz sha256 `98b250a9…`, storage.tgz `3dcc425c…`, compose/env copies mode 600, image list, aggregates). **Isolated restore** (network-less MariaDB, removed afterwards) matched live: migrations 172, orders 1109, users 270, payment_transactions 1262, stock_movements 4523, commissions 4576, warehouse sums `shipping:165,transit:4413`, max order id 1718. Production had received real business activity since deploy 2 (orders 1107→1109, +2 payments, +3 movements, +6 commissions) — expected, not an error. |
+| Production deploy (§14) | PASS | Image `primeclassy-go-api:remed3-08600d9` (api + worker only; tar sha256 `995d91d6…`; contains only the three binaries). SPA (`remed2-20eeff0`), Nuxt, DB, Redis, `.env`, media, Laravel untouched; no migration. Rollback: restore `private/compose.yaml.pre-remed3-*.bak` (`remed2-20eeff0` is still on the VPS) and `docker compose -p primeclassy-go-prod up -d --no-deps api worker`. |
+| Production verification (§15) | PASS (non-authenticated) | `/`, `/login`, `/up`, `/api/v1/products`, `/products`, `/sw.js`, `/manifest.webmanifest`, `/config.js` = 200; unauthenticated `admin-mark-delivered` = 401; api container reports `remed3-08600d9`, healthy; API error/panic count 0; worker started; `failed_jobs` 0; Redis PONG; TLS valid to 2027-03-12. **Post-deploy aggregates are identical to the pre-deploy snapshot** (migrations 172, orders 1109, users 270, payments 1262, movements 4523, commissions 4576, reserved product 694 / variation 487, warehouse `shipping:165,transit:4413`, active Sub reservations none, max order id 1718). |
+| Production authenticated acceptance (§10) | **BLOCKED** | No account was provided or authorised for this purpose, and none was created, reset or borrowed. **What is needed from the Owner:** either (a) a legitimate account per role to be used read-only (Admin, Sales, Korsal, SKS, KKS, Agen), or (b) the Owner/Admin runs, on production: KKS opens an own-customer order → payment card + upload form visible; Sales/SKS uploads a transfer proof on an order they own and (after a Keuangan rejection) retries; Admin opens a Diproses self-delivery order → courier candidates + "Catat terkirim"; list filter + Back keeps page/scroll. Business-mutating checks on production need the Owner's specific consent for a specific real order. |
+
+### J.3 Geocoding benchmark (106 queries, one machine, 2026-12-21)
+| Engine | success | top-1 | top-5 | top-1 contains expected city | median / p95 latency |
+|---|---|---|---|---|---|
+| Pelias PoC (Java only, local) | 74% | 70% | 72% | 62% | 46 / 89 ms |
+| **Photon self-hosted (Indonesia, Jul-2025 data, local)** | **98%** | 88% | **92%** | 89% | 35 / 210 ms |
+| Photon public (internet) | 97% | 91% | 93% | 91% | 829 / 1088 ms |
+
+Admin-region queries (21): Pelias 14/21, Photon local 20/21, Photon public 21/21. Latency is comparable only between the two local engines; the public row is accuracy-only. Ground truth is still the hand-entered approximate coordinates in `queries.tsv` (not an independent survey), 106 queries is a small sample, and the self-hosted extract is five months old — read the differences of a few points as noise, the gap to Pelias as real.
+
+**Provider decision.** Pelias: not viable as primary with the PoC dataset. **Self-hosted Photon is the technically better candidate**: accuracy within noise of the public service, ~1 GB RAM / ~0.9 GB disk, sub-50 ms median, no dependency on a public rate-limited instance. It is **not activated** because (1) it needs somewhere to run — the production VPS has ~4.5 GB free RAM of 11 GB and hosts the database and gateway, so installing it there needs an explicit capacity decision and authorisation (not taken); (2) the free extract is stale and has no refresh job — someone must own a monthly refresh; (3) a code precondition: `searchPhoton` only accepts an `https://` `GEOCODE_SEARCH_BASE_URL`, so a private `http://` Photon needs a TLS front or a deliberate relaxation for operator-configured private hosts (not done — it would be a behaviour change). Switching is otherwise an environment change only (`GEOCODE_SEARCH_BASE_URL`).
+**Owner decisions needed:** where to host (the PoC suggests ≈ 2 vCPU / 3–4 GB RAM / 10 GB disk), who owns the refresh, and whether to relax the `https` rule for a private Photon.
+
+### J.4 Remaining limitations (honest list)
+- Single scripted end-to-end inventory lifecycle matrix: **NOT RUN** (covered piecewise, J.2).
+- Checkout vs a physical-opname decrement under repeated pressure, quantity-change vs fulfilment, worker-retry races: **NOT RUN**.
+- Cross-surface stock on Shipping/Sub/reports/dashboard and fulfilment/cancel/return before-after: **NOT RUN**.
+- Region sync: saved-address edit flow and mobile against the full master: **NOT RUN**; district-level partial prefill: not implemented (Owner decision).
+- Pelias dataset enrichment (OpenAddresses/GeoNames/boundaries): **NOT RUN**; Pelias remains not activated.
+- Authenticated production acceptance: **BLOCKED** on an Owner-provided account or Owner-run checks (J.2).
+- Real-device GPS, real PWA install / old-worker upgrade, Nuxt SSR/API-compat smoke against the live API: **NOT RUN**.
+
+### J.5 Overall status
+**Not CLOSED — PARTIAL.** Everything that could be completed technically without an account, infrastructure or a business decision was completed, tested and deployed; three real inventory race defects were found and fixed with regressions; production runs the final code and is verified non-authenticated with unchanged data aggregates. The items in J.4 and the Owner decisions in J.2/J.3 remain.
