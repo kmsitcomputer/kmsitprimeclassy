@@ -153,8 +153,11 @@ func (s *Server) geocodeLocate(lat, lng float64) map[string]any {
 	// for example, Nominatim returns city=Jakarta Pusat and no state/province.
 	// The canonical chain can still be resolved safely from village + district
 	// + regency, then the province is taken from the unique master row.
-	if labels == nil || labels["regency"] == "" || labels["village"] == "" {
+	if labels == nil || labels["regency"] == "" {
 		return nil
+	}
+	if labels["village"] == "" {
+		return s.geocodeLocateDistrict(labels)
 	}
 	regencyNames := geoRegencyCandidates(labels["regency"])
 	rows, err := s.database.QueryContext(contextBG(), `SELECT v.id, v.name, d.id, d.name,
@@ -184,7 +187,8 @@ func (s *Server) geocodeLocate(lat, lng float64) map[string]any {
 		matches = append(matches, c)
 	}
 	if len(matches) != 1 {
-		return nil
+		// No unique kelurahan (OSM often lacks it): fall back to an exact, unique district-level match.
+		return s.geocodeLocateDistrict(labels)
 	}
 	c := matches[0]
 	return map[string]any{
@@ -192,6 +196,49 @@ func (s *Server) geocodeLocate(lat, lng float64) map[string]any {
 		"province_name": c.pname, "regency_name": c.rename, "district_name": c.dname,
 		"village_name": c.vname, "postal_code": labels["postal_code"], "address_line": labels["address_line"],
 	}
+}
+
+// geocodeLocateDistrict resolves province/regency/district only (village_id stays null so the user picks the
+// kelurahan). Each candidate district label (district, then the provider's town/suburb) must match exactly ONE
+// district of the matched regency; anything ambiguous returns nil. Never a guess.
+func (s *Server) geocodeLocateDistrict(labels map[string]string) map[string]any {
+	regencyNames := geoRegencyCandidates(labels["regency"])
+	for _, cand := range []string{labels["district"], labels["town"], labels["village"]} {
+		name := geoNormalize(cand)
+		if name == "" {
+			continue
+		}
+		rows, err := s.database.QueryContext(contextBG(), `SELECT d.id, d.name, re.id, re.name, p.id, p.name
+			FROM districts d
+			JOIN regencies re ON re.id = d.regency_id
+			JOIN provinces p ON p.id = re.province_id
+			WHERE LOWER(TRIM(d.name)) = ?
+			AND LOWER(TRIM(re.name)) IN (?, ?, ?)
+			AND (? = '' OR LOWER(TRIM(p.name)) = ?)
+			LIMIT 2`, name, regencyNames[0], regencyNames[1], regencyNames[2],
+			geoNormalize(labels["province"]), geoNormalize(labels["province"]))
+		if err != nil {
+			return nil
+		}
+		type dc struct{ did, dname, reid, rename, pid, pname string }
+		var found []dc
+		for rows.Next() {
+			var c dc
+			if rows.Scan(&c.did, &c.dname, &c.reid, &c.rename, &c.pid, &c.pname) == nil {
+				found = append(found, c)
+			}
+		}
+		rows.Close()
+		if len(found) == 1 {
+			c := found[0]
+			return map[string]any{
+				"province_id": c.pid, "regency_id": c.reid, "district_id": c.did, "village_id": nil,
+				"province_name": c.pname, "regency_name": c.rename, "district_name": c.dname,
+				"village_name": nil, "postal_code": labels["postal_code"], "address_line": labels["address_line"],
+			}
+		}
+	}
+	return nil
 }
 
 // Photon/Nominatim can call a regency "Jakarta Pusat" while the canonical
@@ -274,6 +321,7 @@ func nominatimAddressLabels(address map[string]any) map[string]string {
 		"regency":     get("city", "municipality", "county", "town"),
 		"district":    get("city_district", "district", "suburb"),
 		"village":     get("village", "suburb", "neighbourhood", "hamlet"),
+		"town":        get("town", "municipality"),
 		"postal_code": get("postcode"), "address_line": line,
 	}
 }

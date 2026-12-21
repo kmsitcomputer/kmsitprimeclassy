@@ -554,6 +554,7 @@ export default {
       geolocationFailed: '无法获取您的设备位置,请在下方地图中手动选择位置。',
       geolocationDenied: '位置权限被拒绝。请在下方地图中手动选择位置,或允许位置权限后重试。',
       geolocationNoRegion: '已找到位置，但无法自动匹配区域——请手动选择。',
+      geolocationNoVillage: '已匹配到区（kecamatan）——请手动选择村/社区（kelurahan/desa）。',
       latitude: '纬度',
       longitude: '经度',
       coordinatesDetected: '已检测到坐标 ✓ — 用于计算运费,无法手动编辑。',

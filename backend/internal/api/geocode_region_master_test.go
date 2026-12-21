@@ -46,6 +46,8 @@ func TestGeocodeLocateAgainstFullRegionMaster(t *testing.T) {
 		{"villages", "3204292012", "id, district_id, name", "'3204292012','320429','Babakan'"},
 		{"villages", "3204352002", "id, district_id, name", "'3204352002','320435','Cipedes'"},
 		{"villages", "3273071001", "id, district_id, name", "'3273071001','327307','Pasteur'"},
+		{"regencies", "3217", "id, province_id, name", "'3217','32','Kabupaten Bandung Barat'"},
+		{"districts", "321701", "id, regency_id, name", "'321701','3217','Lembang'"},
 		{"villages", "3273071002", "id, district_id, name", "'3273071002','327307','Cipedes'"},
 	}
 	var added []row
@@ -78,8 +80,10 @@ func TestGeocodeLocateAgainstFullRegionMaster(t *testing.T) {
 		{"ambiguous kota/kabupaten is NOT guessed", `{"address":{"village":"Cipedes","county":"Bandung"}}`, false, ""},
 		// Province given but wrong for that regency → no match, never a fabricated id.
 		{"province contradicts regency", `{"address":{"village":"Pasteur","suburb":"Sukajadi","city":"Bandung","state":"Jawa Timur"}}`, false, ""},
-		// OSM often lacks the kelurahan (suburb "DUSUN 1"): no match, manual selection stays open.
-		{"village unknown to master", `{"address":{"suburb":"DUSUN 1","town":"Lembang","county":"Bandung Barat","state":"Jawa Barat"}}`, false, ""},
+		// OSM often lacks the kelurahan (suburb "DUSUN 1"): district-level match only, village_id stays null.
+		{"village unknown, district exact", `{"address":{"suburb":"DUSUN 1","town":"Lembang","county":"Bandung Barat","state":"Jawa Barat"}}`, true, "-"},
+		// Nothing exact at any level: no match.
+		{"nothing matches", `{"address":{"suburb":"DUSUN 1","town":"Tidak Ada","county":"Bandung Barat","state":"Jawa Barat"}}`, false, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -111,6 +115,12 @@ func TestGeocodeLocateAgainstFullRegionMaster(t *testing.T) {
 			}
 			if tc.matched {
 				r := env.Data.Result
+				if tc.wantVillage == "-" {
+					if r["village_id"] != nil || r["district_id"] != "321701" || r["regency_id"] != "3217" || r["province_id"] != "32" {
+						t.Fatalf("expected district-level result for Lembang, got %v", r)
+					}
+					return
+				}
 				if tc.wantVillage != "" && r["village_id"] != tc.wantVillage {
 					t.Fatalf("village_id=%v want %s", r["village_id"], tc.wantVillage)
 				}

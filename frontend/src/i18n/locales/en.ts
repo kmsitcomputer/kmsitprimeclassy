@@ -554,6 +554,7 @@ export default {
       geolocationFailed: 'Could not access your device location. Please pick a point manually on the map below.',
       geolocationDenied: 'Location access was denied. Pick a point manually on the map below, or allow location access and try again.',
       geolocationNoRegion: 'Location found, but the region could not be matched automatically — please select it manually.',
+      geolocationNoVillage: 'Region matched down to the district — please choose the village (kelurahan/desa) manually.',
       latitude: 'Latitude',
       longitude: 'Longitude',
       coordinatesDetected: 'Coordinates detected ✓ — used to calculate shipping, cannot be edited manually.',

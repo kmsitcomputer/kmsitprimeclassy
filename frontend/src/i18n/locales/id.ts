@@ -552,6 +552,7 @@ export default {
       geolocationFailed: 'Lokasi perangkat tidak dapat diakses. Silakan pilih titik secara manual melalui peta di bawah.',
       geolocationDenied: 'Akses lokasi ditolak. Silakan pilih titik secara manual melalui peta di bawah, atau izinkan akses lokasi lalu coba lagi.',
       geolocationNoRegion: 'Lokasi ditemukan, tetapi wilayah tidak dapat dicocokkan otomatis — silakan pilih manual.',
+      geolocationNoVillage: 'Wilayah dicocokkan sampai kecamatan — silakan pilih kelurahan/desa secara manual.',
       latitude: 'Latitude',
       longitude: 'Longitude',
       coordinatesDetected: 'Koordinat terdeteksi ✓ — dipakai untuk hitung ongkir, tidak dapat diedit manual.',

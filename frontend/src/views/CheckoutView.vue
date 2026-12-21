@@ -222,8 +222,8 @@ function useMyLocation() {
         const located = await locateByGps(pos.coords.latitude, pos.coords.longitude)
         if (located.matched && located.result) {
           const region = located.result
-          if (region.province_id && region.regency_id && region.district_id && region.village_id) {
-            // Load the whole canonical chain before updating visible cascading selectors.
+          if (region.province_id && region.regency_id && region.district_id) {
+            // Load the whole canonical chain (village may be absent: district-level match, user picks the kelurahan) before updating visible cascading selectors.
             const [gpsRegencies, gpsDistricts, gpsVillages] = await Promise.all([
               listRegencies(region.province_id), listDistricts(region.regency_id), listVillages(region.district_id),
             ])
@@ -235,13 +235,14 @@ function useMyLocation() {
               selectedProvince.value = destination.province_id = region.province_id
               selectedRegency.value = destination.regency_id = region.regency_id
               selectedDistrict.value = destination.district_id = region.district_id
-              destination.village_id = region.village_id
+              destination.village_id = region.village_id ?? null
               destination.postal_code = region.postal_code ?? destination.postal_code
               applyGeocodedStreet(region.address_line)
               await nextTick()
             } finally {
               applyingGpsRegion.value = false
             }
+            if (!region.village_id) locationError.value = t('checkout.address.geolocationNoVillage')
           }
         } else {
           await clearGeocodedRegion()
@@ -277,7 +278,7 @@ async function applyLocatedRegion(region: {
   postal_code?: string | null
   address_line?: string | null
 }): Promise<void> {
-  if (!region.province_id || !region.regency_id || !region.district_id || !region.village_id) return
+  if (!region.province_id || !region.regency_id || !region.district_id) return
   const [rg, dst, vil] = await Promise.all([
     listRegencies(region.province_id),
     listDistricts(region.regency_id),
@@ -291,13 +292,14 @@ async function applyLocatedRegion(region: {
     selectedProvince.value = destination.province_id = region.province_id
     selectedRegency.value = destination.regency_id = region.regency_id
     selectedDistrict.value = destination.district_id = region.district_id
-    destination.village_id = region.village_id
+    destination.village_id = region.village_id ?? null
     destination.postal_code = region.postal_code ?? destination.postal_code
     applyGeocodedStreet(region.address_line)
     await nextTick()
   } finally {
     applyingGpsRegion.value = false
   }
+  if (!region.village_id) locationError.value = t('checkout.address.geolocationNoVillage')
 }
 
 function applyGeocodedStreet(street?: string | null) {
