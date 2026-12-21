@@ -774,3 +774,39 @@ describe('OrderDetailView invoice access', () => {
     expect(invoiceButton(w)).toBeTruthy()
   })
 })
+
+/* ------------------------------------------------------------------ */
+/* Payment card + proof form follow the role/server verdict for every  */
+/* on-behalf role — korsal-kurir-sub was missing from the role list.   */
+/* ------------------------------------------------------------------ */
+
+describe('OrderDetailView payment card for on-behalf roles', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.listEligibleCouriers.mockResolvedValue([])
+  })
+
+  it.each(['sales', 'sales-kurir-sub', 'korsal', 'korsal-kurir-sub'])('renders the payment card and the server-approved transfer proof form for %s', async (role) => {
+    authState.user = { id: 7, role, agent_id: 10 }
+    authState.permissions = []
+    api.getOrder.mockResolvedValue(orderFixture({
+      payment_method: { code: 'bank_transfer', name: 'Transfer Bank', type: 'manual' },
+      payment_actions: { can_submit_proof: true, proof_kind: 'bank_transfer' },
+    } as Partial<Order>))
+    const w = mountDetail(1)
+    await flushPromises()
+    expect(w.find('[data-testid="transfer-proof-upload"]').exists(), role).toBe(true)
+  })
+
+  it('hides the proof form when the server says the viewer may not submit', async () => {
+    authState.user = { id: 7, role: 'korsal-kurir-sub', agent_id: 10 }
+    authState.permissions = []
+    api.getOrder.mockResolvedValue(orderFixture({
+      payment_method: { code: 'bank_transfer', name: 'Transfer Bank', type: 'manual' },
+      payment_actions: { can_submit_proof: false, proof_kind: null },
+    } as Partial<Order>))
+    const w = mountDetail(1)
+    await flushPromises()
+    expect(w.find('[data-testid="transfer-proof-upload"]').exists()).toBe(false)
+  })
+})

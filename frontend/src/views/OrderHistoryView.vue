@@ -18,7 +18,7 @@ const loading = ref(true)
 const auth = useAuthStore()
 /** Filters are a staff surface (Admin/Keuangan/Sales/Korsal/…); konsumen keeps the plain history. */
 const showFilters = computed(() => !auth.isKonsumen && auth.user?.role !== 'gudang')
-const showSalesFilter = computed(() => auth.user?.role === 'admin' || auth.user?.role === 'korsal')
+const showSalesFilter = computed(() => auth.user?.role === 'admin' || auth.user?.role === 'korsal' || auth.user?.role === 'korsal-kurir-sub')
 const STATUS_OPTIONS = ['diterima', 'diproses', 'dikirim', 'terkirim', 'pengembalian', 'kembali', 'dibatalkan']
 // Status Pelunasan = canonical orders.payment_status (rejected transfer proof => 'failed').
 const SETTLEMENT_OPTIONS: { value: string; label: string }[] = [

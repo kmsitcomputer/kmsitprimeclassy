@@ -555,7 +555,7 @@ async function submitAdminMarkDelivered() {
   }
 }
 /** R-04: operational roles (gudang/kurir) receive no financial projection — hide money UI for them. */
-const seesFinancials = computed(() => ['super_admin', 'agen', 'admin', 'keuangan', 'konsumen', 'sales', 'sales-kurir-sub', 'korsal'].includes(auth.user?.role ?? ''))
+const seesFinancials = computed(() => ['super_admin', 'agen', 'admin', 'keuangan', 'konsumen', 'sales', 'sales-kurir-sub', 'korsal', 'korsal-kurir-sub'].includes(auth.user?.role ?? ''))
 /**
  * Refund ledger (RefundLedgerController) is a money-out control: super_admin/agen/admin/keuangan only.
  * `seesFinancials` also covers konsumen/sales, so it cannot be reused here.
