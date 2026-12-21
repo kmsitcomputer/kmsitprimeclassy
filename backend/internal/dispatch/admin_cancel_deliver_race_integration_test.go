@@ -27,6 +27,12 @@ func cancelVsDeliver(t *testing.T, deliverDelay, cancelDelay time.Duration) {
 	const agentID, subUserID, adminA, adminB = int64(774321), int64(774322), int64(774323), int64(774324)
 	cleanup := func() {
 		_, _ = database.ExecContext(ctx, `DELETE FROM activity_logs WHERE causer_id IN (?,?,?)`, adminA, adminB, agentID)
+		// Cancellation writes financial/reversal rows that reference the order; remove them first.
+		for _, tbl := range []string{"refund_ledger_events", "order_sales_reductions", "order_financial_snapshots",
+			"order_item_financial_bases", "inventory_cancellation_reversals", "order_activities"} {
+			_, _ = database.ExecContext(ctx, "DELETE FROM "+tbl+" WHERE order_id IN (SELECT id FROM orders WHERE order_no='ADM-CXL-1')")
+		}
+		_, _ = database.ExecContext(ctx, `DELETE FROM activity_logs WHERE subject_id IN (SELECT id FROM orders WHERE order_no='ADM-CXL-1')`)
 		_, _ = database.ExecContext(ctx, `DELETE FROM stock_movements WHERE agent_id=?`, agentID)
 		_, _ = database.ExecContext(ctx, `DELETE FROM sub_stock_reservations WHERE agent_id=?`, agentID)
 		_, _ = database.ExecContext(ctx, `UPDATE order_items SET shipment_id=NULL WHERE order_id IN (SELECT id FROM orders WHERE order_no='ADM-CXL-1')`)
