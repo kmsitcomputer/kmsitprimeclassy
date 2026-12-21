@@ -105,13 +105,64 @@ fixture password hashes were restored after each session.
 | MapLibre / address (browser) | PASS (scope) | Konsumen checkout, 1280 and 390: canvas renders; Photon autocomplete 8 suggestions, selection executed; map click and marker drag each issue one reverse-geocode request with the new coordinates (drag moved the marker); "Gunakan Lokasi Saya" with permission granted (simulated geolocation −6.9175,107.6191) sends the coordinates, with permission denied shows the message; button position unchanged. Region dropdown **sync not shown**: the testing DB master has a single chain (Jawa Barat/Kota Bandung/Sukajadi/Sukawarna), reverse geocode returned `matched:false` and the UI left the selects for manual choice (correct non-forcing behaviour). Sync against the full 38-province master in a browser is **BLOCKED**: the only DB with that master is DEV and writing a synthetic user into DEV was declined by the environment; backend chain resolution is proven by `TestGeocodeLocateResolvesProvinceFromUniqueMasterChain`. Real-device GPS: NOT RUN (browser simulation only) |
 | Nuxt | PASS (build) | `npm run nuxt:typecheck` exit 0; `npm run nuxt:build` "Build complete"; Nuxt source unchanged so production Nuxt was not redeployed. SSR/API-compat smoke against the live API: NOT RUN |
 | PWA | PASS | `localhost` (secure context): manifest valid, 4 icons 200, service worker activated and controlling, precache 174 entries, **no** `/api`,`/sanctum`,`/storage`,`/config.js`,`/up` in Cache Storage, offline navigation falls back to the shell. Navigations are network-first and there is no auto skipWaiting, so an old worker cannot pin an old shell while online; production serves the new shell version (`sw.js` SHELL_VERSION `8720252b5f6b0d7d`). Real install prompt / old-worker upgrade in a device browser: NOT RUN |
-| Pelias | see I.3 | |
+| Pelias | PoC DONE · benchmark DONE · activation NOT DONE (does not meet the quality bar) | section I.3 |
 | Full Test (final) | PASS | `bash tools/parity/run_go_tests.sh --no-seed` → exit 0, 32 packages `ok`, `go vet` clean; `vue-tsc --build` 0 errors; vitest 68 files / 518 tests; `npm run build-only` OK; `git diff --check` clean |
 | DEV | PASS | api/worker rebuilt from final code, healthy |
 | Git | PASS | `main` pushed (no force) through `20eeff0` |
 
-### I.3 Pelias
-(see below — updated at the end of this round)
+### I.3 Pelias (investigation, proof of concept, benchmark, decision)
+**Status: adapter implemented earlier (unchanged); a local Pelias PoC was built and benchmarked; Pelias was NOT activated anywhere
+(DEV or production) because it does not meet the quality bar. Photon stays the live search provider, Nominatim stays the reverse
+geocoder. Pelias is NOT claimed PASS.**
+
+**Endpoint options investigated.** (a) Public/hosted Pelias: the geocode.earth API answers `401` without a key (paid; no
+subscription taken — needs Owner approval); the Pelias project's own demo is not acceptable as a production endpoint. (b)
+Self-hosted Pelias via the official `pelias/docker` compose — the only free, controllable route, so a PoC was run on the local KMSIT
+Mac (36 CPUs / 31 GB for Docker), completely separate from the PrimeClassy compose (own project `peliasid`, own network, ports bound to
+127.0.0.1, data in `~/pelias-poc`, outside the repo). Production VPS (≈12 GB RAM, 4.6 GB available) was not touched and is **not**
+a suitable host without a capacity decision.
+
+**PoC scope (Java island only).** OSM Geofabrik `java-latest.osm.pbf` (900 MB) → 350k venue/address docs + 129k street segments
+(polylines) + Who's-On-First `ID` admin (regions/localities/neighbourhoods) = ~730k docs. NOT loaded: OpenAddresses (no Indonesian
+coverage configured), placeholder (its sqlite prepare was stopped after ≈20 min as it was not needed for autocomplete), interpolation,
+GeoNames. Bandung-centred focus point. Dataset coverage is therefore **regional (Java), OSM-quality** — not a national service; the
+single non-Java query (Kuta, Bali) is out of coverage by construction.
+
+**Resources observed.** Importer ≈ 3.2 cores / 1.8 GB RAM; Elasticsearch ≈ 1–2 cores / 1.8 GB RAM; libpostal ≈ 1.9 GB RAM; pip service
+≈ 0.4 GB; API ≈ 0.1 GB → ≈ 6 GB RAM while importing and ≈ 4.3 GB idle. Disk: WOF 1.0 GB + PBF 0.9 GB + ES 245 MB (+ placeholder 224 MB
+partial) ≈ 2.5 GB for Java. Import wall-clock: OSM ≈ 15 min, polylines ≈ 7 min, WOF ≈ 5 min (fast host). Whole Indonesia would need the
+~3× larger national PBF and a proportionally larger ES; monthly re-import and ES/JVM maintenance are ongoing costs.
+
+**Benchmark** (`tools/geocode-bench`, 106 public-place queries: Kota/Kab. Bandung, Bandung Barat, Cimahi, Sumedang, Jakarta, other Java
+cities; categories landmark/building/main street/alley/housing/shop/admin/abbreviation/typo; identical location bias, Indonesia filter,
+5 results; Pelias queries get the backend's abbreviation expansion, Photon raw text as in production; success = a result within the
+per-query tolerance of an approximate reference coordinate):
+
+| metric | Pelias PoC (Java) | Photon (public) |
+|---|---|---|
+| any result | 74 % | 97 % |
+| top-1 within tolerance | 70 % | 92 % |
+| top-5 within tolerance | 72 % | 93 % |
+| top-1 label contains expected city | 62 % | 95 % |
+| median / p95 latency | 30 ms / 52 ms | 925 ms / 1151 ms |
+| errors | 0 | 0 |
+
+By category (top-5 hits): landmark 36/40 vs 39/40; main street 13/17 vs 16/17; building 8/13 vs 10/13; **admin 14/21 vs 21/21**; shop 2/4 vs
+4/4; housing 0/2 vs 2/2; alley 0/1 vs 1/1; typo 0/1 vs 1/1. A first run without the street layer scored 1/17 on main streets
+(top-5 overall 60 %); importing polylines and expanding `Jl.` fixed most of that.
+
+**Reading the result honestly.** Pelias is ~30× faster and fully under our control, but on this data it is clearly *less complete*:
+Indonesian kecamatan/kelurahan are missing from WOF (admin queries), small housing/alley/shop names are sparse, and no typo tolerance
+beat Photon. It does not satisfy "better or at least sufficient quality", so per the mandate **it is not activated**. Caveats: the
+ground truth is my own approximate landmark coordinates (not an independent survey), 106 queries is a small sample, Photon is a shared
+public instance (rate-limited, no SLA — itself a production risk), and the PoC lacked placeholder/OpenAddresses. A fairer Pelias would
+need an additional Indonesian admin/address dataset.
+
+**Owner decisions actually needed.** (1) Is a better dataset worth pursuing (e.g. Indonesian address/admin data with a clear
+licence) or should Pelias be dropped? (2) If self-hosting is wanted, which host (not the 12 GB production VPS) and who maintains it?
+(3) Photon public is a rate-limited shared service — accept the risk, or fund a hosted provider / own Photon instance?
+No cost was incurred and nothing was enabled. PoC containers were stopped; data remains in `~/pelias-poc` (≈4 GB) until the Owner
+decides.
 
 ### I.4 Production — second deployment (commit `20eeff0`)
 - Fresh backup immediately before deploy: `/opt/primeclassy-go/backups/PRIMECLASSY-INTEGRATED-REMED2-20261221T063104Z/` (db.sql.gz sha256 `4bbcdd74…`, storage.tgz `3dcc425c…`); the first backup `…REMED-20261221T045611Z` is kept.
