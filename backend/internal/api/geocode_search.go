@@ -17,6 +17,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -80,7 +81,15 @@ func (s *Server) runAddressSearch(ctx context.Context, query string, bias search
 			return []addressSearchResult{}
 		}
 	}
-	return searchPhoton(ctx, query, bias)
+	const publicPhoton = "https://photon.komoot.io"
+	configured := strings.TrimRight(envOr("GEOCODE_SEARCH_BASE_URL", publicPhoton), "/")
+	results := searchPhotonAt(ctx, configured, query, bias)
+	// A self-hosted/private Photon that is down, or has nothing for the query, falls back to the public instance
+	// (paced and cached like before) unless GEOCODE_SEARCH_FALLBACK=off.
+	if len(results) == 0 && configured != publicPhoton && os.Getenv("GEOCODE_SEARCH_FALLBACK") != "off" {
+		return searchPhotonAt(ctx, publicPhoton, query, bias)
+	}
+	return results
 }
 
 func searchPelias(ctx context.Context, base, apiKey, query string, bias searchBias) ([]addressSearchResult, error) {
@@ -147,15 +156,46 @@ func searchPelias(ctx context.Context, base, apiKey, query string, bias searchBi
 	return results, nil
 }
 
+// geocodeBaseAllowed validates an OPERATOR-configured provider base URL (environment only, never user input).
+// https is always accepted. Plain http is accepted only for private/internal hosts — loopback, RFC1918/ULA/link-local
+// addresses, "localhost", dot-less service names (Docker/Kubernetes) and *.internal/*.local/*.lan — so a self-hosted
+// Photon on a private network works without a TLS front, while a public http:// endpoint stays refused.
+func geocodeBaseAllowed(base string) (ok bool, private bool) {
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" || u.User != nil {
+		return false, false
+	}
+	host := strings.ToLower(u.Hostname())
+	isPrivate := false
+	if ip := net.ParseIP(host); ip != nil {
+		isPrivate = ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
+	} else {
+		isPrivate = host == "localhost" || !strings.Contains(host, ".") ||
+			strings.HasSuffix(host, ".internal") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".lan")
+	}
+	switch u.Scheme {
+	case "https":
+		return true, isPrivate
+	case "http":
+		return isPrivate, isPrivate
+	}
+	return false, false
+}
+
 // searchPhoton is the pre-existing provider, unchanged in behaviour (plus the optional location bias).
 func searchPhoton(ctx context.Context, query string, bias searchBias) []addressSearchResult {
+	return searchPhotonAt(ctx, strings.TrimRight(envOr("GEOCODE_SEARCH_BASE_URL", "https://photon.komoot.io"), "/"), query, bias)
+}
+
+func searchPhotonAt(ctx context.Context, base, query string, bias searchBias) []addressSearchResult {
 	empty := []addressSearchResult{}
-	base := strings.TrimRight(envOr("GEOCODE_SEARCH_BASE_URL", "https://photon.komoot.io"), "/")
-	if !strings.HasPrefix(base, "https://") {
+	ok, private := geocodeBaseAllowed(base)
+	if !ok {
 		return empty
 	}
-	// Nominatim's public service asks for at most one request per second per application.
-	if !waitNominatim(ctx) {
+	// Nominatim's public service asks for at most one request per second per application. A private,
+	// operator-run Photon is not that service and is not paced.
+	if !private && !waitNominatim(ctx) {
 		return empty
 	}
 	u, err := url.Parse(base + "/api")
