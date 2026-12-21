@@ -39,8 +39,8 @@ DEV DB backup before work: `~/primeclassy-backups/dev-pre-remed-20261221-104231.
 Rebuilt/redeployed `api`, `worker`, `spa` from the final code: api healthy, SPA 200. Nuxt not rebuilt.
 
 ## F. Open items / limitations
-1. **SKS/KKS personal-sale stock source** deliberately unchanged (REM-09 selector is locked design with tests);
-   "default Agen" vs "forced Sub" cannot be derived from the system → **Owner decision needed**.
+1. **SKS/KKS personal-sale stock source** — RESOLVED by Owner (2026-12-21): both Agent stock and Sub stock are
+   allowed for SKS/KKS. The existing REM-09 selector is therefore correct and stays unchanged.
 2. Browser acceptance was run with Playwright Chromium (desktop 1280×900) against a TEMPORARY stack (current API
    image + SPA) on `primeclassy_testing` with synthetic `@imp010.test` users (no DEV account exists; DEV data
    untouched; temp containers removed). Results: login OK for admin/agen/sales/sub with no page errors or 5xx on
@@ -55,7 +55,7 @@ Untouched. Laravel `/opt/primeccookies` untouched.
 
 ## H. Why production was not deployed / pushed
 Mandate preconditions not met: browser acceptance on DEV not done; production backup + isolated restore
-verification not done; Owner open item F1. Next steps once satisfied: push `main` (no force), back up
+verification not done. Next steps once satisfied: push `main` (no force), back up
 `primeclassy_go_prod` + media + config and restore into an isolated DB, record image digests and migration
 baseline, deploy api/worker/spa/nuxt from the verified revision on `/opt/primeclassy-go` (production `.env`
 preserved, Pelias not enabled), read-only verification, rollback plan ready.
