@@ -24,6 +24,7 @@ export default defineConfig(({ mode }) => {
       // copies may exist outside Git and otherwise shadow the checkout API.
       alias: {
         '@/api/checkout': fileURLToPath(new URL('./src/api/checkout.ts', import.meta.url)),
+        '@/api/shipments': fileURLToPath(new URL('./src/api/shipments.ts', import.meta.url)),
         '@/dashboard/navConfig': fileURLToPath(new URL('./src/dashboard/navConfig.ts', import.meta.url)),
         './routeDefs': fileURLToPath(new URL('./src/router/routeDefs.ts', import.meta.url)),
         './routes': fileURLToPath(new URL('./src/router/routes.ts', import.meta.url)),

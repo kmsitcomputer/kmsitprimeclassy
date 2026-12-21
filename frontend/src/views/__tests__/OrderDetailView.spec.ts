@@ -370,8 +370,8 @@ describe('OrderDetailView courier assignment (FIX-COURIER-ASSIGNMENT-422 + SKS-D
     expect(courierSelect(wrapper)).toBeUndefined()
   })
 
-  it.each(['super_admin', 'agen', 'admin'] as const)(
-    '%s never sees or fetches courier assignment (REM-003: Koordinator Kurir only)',
+  it.each(['super_admin', 'agen'] as const)(
+    '%s never sees or fetches courier assignment (Koordinator Kurir and branch Admin only)',
     async (role) => {
       authState.user = { id: 11, role, agent_id: role === 'super_admin' ? 999 : 10 }
       api.getOrder.mockResolvedValue(orderFixture({ agent_id: 10, items: [stdItem({ shipment_id: 12 })] }))
@@ -383,7 +383,7 @@ describe('OrderDetailView courier assignment (FIX-COURIER-ASSIGNMENT-422 + SKS-D
     },
   )
 
-  it.each(['koordinator-kurir'] as const)(
+  it.each(['koordinator-kurir', 'admin'] as const)(
     '%s fetches candidates per shipment id with no branch param',
     async (role) => {
       authState.user = { id: 11, role, agent_id: 10 }
