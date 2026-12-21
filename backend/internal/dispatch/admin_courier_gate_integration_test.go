@@ -52,7 +52,7 @@ func TestAdminListsCouriersOnlyForOwnBranch(t *testing.T) {
 	if err != nil {
 		t.Skipf("isolated test database unavailable: %v", err)
 	}
-	defer database.Close()
+	t.Cleanup(func() { database.Close() })
 	ctx := context.Background()
 
 	var agentID int64

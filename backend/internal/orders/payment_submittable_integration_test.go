@@ -10,7 +10,7 @@ import (
 // hitting `proof_locked`. With nothing open the newest row is returned so the existing refusal is unchanged.
 func TestProofAttachesToTheOpenManualTransaction(t *testing.T) {
 	database := openDisposableOrdersDB(t)
-	defer database.Close()
+	t.Cleanup(func() { database.Close() })
 	ctx := context.Background()
 
 	var agentID int64

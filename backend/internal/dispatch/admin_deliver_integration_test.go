@@ -42,7 +42,7 @@ func openAdminDeliverDB(t *testing.T) *db.DB {
 // without moving stock.
 func TestAdminMarkOrderDeliveredRunsTheRealLifecycle(t *testing.T) {
 	database := openAdminDeliverDB(t)
-	defer database.Close()
+	t.Cleanup(func() { database.Close() })
 	ctx := context.Background()
 
 	const agentID, subUserID, adminUserID = int64(970), int64(971), int64(972)

@@ -9,7 +9,7 @@ import (
 // identically for an order that was created by the new flow and one that was imported historically.
 func TestOrderDetailExposesTheOpenPaymentTransaction(t *testing.T) {
 	database := openDisposableOrdersDB(t)
-	defer database.Close()
+	t.Cleanup(func() { database.Close() })
 	ctx := context.Background()
 
 	var agentID int64

@@ -10,7 +10,7 @@ import (
 // not an unrelated Korsal of the same Agent, not an attributed user of ANOTHER Agent.
 func TestPayOnBehalfCRMOrderAttribution(t *testing.T) {
 	database := openDisposableOrdersDB(t)
-	defer database.Close()
+	t.Cleanup(func() { database.Close() })
 	ctx := context.Background()
 
 	const (
