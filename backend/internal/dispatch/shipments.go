@@ -446,8 +446,8 @@ func (s *Service) EligibleCouriers(ctx context.Context, a Actor, shipmentID int6
 	if err != nil {
 		return nil, err
 	}
-	// ShipmentPolicy::assignCourier gate.
-	if a.Role != "koordinator-kurir" || a.AgentID != agentID {
+	// ShipmentPolicy::assignCourier gate (Koordinator Kurir, or Admin of the same branch).
+	if !mayManageCourierAssignment(a, agentID) {
 		return nil, &DomainError{Status: 404, Message: ""}
 	}
 	if (orderStatus != "diterima" && orderStatus != "diproses") || shipStatus != "pending" ||
@@ -570,7 +570,7 @@ func (s *Service) AssignCourier(ctx context.Context, a Actor, shipmentID, courie
 		if err != nil {
 			return err
 		}
-		if a.Role != "koordinator-kurir" || a.AgentID != orderAgent {
+		if !mayManageCourierAssignment(a, orderAgent) {
 			return &DomainError{Status: 404, Message: ""}
 		}
 
@@ -598,6 +598,13 @@ func (s *Service) AssignCourier(ctx context.Context, a Actor, shipmentID, courie
 		return nil
 	})
 	return assignedOrder, err
+}
+
+// mayManageCourierAssignment is the object-level gate for listing eligible couriers and (re)assigning one:
+// the branch Koordinator Kurir, or an Admin of the SAME branch. Admin may pick/replace a courier but never
+// becomes an executor itself — the self-executor sentinel stays Koordinator-only (ensureSelfExecutorProfile).
+func mayManageCourierAssignment(a Actor, shipmentAgentID int64) bool {
+	return (a.Role == "koordinator-kurir" || a.Role == "admin") && a.AgentID == shipmentAgentID
 }
 
 func (s *Service) ensureSelfExecutorProfile(ctx context.Context, tx *sql.Tx, a Actor) (int64, error) {
@@ -711,8 +718,8 @@ func (s *Service) assignCourierTx(ctx context.Context, tx *sql.Tx, a Actor, ship
 	if selfDelivered.Valid {
 		return 0, &DomainError{Status: 422, Message: "Pengiriman self-delivery tidak dapat ditugaskan ke kurir."}
 	}
-	if a.Role != "koordinator-kurir" {
-		return 0, &DomainError{Status: 403, Message: "Hanya Koordinator Kurir yang dapat menugaskan kurir."}
+	if !mayManageCourierAssignment(a, agentID) {
+		return 0, &DomainError{Status: 403, Message: "Hanya Koordinator Kurir atau Admin cabang yang dapat menugaskan kurir."}
 	}
 	// Re-lock canonical rows.
 	var ordStatus string

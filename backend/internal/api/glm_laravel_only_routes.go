@@ -74,6 +74,9 @@ func (s *Server) registerGLMLaravelOnlyRoutes() {
 	// koordinator-kurir; ShipmentPolicy::updateStatus executor rules live in the service.
 	shipGate := RequireRole("super_admin,agen,admin,kurir,sales-kurir-sub,korsal-kurir-sub,koordinator-kurir")
 	koordGate := RequireRole("koordinator-kurir")
+	// Courier candidate listing + (re)assignment: Koordinator Kurir and Admin (Owner decision 2026-12-21).
+	// Narrower than widening koordGate — receiving goods, refusals, splits and expedition stay Koordinator-only.
+	courierMgmtGate := RequireRole("koordinator-kurir,admin")
 	s.mux.Handle("PATCH /api/v1/shipments/{shipment}/expedition-handover", chain(http.HandlerFunc(s.handleExpeditionHandover), RequireAuth, s.RequireAgentLinked, koordGate))
 	s.mux.Handle("POST /api/v1/shipments/{shipment}/expedition-handover", chain(http.HandlerFunc(s.handleExpeditionHandoverSpoofed), RequireAuth, s.RequireAgentLinked, koordGate))
 	receiptGate := RequireRole("super_admin,agen,admin,kurir,sales-kurir-sub,korsal-kurir-sub,koordinator-kurir")
@@ -142,8 +145,8 @@ func (s *Server) registerGLMLaravelOnlyRoutes() {
 	s.mux.Handle("GET /api/v1/orders/{order}/consent-context", chain(http.HandlerFunc(s.handleOrderConsentContext), RequireAuth, s.RequireAgentLinked, consentActGate))
 	consentReinstateGate := RequireRole("agen,admin,super_admin")
 	s.mux.Handle("POST /api/v1/consent-events/{consentEvent}/reinstate", chain(http.HandlerFunc(s.handleConsentReinstate), RequireAuth, s.RequireAgentLinked, consentReinstateGate))
-	s.mux.Handle("PATCH /api/v1/shipments/{shipment}/courier", chain(http.HandlerFunc(s.handleShipmentAssignCourier), RequireAuth, s.RequireAgentLinked, koordGate))
-	s.mux.Handle("GET /api/v1/shipments/{shipment}/eligible-couriers", chain(http.HandlerFunc(s.handleShipmentEligibleCouriers), RequireAuth, s.RequireAgentLinked, koordGate))
+	s.mux.Handle("PATCH /api/v1/shipments/{shipment}/courier", chain(http.HandlerFunc(s.handleShipmentAssignCourier), RequireAuth, s.RequireAgentLinked, courierMgmtGate))
+	s.mux.Handle("GET /api/v1/shipments/{shipment}/eligible-couriers", chain(http.HandlerFunc(s.handleShipmentEligibleCouriers), RequireAuth, s.RequireAgentLinked, courierMgmtGate))
 	s.mux.Handle("PATCH /api/v1/shipments/{shipment}/status", chain(http.HandlerFunc(s.handleShipmentStatus), RequireAuth, s.RequireAgentLinked, shipGate))
 	s.mux.Handle("PATCH /api/v1/shipments/{shipment}/items/{orderItem}/status", chain(http.HandlerFunc(s.handleShipmentItemStatus), RequireAuth, s.RequireAgentLinked, shipGate))
 	s.mux.Handle("POST /api/v1/shipments/{shipment}/items/{orderItem}/status", chain(http.HandlerFunc(s.handleShipmentItemStatusSpoofed), RequireAuth, s.RequireAgentLinked, shipGate))
