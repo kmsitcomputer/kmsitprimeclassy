@@ -63,6 +63,19 @@ export async function assignCourier(
 }
 
 /**
+ * Admin records an order as delivered (Diproses -> Terkirim) in ONE server-side unit. `delivered_on` is the
+ * actual delivery DATE (Asia/Jakarta, YYYY-MM-DD; historical allowed, never future); the courier is optional
+ * only when every standard shipment already has one. The server runs the real shipment lifecycle.
+ */
+export async function adminMarkOrderDelivered(
+  orderId: number,
+  payload: { delivered_on: string; courier_id?: number; executor_user_id?: number },
+) {
+  const { data } = await http.post<ApiEnvelope<Order>>(`/orders/${orderId}/admin-mark-delivered`, payload)
+  return data.data
+}
+
+/**
  * REM-003 (RajaOngkir): the Koordinator Kurir records the carrier handover — tracking number + evidence —
  * before the shipment may be marked 'dikirim'. The carrier must be the one chosen at checkout.
  */

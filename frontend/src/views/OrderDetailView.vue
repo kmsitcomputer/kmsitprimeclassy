@@ -14,7 +14,7 @@ import OrderItemReceiptsPanel from '@/components/orders/OrderItemReceiptsPanel.v
 import AppIcon from '@/components/ui/AppIcon.vue'
 import { getOrder, cancelOrder, submitBankTransferProof, updateOrderStatus } from '@/api/orders'
 import { verifyBankTransfer, markCodPayment, submitCodPaymentProof, confirmCodPayment, requestDpSettlement } from '@/api/payments'
-import { updateShipmentStatus, assignCourier } from '@/api/shipments'
+import { updateShipmentStatus, assignCourier, adminMarkOrderDelivered } from '@/api/shipments'
 import { listEligibleCouriers, type EligibleCourier } from '@/api/dispatch'
 import { recordDeliveryVerification } from '@/api/deliveries'
 import { adjustItemFulfillment, rescheduleOrderItem, addOrderItem, getCancellationEligibility, cancelUndeliveredQuantity } from '@/api/orderAdjustments'
@@ -493,10 +493,49 @@ async function submitVerification(shipmentId: number) {
 }
 
 /* ---------- Office: proactively assign/reassign a courier to a shipment (a kurir otherwise self-assigns via pickupShipment) ---------- */
-// REM-003 (Owner-locked): only the Koordinator Kurir assigns Kurir Toko — the API refuses every other
-// role, so the assignment control and its eligible-courier fetch are shown/performed for them only.
-// (Name kept: it gates exactly the assignment UI.)
-const isOfficeRole = computed(() => auth.user?.role === 'koordinator-kurir')
+// REM-003 + Owner decision 2026-12-21: the Koordinator Kurir and the Admin of the branch assign Kurir Toko —
+// the API refuses every other role, so the assignment control and its eligible-courier fetch are shown/performed
+// for them only. (Name kept: it gates exactly the assignment UI.)
+const isOfficeRole = computed(() => ['koordinator-kurir', 'admin'].includes(auth.user?.role ?? ''))
+
+/* ---------- Admin: record Diproses -> Terkirim (one atomic server action) ---------- */
+const canAdminMarkDelivered = computed(() =>
+  auth.user?.role === 'admin' && !!order.value && ['diproses', 'dikirim'].includes(order.value.status))
+/** Business "today" in Asia/Jakarta, YYYY-MM-DD — the form can never pick a future day. */
+const jakartaToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })
+const deliveredOn = ref('')
+const deliveredCourierKey = ref('')
+const markingDelivered = ref(false)
+const markDeliveredError = ref<string | null>(null)
+/** Candidates for the standard (non-self_sub) shipments of this order; self_sub keeps its own executor. */
+const deliveredCourierCandidates = computed(() => {
+  const seen = new Map<string, EligibleCourier>()
+  for (const item of order.value?.items ?? []) {
+    if (!item.shipment_id || (item.delivery_mode ?? null) === 'self_sub') continue
+    for (const c of eligibleCouriersByShipment[item.shipment_id] ?? []) seen.set(eligibleCandidateKey(c), c)
+  }
+  return [...seen.values()]
+})
+const deliveredNeedsCourier = computed(() =>
+  (order.value?.items ?? []).some((i) => i.shipment_id && (i.delivery_mode ?? null) !== 'self_sub' && ['diproses', 'diterima'].includes(i.status)))
+async function submitAdminMarkDelivered() {
+  if (!order.value || !deliveredOn.value) return
+  const candidate = deliveredCourierCandidates.value.find((c) => eligibleCandidateKey(c) === deliveredCourierKey.value)
+  if (deliveredNeedsCourier.value && !candidate) { markDeliveredError.value = 'Pilih kurir yang mengirim pesanan ini.'; return }
+  markingDelivered.value = true
+  markDeliveredError.value = null
+  try {
+    order.value = await adminMarkOrderDelivered(order.value.id, {
+      delivered_on: deliveredOn.value,
+      ...(candidate ? (candidate.courier_id !== null ? { courier_id: candidate.courier_id } : { executor_user_id: candidate.user_id ?? undefined }) : {}),
+    })
+    void load()
+  } catch (e) {
+    markDeliveredError.value = e instanceof ApiError ? e.message : 'Gagal mencatat pengiriman.'
+  } finally {
+    markingDelivered.value = false
+  }
+}
 /** R-04: operational roles (gudang/kurir) receive no financial projection — hide money UI for them. */
 const seesFinancials = computed(() => ['super_admin', 'agen', 'admin', 'keuangan', 'konsumen', 'sales', 'sales-kurir-sub', 'korsal'].includes(auth.user?.role ?? ''))
 /**
@@ -1381,6 +1420,25 @@ async function submitReturn(item: OrderItem) {
             </li>
           </ul>
         </div>
+      </div>
+
+      <!-- Admin: record the order as delivered with the actual date and courier (server runs the real lifecycle). -->
+      <div v-if="canAdminMarkDelivered" class="rounded-2xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900" data-testid="admin-mark-delivered">
+        <h2 class="mb-1 text-sm font-semibold text-stone-800 dark:text-stone-100">Catat pesanan terkirim</h2>
+        <p class="mb-2 text-xs text-stone-500 dark:text-stone-400">Status tujuan: Terkirim. Isi tanggal pengiriman aktual (boleh tanggal lampau) dan kurir yang mengirim. Penerimaan barang, stok, pembayaran dan komisi mengikuti aturan yang berlaku.</p>
+        <div class="flex flex-wrap items-end gap-2">
+          <label class="text-xs font-medium text-stone-600 dark:text-stone-300">Tanggal pengiriman aktual
+            <input v-model="deliveredOn" type="date" :min="order?.created_at?.slice(0, 10)" :max="jakartaToday()" data-testid="delivered-on" class="mt-1 block rounded-lg border border-stone-200 bg-white px-2 py-1 text-sm dark:border-stone-700 dark:bg-stone-950" />
+          </label>
+          <label v-if="deliveredNeedsCourier" class="text-xs font-medium text-stone-600 dark:text-stone-300">Kurir
+            <select v-model="deliveredCourierKey" data-testid="delivered-courier" class="mt-1 block rounded-lg border border-stone-200 bg-white px-2 py-1 text-sm dark:border-stone-700 dark:bg-stone-950">
+              <option value="">Pilih kurir…</option>
+              <option v-for="c in deliveredCourierCandidates" :key="eligibleCandidateKey(c)" :value="eligibleCandidateKey(c)">{{ c.name }}</option>
+            </select>
+          </label>
+          <AppButton size="sm" :disabled="markingDelivered || !deliveredOn" @click="submitAdminMarkDelivered">{{ markingDelivered ? 'Menyimpan…' : 'Catat terkirim' }}</AppButton>
+        </div>
+        <p v-if="markDeliveredError" class="mt-2 text-xs text-red-600" role="alert">{{ markDeliveredError }}</p>
       </div>
 
       <!-- Shipment status: kurir picks up (diproses -> dikirim) then delivers with proof (dikirim -> terkirim). -->
