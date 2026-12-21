@@ -23,9 +23,14 @@ export interface AddressSearchResult {
   type: string
 }
 
-/** Debounced checkout address suggestions from the configured Photon provider. */
-export async function searchCheckoutAddress(query: string) {
-  const { data } = await http.get<ApiEnvelope<AddressSearchResult[]>>('/checkout/address-search', { params: { q: query } })
+/**
+ * Debounced checkout address suggestions (server picks Pelias or Photon). `bias` is an optional coarse point —
+ * the chosen region's centroid or the map centre — used only to rank nearby results, never to filter them.
+ */
+export async function searchCheckoutAddress(query: string, bias?: { lat: number; lon: number } | null) {
+  const { data } = await http.get<ApiEnvelope<AddressSearchResult[]>>('/checkout/address-search', {
+    params: { q: query, ...(bias ? { lat: bias.lat, lon: bias.lon } : {}) },
+  })
   return data.data
 }
 

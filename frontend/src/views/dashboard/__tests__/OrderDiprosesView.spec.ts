@@ -19,7 +19,12 @@ const { ApiError } = vi.hoisted(() => {
 })
 vi.mock('@/api/client', () => ({ ApiError }))
 vi.mock('@/utils/apiError', () => ({ formatApiError: (e: Error) => e.message }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn().mockResolvedValue(undefined) }),
+  useRoute: () => ({ query: {}, fullPath: '/dashboard/orders-processing' }),
+  onBeforeRouteLeave: vi.fn(),
+}))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ user: { id: 1, role: 'gudang' } }) }))
 
 const api = vi.hoisted(() => ({ listWarehouseDiprosesOrders: vi.fn(), getWarehouseStockRequestByOrder: vi.fn(), submitWarehouseHandover: vi.fn() }))
 vi.mock('@/api/warehouseFulfillment', () => ({ ...api }))

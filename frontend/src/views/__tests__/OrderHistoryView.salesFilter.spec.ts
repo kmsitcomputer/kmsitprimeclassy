@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import OrderHistoryView from '@/views/OrderHistoryView.vue'
 
-const state = vi.hoisted(() => ({ role: 'admin' }))
+const state = vi.hoisted(() => ({ role: 'admin', query: {} as Record<string, string> }))
 const api = vi.hoisted(() => ({ listOrders: vi.fn(), listOrderRegionOptions: vi.fn() }))
 
 vi.mock('@/stores/auth', () => ({
@@ -15,6 +15,11 @@ vi.mock('@/api/orders', () => ({
   listOrders: api.listOrders,
   listOrderRegionOptions: api.listOrderRegionOptions,
 }))
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn().mockResolvedValue(undefined) }),
+  useRoute: () => ({ query: state.query, fullPath: '/orders' }),
+  onBeforeRouteLeave: vi.fn(),
+}))
 vi.mock('@/layouts/ShopLayout.vue', () => ({ default: { template: '<main><slot /></main>' } }))
 vi.mock('@/components/ui/AppIcon.vue', () => ({ default: { template: '<span />' } }))
 vi.mock('vue-i18n', async (importOriginal) => ({
@@ -25,6 +30,7 @@ vi.mock('vue-i18n', async (importOriginal) => ({
 describe('OrderHistoryView Sales name filter', () => {
   beforeEach(() => {
     state.role = 'admin'
+    state.query = {}
     api.listOrders.mockReset().mockResolvedValue({ orders: [], meta: null })
     api.listOrderRegionOptions.mockReset().mockResolvedValue({ provinces: [], regencies: [], districts: [], villages: [] })
   })
@@ -54,5 +60,17 @@ describe('OrderHistoryView Sales name filter', () => {
     const wrapper = await mountPage()
     expect(wrapper.find('[data-testid="orders-sales-filter"]').exists()).toBe(false)
     wrapper.unmount()
+  })
+
+  it('restores filters and the page from the URL on the FIRST request (Back/refresh)', async () => {
+    state.query = { status: 'diproses', search: 'Budi', page: '3' }
+    await mountPage()
+    expect(api.listOrders).toHaveBeenCalledTimes(1)
+    expect(api.listOrders).toHaveBeenCalledWith(3, expect.objectContaining({ status: 'diproses', search: 'Budi' }))
+  })
+
+  it('starts at page 1 with default filters for a pristine URL', async () => {
+    await mountPage()
+    expect(api.listOrders).toHaveBeenCalledWith(1, expect.objectContaining({ status: '', search: '' }))
   })
 })

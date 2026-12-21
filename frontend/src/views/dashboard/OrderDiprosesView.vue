@@ -30,7 +30,7 @@ const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
 // Tab, filters and page are hydrated from the URL before the first request so Back/refresh restore the queue.
-const LIST_DEFAULTS = { search: '', status: '', delivery_date: '', province_id: '', regency_id: '', district_id: '', village_id: '', tab: 'requested' }
+const LIST_DEFAULTS: Record<string, string> = { search: '', status: '', delivery_date: '', province_id: '', regency_id: '', district_id: '', village_id: '', tab: 'requested' }
 const hydrated = readListState(route.query, LIST_DEFAULTS)
 const orders = ref<Awaited<ReturnType<typeof listWarehouseDiprosesOrders>>['orders']>([])
 const meta = ref<{ current_page: number; last_page: number; total: number; requested_total?: number }>({ current_page: 1, last_page: 1, total: 0 })
@@ -67,7 +67,7 @@ async function load(page = 1, restoreScroll = false) {
   errorMessage.value = ''
   let savedScroll: number | null = null
   try {
-    await router.replace({ query: buildListQuery({ ...(filters.value as Record<string, string>), tab: filter.value }, LIST_DEFAULTS, page) })
+    await router.replace({ query: buildListQuery<Record<string, string>>({ ...filters.value, tab: filter.value } as Record<string, string>, LIST_DEFAULTS, page) })
     savedScroll = restoreScroll ? takeListScroll(scrollKey()) : null
     const result = await listWarehouseDiprosesOrders(page, filter.value === 'requested', filters.value)
     orders.value = result.orders

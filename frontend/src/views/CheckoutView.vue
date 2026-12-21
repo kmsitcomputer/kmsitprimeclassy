@@ -142,7 +142,8 @@ function onAddressInput() {
   searchingAddress.value = true
   addressSearchTimer = setTimeout(async () => {
     try {
-      const results = await searchCheckoutAddress(query)
+      const results = await searchCheckoutAddress(query, mapCenterLatitude.value !== null && mapCenterLongitude.value !== null
+        ? { lat: mapCenterLatitude.value, lon: mapCenterLongitude.value } : null)
       if (seq === addressSearchSeq) addressSuggestions.value = results
     } catch {
       if (seq === addressSearchSeq) addressSuggestions.value = []
