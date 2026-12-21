@@ -2124,17 +2124,28 @@ func (s *Service) PayOnBehalf(ctx context.Context, v RoleScopes, orderID int64) 
 		return false, nil
 	}
 	var (
-		agentID, konsumenID, salesID sql.NullInt64
-		crm                          sql.NullInt64
+		agentID, konsumenID, salesID, korsalID sql.NullInt64
+		crm, placedBy, crmOwner                sql.NullInt64
 	)
-	err := s.Database.QueryRowContext(ctx, `SELECT agent_id, konsumen_id, sales_id, crm_customer_id FROM orders WHERE id = ?`,
-		orderID).Scan(&agentID, &konsumenID, &salesID, &crm)
+	err := s.Database.QueryRowContext(ctx, `SELECT o.agent_id, o.konsumen_id, o.sales_id, o.korsal_id, o.crm_customer_id,
+		o.placed_by_user_id, c.owner_user_id
+		FROM orders o LEFT JOIN crm_customers c ON c.id = o.crm_customer_id WHERE o.id = ?`,
+		orderID).Scan(&agentID, &konsumenID, &salesID, &korsalID, &crm, &placedBy, &crmOwner)
 	if err != nil {
 		return false, err
 	}
 	if crm.Valid {
-		return v.isRole("sales", "sales-kurir-sub") && v.AgentID != nil && agentID.Valid &&
-			agentID.Int64 == *v.AgentID && salesID.Valid && salesID.Int64 == v.UserID, nil
+		// CRM customer (no account): the actor must be in the SAME Agent and hold the transaction's own
+		// attribution — the snapshotted Sales/Korsal, the CRM owner or the user who placed it. Korsal/KKS are
+		// accepted on the same footing as Sales/SKS; being able to VIEW an order never widens this.
+		if v.AgentID == nil || !agentID.Valid || agentID.Int64 != *v.AgentID {
+			return false, nil
+		}
+		attributed := func(id sql.NullInt64) bool { return id.Valid && id.Int64 == v.UserID }
+		if attributed(salesID) || attributed(crmOwner) || attributed(placedBy) {
+			return true, nil
+		}
+		return v.isRole("korsal", "korsal-kurir-sub") && attributed(korsalID), nil
 	}
 	if !konsumenID.Valid || konsumenID.Int64 == v.UserID {
 		return false, nil
