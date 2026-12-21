@@ -69,6 +69,9 @@ func TestPaymentActionsMatchTheUploadPolicy(t *testing.T) {
 	open := mkOrder("PAY-ACT-1", "diproses", "unpaid", 100, "pending")
 	settled := mkOrder("PAY-ACT-2", "diproses", "paid", 0, "paid")
 	cancelled := mkOrder("PAY-ACT-3", "dibatalkan", "unpaid", 100, "pending")
+	// A rejected proof leaves the transaction `failed` and the order `failed`: the upload endpoint still accepts a
+	// new proof for it, so the server verdict (and therefore the UI) must too.
+	rejected := mkOrder("PAY-ACT-4", "diproses", "failed", 100, "failed")
 
 	s := &Server{database: database}
 	a := agentA
@@ -82,6 +85,7 @@ func TestPaymentActionsMatchTheUploadPolicy(t *testing.T) {
 	check("attributed Korsal", &auth.User{ID: korsalID, Role: "korsal", AgentID: &a}, open, true)
 	check("attributed Sales", &auth.User{ID: salesID, Role: "sales", AgentID: &a}, open, true)
 	check("unrelated Korsal", &auth.User{ID: otherK, Role: "korsal", AgentID: &a}, open, false)
+	check("rejected proof can be resubmitted", &auth.User{ID: salesID, Role: "sales", AgentID: &a}, rejected, true)
 	check("settled order", &auth.User{ID: salesID, Role: "sales", AgentID: &a}, settled, false)
 	check("cancelled order", &auth.User{ID: salesID, Role: "sales", AgentID: &a}, cancelled, false)
 }

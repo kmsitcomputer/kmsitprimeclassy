@@ -206,12 +206,14 @@ func (s *Server) paymentActions(r *http.Request, actor *auth.User, orderID int64
 		COALESCE((SELECT v.status FROM bank_transfer_verifications v WHERE v.payment_transaction_id = pt.id LIMIT 1),
 		         (SELECT c.status FROM cod_payment_proofs c WHERE c.payment_transaction_id = pt.id LIMIT 1))
 		FROM payment_transactions pt JOIN payment_methods pm ON pm.id = pt.payment_method_id
-		WHERE pt.order_id = ? AND pt.type IN ('payment','additional_payment') AND pt.status = 'pending'
+		WHERE pt.order_id = ? AND pt.type IN ('payment','additional_payment') AND pt.status NOT IN ('paid','cancelled','refunded')
 		AND pm.type IN ('manual','cod') ORDER BY pt.id DESC LIMIT 1`, orderID).Scan(&kind, &proofStatus)
 	if err != nil {
 		return out
 	}
-	// A pending or confirmed proof is awaiting/finished review; only "no proof yet" or "rejected" accepts a new one.
+	// Open = not paid/cancelled/refunded (a rejected proof leaves the transaction `failed`, still resubmittable — the same
+	// set latestSubmittableManualTransaction uses). A pending or confirmed proof is awaiting/finished review; only
+	// "no proof yet" or "rejected" accepts a new one.
 	if proofStatus.Valid && proofStatus.String != "rejected" {
 		return out
 	}
