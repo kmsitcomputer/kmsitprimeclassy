@@ -46,8 +46,11 @@ Rebuilt/redeployed `api`, `worker`, `spa` from the final code: api healthy, SPA 
    untouched; temp containers removed). Results: login OK for admin/agen/sales/sub with no page errors or 5xx on
    `/orders` and the Diproses view; order list filter `?status=terkirim` survives detail → Back; Admin sees and
    uses "Catat terkirim" (API 200, order shown Terkirim); `payment_actions` returned per viewer and out-of-scope
-   orders 404 for Sales/SKS. **Not covered:** mobile/PWA viewports, Korsal/KKS sessions, real proof upload in the
-   browser, checkout/MapLibre/autocomplete/Lokasi Saya.
+   orders 404 for Sales/SKS. Second pass: Agent opened a synthetic COD order with an open pending transaction, the
+   proof form appeared, a real file upload returned 200 (`POST /orders/{id}/payment/cod-proof`) and the server verdict
+   then flipped to `can_submit_proof=false`; order detail at 390×844 has no horizontal overflow. **Not covered:**
+   Korsal/KKS browser sessions (covered by Go integration tests only), PWA install, and checkout/MapLibre/
+   autocomplete/Lokasi Saya in a browser (needs a populated cart and external tile/geocode network; not run).
 3. Cross-surface inventory display consistency (catalog/checkout/dashboard/reports/Transit) checked via tests only.
 
 ## G. Production
