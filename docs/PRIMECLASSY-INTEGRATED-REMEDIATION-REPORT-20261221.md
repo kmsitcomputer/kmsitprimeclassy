@@ -54,12 +54,19 @@ Rebuilt/redeployed `api`, `worker`, `spa` from the final code: api healthy, SPA 
    (Go integration tests only), PWA install, suggestion→region-dropdown sync click-through, Pelias.
 3. Cross-surface inventory display consistency (catalog/checkout/dashboard/reports/Transit) checked via tests only.
 
-## G. Production
-Untouched. Laravel `/opt/primeccookies` untouched.
-
-## H. Why production was not deployed / pushed
-Mandate preconditions not met: browser acceptance on DEV not done; production backup + isolated restore
-verification not done. Next steps once satisfied: push `main` (no force), back up
-`primeclassy_go_prod` + media + config and restore into an isolated DB, record image digests and migration
-baseline, deploy api/worker/spa/nuxt from the verified revision on `/opt/primeclassy-go` (production `.env`
-preserved, Pelias not enabled), read-only verification, rollback plan ready.
+## G. Production (deployed 2026-12-21 ~11:59 WIB, Owner-authorized)
+- Pushed `main` (no force) at `e60f9ac`. Schema unchanged (no migrations); Nuxt unchanged.
+- Backup before deploy on the VPS: `/opt/primeclassy-go/backups/PRIMECLASSY-INTEGRATED-REMED-20261221T045611Z/`
+  (db.sql.gz sha256 `83fd390e…`, storage.tgz `3dcc425c…`, previous compose/api.env, image ids, aggregates).
+- Isolated restore into a network-less MariaDB: 131 tables, migrations 172 / orders 1107 / users 270 /
+  payment_transactions 1260 / stock_movements 4520 / commissions 4570 — identical to production; verifier container removed.
+- Images built from `e60f9ac` (amd64), transferred as `private/remed-images-e60f9ac.tar.gz` (sha256 `e3ad47b0…`, verified).
+  api+worker `primeclassy-go-api:remed-e60f9ac`, spa `primeclassy-go-spa:remed-e60f9ac`; compose backup in `private/`.
+- Production `.env`/uploads untouched; Pelias NOT enabled (Photon stays); Laravel `/opt/primeccookies` untouched.
+- Post-deploy (read-only): api healthy, worker started, `/`, `/login`, `/up`, `/api/v1/products`, Nuxt `/products` = 200;
+  new SPA bundle served; `POST /orders/{id}/admin-mark-delivered` unauthenticated = 401; no error logs;
+  row counts unchanged. No test orders/payments were created in production.
+- Rollback: restore `private/compose.yaml.pre-remed-*.bak` (previous images `commission-rule-c9d2827` /
+  `orders-filters-a9e9642` are still on the VPS) and `docker compose up -d --no-deps api worker spa`. No DB rollback is
+  needed (no schema change); if data ever needs restoring, reconcile first, never blind-restore.
+- Not verified in production: authenticated role flows (no production test accounts were used by design).
