@@ -320,3 +320,27 @@ Fresh backup `…PRIMECLASSY-INTEGRATED-REMED7-<UTC ts>` (db.sql.gz + storage.tg
 - Other reports on the same mechanism (`courier_deliveries`, `sales_fees`, `courier_fees`, `transactions`) use the same registry; datasets without date fields are unchanged.
 - Tests (Go, request-payload level against a stub Sheets API): serial values incl. WIB day boundary, `[]byte`/`time.Time`/string inputs, empty/NULL stays empty, unparsable kept, `numberValue` not `stringValue`, number-format request present with `fields=userEnteredFormat.numberFormat`.
 - **Real Google Sheets acceptance (ISNUMBER/ISTEXT, sort, filter, YEAR/MONTH/SUMIFS/pivot): NOT RUN** — it needs the Owner's spreadsheet; I did not read or write the Owner's live sheets. After deploy the next automatic sync (two production configs, `COOKIES_2026` and `CAKE_2026`) rewrites the dates; check `=ISNUMBER(<tanggal cell>)`.
+
+## N. Keuangan — bagian verifikasi pembayaran pada detail order "Diterima" (2026-12-21)
+
+**Status: PASS untuk perubahan UI di bawah; akar masalah "bagian hilang" PARTIAL (lihat N.2).**
+
+### N.1 Investigasi (read-only, sebelum perbaikan)
+- Kode `OrderDetailView.vue`: panel Setujui/Tolak hanya muncul bila `bank_transfer_verification.status === 'pending'` dan viewer punya `finance.payment.verify`. Logika ini identik sejak commit awal (`aba3531`); tidak berubah oleh `473e2cf`/`6d758d8`/`3b6d12f`. Izin Keuangan (`finance.payment.verify`, `finance.cod.settle`) tidak berubah.
+- Log produksi (user Keuangan id 18, 72 jam): Keuangan membuka berturut-turut order 1712–1722, 1495, 1509, 1731. Bentuk data (read-only SQL): order 1714/1715/1717/1719/1721 = transfer, **Diterima, belum dibayar, transaksi pending, belum ada bukti sama sekali**; 1495/1509 = DP Diterima, transaksi pending tanpa bukti; 1731 = lunas terverifikasi. Seluruh 124 order transfer + 3 order DP berstatus Diterima/unpaid di produksi tidak punya baris verifikasi. Hanya 2 order Diterima punya bukti pending (1295, 1418).
+- Reproduksi browser nyata (Chromium, testing DB, order dibuat via `POST /orders`): order dengan bukti pending → Keuangan melihat Setujui/Tolak (transfer, DP, COD) = berfungsi. Order tanpa bukti → hanya form unggah, **tanpa pernyataan apa pun tentang verifikasi** → terbaca sebagai "bagian verifikasi hilang". Bila Keuangan sendiri yang mengunggah bukti lalu menekan Setujui → HTTP 403 "Anda tidak dapat memverifikasi pembayaran yang Anda ajukan atau terima sendiri" (aturan docs/05 §29: tanpa self-approval) — tombol tampak aktif tetapi pasti gagal.
+
+### N.2 Kesimpulan dan batas
+- Tidak ada regresi kode pada panel verifikasi untuk order yang memang punya bukti. Yang terbukti: (1) pada order tanpa bukti, bagian verifikasi tidak tampil sama sekali (tidak ada penjelasan); (2) tombol Setujui aktif untuk pengunggah sendiri padahal server menolak.
+- **Tidak dapat dipastikan** bahwa order yang dilihat Owner adalah salah satu bentuk di atas; nomor order tidak diberikan. Jika ada order Diterima yang BERISI bukti pending namun panelnya tidak muncul, kirim nomor ordernya.
+- **Ketidaksesuaian untuk Owner (tidak diputuskan sendiri):** untuk order tanpa bukti, saat ini tidak ada jalur verifikasi karena tidak ada yang diverifikasi; pencatatan tunai/cicilan oleh Keuangan hanya tersedia sejak `diproses` (docs/05 §29). Jika Owner menginginkan Keuangan dapat mencatat/memverifikasi pembayaran pada status Diterima, itu keputusan bisnis baru dan belum diubah.
+
+### N.3 Perbaikan (UI saja; tanpa perubahan backend, status, RBAC, atau mekanisme pembayaran)
+- Keuangan/Super Admin selalu melihat bagian verifikasi: bila belum ada bukti → pesan "Verifikasi pembayaran: menunggu bukti…" (`data-testid=finance-awaiting-proof`).
+- Bila pengunggah/penerima = verifier sendiri → pesan penjelasan, tombol Setujui dinonaktifkan (server tetap menolak 403), Tolak tetap aktif sesuai aturan server (hanya approval yang diblokir).
+- i18n id/en/zh/ar.
+
+### N.4 Bukti uji
+- Sebelum: k1/k2 (Playwright, klik nyata) — order tanpa bukti: form unggah saja; Keuangan unggah sendiri lalu Setujui → `HTTP 403`.
+- Sesudah (desktop 1280 dan mobile 390): A order tanpa bukti → notice=1; B Keuangan unggah sendiri → notice=1, Setujui disabled=true, Tolak enabled → tolak HTTP 200; C bukti dari Sales → Setujui enabled → HTTP 200 → `paid`. COD pending: Setujui/Tolak terlihat (k1).
+- Vitest: 4 tes baru (`OrderDetailView Keuangan payment verification`); 68 file / 531 tes lulus; `vue-tsc --build` lolos; `git diff --check` bersih.

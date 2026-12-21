@@ -384,6 +384,8 @@ export default {
     viewTransferProof: 'عرض إثبات التحويل',
     rejectionReason: 'سبب الرفض: {reason}',
     verifyTransfer: 'التحقق من إثبات التحويل',
+    financeAwaitingProof: 'التحقق من الدفع: بانتظار الإثبات. لا يوجد ما يمكن التحقق منه في هذا الطلب بعد؛ ستظهر لوحة الموافقة/الرفض فور إرسال الإثبات.',
+    financeOwnSubmission: 'لقد أرسلت هذا الإثبات، لذا لا يمكنك الموافقة عليه بنفسك. يجب أن يوافق عليه مستخدم مالي/مدير عام آخر. يمكنك رفضه.',
     rejectionReasonPlaceholder: 'سبب الرفض (إن وُجد)',
     approve: 'موافقة',
     reject: 'رفض',

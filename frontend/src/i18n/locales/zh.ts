@@ -384,6 +384,8 @@ export default {
     viewTransferProof: '查看转账凭证',
     rejectionReason: '拒绝原因:{reason}',
     verifyTransfer: '审核转账凭证',
+    financeAwaitingProof: '付款审核：等待凭证。此订单暂无可审核的凭证；凭证提交后将自动显示批准/拒绝面板。',
+    financeOwnSubmission: '此凭证由您提交，您不能自行批准。需由其他财务/超级管理员批准。您仍可拒绝。',
     rejectionReasonPlaceholder: '拒绝原因(如拒绝请填写)',
     approve: '通过',
     reject: '拒绝',

@@ -860,3 +860,70 @@ describe('OrderDetailView universal payment proof', () => {
     expect(w.find('[data-testid="payment-evidence-upload"]').exists()).toBe(false)
   })
 })
+
+/* ------------------------------------------------------------------ */
+/* Keuangan payment verification on the order detail page              */
+/* ------------------------------------------------------------------ */
+
+describe('OrderDetailView Keuangan payment verification', () => {
+  const finance = () => {
+    authState.user = { id: 18, role: 'keuangan', agent_id: 10 }
+    authState.permissions = ['finance.payment.verify', 'finance.cod.settle']
+  }
+  const transfer = (verification: Record<string, unknown> | null, actions: Record<string, unknown>) => orderFixture({
+    status: 'diterima',
+    payment_status: verification ? 'pending_verification' : 'unpaid',
+    payment_method: { code: 'bank_transfer', name: 'Transfer Bank', type: 'manual' },
+    payment_transaction: { id: 9, type: 'payment', amount: '35000.00', status: 'pending', bank_transfer_verification: verification },
+    payment_actions: actions,
+  } as unknown as Partial<Order>)
+  const pending = (extra: Record<string, unknown> = {}) => ({
+    id: 1, status: 'pending', channel: 'transfer', paid_by: 'konsumen', submitted_amount: '35000.00', proof_url: null, proof_private: false,
+    submitted_by: { id: 99, name: 'Konsumen', role: 'konsumen' }, ...extra,
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.listEligibleCouriers.mockResolvedValue([])
+  })
+
+  it('shows Approve/Reject on a Diterima order with a pending proof', async () => {
+    finance()
+    api.getOrder.mockResolvedValue(transfer(pending(), { can_submit_proof: false, proof_kind: null }))
+    const w = mountDetail(1)
+    await flushPromises()
+    const labels = w.findAll('button').map((b) => b.text())
+    expect(labels).toContain('orders.approve')
+    expect(labels).toContain('orders.reject')
+    expect(w.find('[data-testid="finance-awaiting-proof"]').exists()).toBe(false)
+  })
+
+  it('explains that nothing can be verified yet when no proof exists (never a silently missing section)', async () => {
+    finance()
+    api.getOrder.mockResolvedValue(transfer(null, { can_submit_proof: true, proof_kind: 'bank_transfer' }))
+    const w = mountDetail(1)
+    await flushPromises()
+    expect(w.find('[data-testid="finance-awaiting-proof"]').exists()).toBe(true)
+  })
+
+  it('does not show the awaiting-proof notice to a non-verifier', async () => {
+    authState.user = { id: 7, role: 'sales', agent_id: 10 }
+    authState.permissions = []
+    api.getOrder.mockResolvedValue(transfer(null, { can_submit_proof: true, proof_kind: 'bank_transfer' }))
+    const w = mountDetail(1)
+    await flushPromises()
+    expect(w.find('[data-testid="finance-awaiting-proof"]').exists()).toBe(false)
+  })
+
+  it('disables Approve (the server would answer 403) when the verifier submitted the proof, but still allows Reject', async () => {
+    finance()
+    api.getOrder.mockResolvedValue(transfer(pending({ submitted_by: { id: 18, name: 'Andre', role: 'keuangan' } }), { can_submit_proof: false, proof_kind: null }))
+    const w = mountDetail(1)
+    await flushPromises()
+    expect(w.find('[data-testid="finance-own-submission"]').exists()).toBe(true)
+    const approve = w.findAll('button').find((b) => b.text() === 'orders.approve')!
+    const reject = w.findAll('button').find((b) => b.text() === 'orders.reject')!
+    expect(approve.attributes('disabled')).toBeDefined()
+    expect(reject.attributes('disabled')).toBeUndefined()
+  })
+})

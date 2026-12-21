@@ -384,6 +384,8 @@ export default {
     viewTransferProof: 'View transfer proof',
     rejectionReason: 'Rejection reason: {reason}',
     verifyTransfer: 'Verify transfer proof',
+    financeAwaitingProof: 'Payment verification: awaiting proof. There is nothing to verify on this order yet; the Approve/Reject panel appears as soon as a proof is submitted.',
+    financeOwnSubmission: 'You submitted this proof, so you cannot approve it yourself. Another Finance/Super Admin user must approve it. You can still reject it.',
     rejectionReasonPlaceholder: 'Rejection reason (if rejected)',
     approve: 'Approve',
     reject: 'Reject',

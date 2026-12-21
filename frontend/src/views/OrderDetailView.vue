@@ -179,6 +179,13 @@ const showCodProofForm = computed(() => {
 })
 /** Sales/Korsal are NOT payment approvers: only super_admin / Keuangan verify (backend re-enforces). */
 const canVerifyBankTransfer = computed(() => auth.user?.role === 'super_admin' || auth.can('finance.payment.verify'))
+/** Business rule (docs/05 §29): whoever submitted or received the payment cannot approve it (the server refuses with 403). */
+const ownSubmission = computed(() => {
+  const v = order.value?.payment_transaction?.bank_transfer_verification
+  const me = auth.user?.id
+  if (!v || me == null) return false
+  return v.submitted_by?.id === me || v.cash_received_by?.id === me
+})
 const canSettleCod = computed(() => auth.user?.role === 'super_admin' || auth.can('finance.cod.settle'))
 /** UAT-008: COD proof approve/reject is part of the scoped verification path (unlike the direct paid/unpaid toggle above, which stays Keuangan-only). */
 const canConfirmCodProof = computed(() => auth.user?.role === 'super_admin' || auth.can('finance.cod.settle'))
@@ -1712,6 +1719,14 @@ async function submitReturn(item: OrderItem) {
             a/n {{ order.payment_transaction.instructions.account_name }}
           </div>
 
+          <!-- Finance verifier (Keuangan/Super Admin): the verification section is always visible, even before any proof
+               exists, so it is never mistaken for "missing". Nothing is actionable until a proof is submitted. -->
+          <p
+            v-if="canVerifyBankTransfer && !order.payment_transaction?.bank_transfer_verification && order.payment_status !== 'paid' && order.status !== 'dibatalkan'"
+            class="mt-3 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+            data-testid="finance-awaiting-proof"
+          >{{ t('orders.financeAwaitingProof') }}</p>
+
           <div v-if="showTransferProofForm" class="mt-3">
             <p v-if="order.payment_transaction?.bank_transfer_verification?.status === 'rejected'" class="mb-2 text-xs text-red-600" data-testid="transfer-proof-rejected">
               {{ t('orders.previousProofRejected', { reason: order.payment_transaction.bank_transfer_verification.rejection_reason ? t('orders.rejectedSuffix', { reason: order.payment_transaction.bank_transfer_verification.rejection_reason }) : '' }) }}
@@ -1788,8 +1803,9 @@ async function submitReturn(item: OrderItem) {
                 :placeholder="t('orders.rejectionReasonPlaceholder')"
                 class="w-full rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs dark:border-stone-700 dark:bg-stone-950"
               />
+              <p v-if="ownSubmission" class="text-xs text-amber-700 dark:text-amber-400" data-testid="finance-own-submission">{{ t('orders.financeOwnSubmission') }}</p>
               <div class="flex gap-2">
-                <AppButton size="sm" :disabled="verifying" @click="actOnVerification(true)">{{ t('orders.approve') }}</AppButton>
+                <AppButton size="sm" :disabled="verifying || ownSubmission" @click="actOnVerification(true)">{{ t('orders.approve') }}</AppButton>
                 <AppButton size="sm" variant="danger" :disabled="verifying" @click="actOnVerification(false)">{{ t('orders.reject') }}</AppButton>
               </div>
             </div>

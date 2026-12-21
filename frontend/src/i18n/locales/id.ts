@@ -382,6 +382,8 @@ export default {
     viewTransferProof: 'Lihat bukti transfer',
     rejectionReason: 'Alasan ditolak: {reason}',
     verifyTransfer: 'Verifikasi bukti transfer',
+    financeAwaitingProof: 'Verifikasi pembayaran: menunggu bukti. Belum ada bukti yang dapat diverifikasi pada order ini; panel Setujui/Tolak muncul otomatis setelah bukti dikirim.',
+    financeOwnSubmission: 'Anda yang mengunggah bukti ini, sehingga tidak dapat menyetujuinya sendiri. Persetujuan dilakukan Keuangan/Super Admin lain. Anda tetap dapat menolak.',
     rejectionReasonPlaceholder: 'Alasan penolakan (jika ditolak)',
     approve: 'Setujui',
     reject: 'Tolak',
