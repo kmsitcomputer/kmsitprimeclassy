@@ -48,9 +48,10 @@ Rebuilt/redeployed `api`, `worker`, `spa` from the final code: api healthy, SPA 
    uses "Catat terkirim" (API 200, order shown Terkirim); `payment_actions` returned per viewer and out-of-scope
    orders 404 for Sales/SKS. Second pass: Agent opened a synthetic COD order with an open pending transaction, the
    proof form appeared, a real file upload returned 200 (`POST /orders/{id}/payment/cod-proof`) and the server verdict
-   then flipped to `can_submit_proof=false`; order detail at 390×844 has no horizontal overflow. **Not covered:**
-   Korsal/KKS browser sessions (covered by Go integration tests only), PWA install, and checkout/MapLibre/
-   autocomplete/Lokasi Saya in a browser (needs a populated cart and external tile/geocode network; not run).
+   then flipped to `can_submit_proof=false`; order detail at 390×844 has no horizontal overflow. Checkout (Konsumen, 1280 and 390 wide): cart seeded, saved address list, "+ Alamat baru" renders the MapLibre/
+   OpenFreeMap canvas, address search returned 8 suggestions (Photon), "Gunakan Lokasi Saya" handled a denied
+   permission with a clear message, no page errors or horizontal overflow. **Not covered:** Korsal/KKS browser sessions
+   (Go integration tests only), PWA install, suggestion→region-dropdown sync click-through, Pelias.
 3. Cross-surface inventory display consistency (catalog/checkout/dashboard/reports/Transit) checked via tests only.
 
 ## G. Production
