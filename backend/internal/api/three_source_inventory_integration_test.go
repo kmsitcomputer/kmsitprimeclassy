@@ -100,6 +100,7 @@ func TestThreeSourceInventoryReservationAndDispatchIsolation(t *testing.T) {
 			for _, id := range orderIDs {
 				_, _ = database.ExecContext(cleanCtx, `DELETE FROM activity_logs WHERE subject_id=? OR (event='shipment.status_changed' AND JSON_EXTRACT(properties,'$.order_id')=?)`, id, id)
 				_, _ = database.ExecContext(cleanCtx, `DELETE FROM stock_movements WHERE reference_type='order' AND reference_id=?`, id)
+				_, _ = database.ExecContext(cleanCtx, `DELETE FROM stock_movements WHERE reference_type='App\\Models\\Order' AND reference_id=?`, id)
 				_, _ = database.ExecContext(cleanCtx, `DELETE FROM stock_requests WHERE order_id=?`, id)
 			}
 		}
@@ -318,6 +319,10 @@ func TestThreeSourceInventoryReservationAndDispatchIsolation(t *testing.T) {
 	}
 	if got := assertInt("SKS Sub physical stock after dispatch", `SELECT quantity FROM warehouse_stocks WHERE id=?`, sksStockID); got != 45 {
 		t.Fatalf("SKS physical stock=%d, want 45", got)
+	}
+	// Every physical Sub debit must be reconcilable: one ledger row per consumed line, with the debited quantity.
+	if got := assertInt("KKS Sub ledger debit", `SELECT COALESCE(SUM(quantity),0) FROM stock_movements WHERE stock_type='sub' AND sub_location_id=? AND type='fulfillment'`, kksLocationID); got != -10 {
+		t.Fatalf("KKS Sub ledger debit=%d, want -10", got)
 	}
 	for _, tc := range []struct {
 		name string

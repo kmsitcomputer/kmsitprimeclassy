@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/kmsitcomputer/primeclassy-go/internal/commission"
+	"github.com/kmsitcomputer/primeclassy-go/internal/inventory"
 	"github.com/kmsitcomputer/primeclassy-go/internal/media"
 	"github.com/kmsitcomputer/primeclassy-go/internal/whatsappnotify"
 )
@@ -246,6 +247,7 @@ func (s *Service) transition(ctx context.Context, tx *sql.Tx, a Actor, shipmentI
 	anyTransitioned := false
 	handoverOccurred := false
 	delivered := make([]int64, 0)
+	subToConsume := make([]int64, 0)
 	for _, it := range rows {
 		if onlyItemID > 0 && it.id != onlyItemID {
 			continue
@@ -266,6 +268,9 @@ func (s *Service) transition(ctx context.Context, tx *sql.Tx, a Actor, shipmentI
 			}
 		}
 		anyTransitioned = true
+		if newStatus == "dikirim" && it.isSub {
+			subToConsume = append(subToConsume, it.id)
+		}
 		if newStatus == "terkirim" {
 			delivered = append(delivered, it.id)
 		}
@@ -277,14 +282,15 @@ func (s *Service) transition(ctx context.Context, tx *sql.Tx, a Actor, shipmentI
 		}
 		return &DomainError{Status: 422, Message: fmt.Sprintf("Transisi status shipment dari \"%s\" ke \"%s\" tidak diperbolehkan.", first, newStatus)}
 	}
-	// Sub-sourced goods actually shipping: Sub physical -= qty, reservation consumed (once).
-	if newStatus == "dikirim" {
-		for _, it := range rows {
-			if it.isSub && canTransition(it.status, "dikirim") {
-				if err := s.consumeSubStock(ctx, tx, it.id); err != nil {
-					return err
-				}
+	// Sub-sourced goods actually shipping: consume ONLY the items that transitioned in this pass, through the
+	// canonical inventory primitive (reservation quantity, canonical lock order, stock_movements row, idempotent).
+	for _, itemID := range subToConsume {
+		if _, err := inventory.ConsumeSubReservation(ctx, tx, itemID, a.ID); err != nil {
+			var se *inventory.SubStockError
+			if errors.As(err, &se) {
+				return &DomainError{Status: 422, Message: se.Message}
 			}
+			return err
 		}
 	}
 	// Financial snapshot on first handover (billable units exist).
@@ -398,47 +404,6 @@ func (s *Service) transition(ctx context.Context, tx *sql.Tx, a Actor, shipmentI
 		return err
 	}
 	return nil
-}
-
-// consumeSubStock ports SubStockService::consume for the shipping handover of Sub-sourced goods.
-func (s *Service) consumeSubStock(ctx context.Context, tx *sql.Tx, orderItemID int64) error {
-	var subLocationID int64
-	var qty int64
-	var productID, variationID sql.NullInt64
-	err := tx.QueryRowContext(ctx, `SELECT sub_location_id, COALESCE(original_quantity,1), product_id,
-		product_variation_id FROM order_items WHERE id = ?`, orderItemID).
-		Scan(&subLocationID, &qty, &productID, &variationID)
-	if err != nil {
-		return err
-	}
-	where := targetWhere(productID, variationID)
-	args := whereArgs(productID, variationID)
-	// reservation consumed once (any active reservation for this order_item)
-	if _, err := tx.ExecContext(ctx, `UPDATE sub_stock_reservations SET status='consumed',
-		consumed_at=UTC_TIMESTAMP(6), updated_at=UTC_TIMESTAMP(6) WHERE order_item_id = ? AND status='active'`, orderItemID); err != nil {
-		return err
-	}
-	// Sub physical -= qty (floor-guarded: may never go below the still-active reservations)
-	var reserved int
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(quantity),0) FROM sub_stock_reservations
-		WHERE sub_location_id = ? AND status='active' AND `+where, append([]any{subLocationID}, args...)...).Scan(&reserved); err != nil {
-		return err
-	}
-	var current, stockID int64
-	err = tx.QueryRowContext(ctx, `SELECT id, quantity FROM warehouse_stocks WHERE stock_type='sub'
-		AND sub_location_id = ? AND `+where+" FOR UPDATE", append([]any{subLocationID}, args...)...).Scan(&stockID, &current)
-	if errors.Is(err, sql.ErrNoRows) {
-		return &DomainError{Status: 422, Message: "Stok Sub tidak tersedia."}
-	}
-	if err != nil {
-		return err
-	}
-	if current-int64(qty) < int64(reserved) {
-		return &DomainError{Status: 422, Message: "Stok Sub tidak mencukupi; reservasi aktif menghalangi pengiriman."}
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE warehouse_stocks SET quantity = quantity - ?, updated_at = UTC_TIMESTAMP() WHERE id = ?`,
-		qty, stockID)
-	return err
 }
 
 func scanDispatchShipmentRow(rows rowScanner) map[string]any {
