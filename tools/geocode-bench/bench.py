@@ -29,8 +29,10 @@ def pelias(q):
         lon,lat=f['geometry']['coordinates'];p=f['properties']
         out.append((lat,lon,p.get('label','')))
     return out,ms,err
-def photon(q):
-    u='https://photon.komoot.io/api/?'+urllib.parse.urlencode({'q':q,'lat':BIAS[0],'lon':BIAS[1],'limit':10})
+PHOTON_LOCAL='http://127.0.0.1:2322/api/?'
+def photon_local(q): return photon(q, base=PHOTON_LOCAL)
+def photon(q, base='https://photon.komoot.io/api/?'):
+    u=base+urllib.parse.urlencode({'q':q,'lat':BIAS[0],'lon':BIAS[1],'limit':10,'lang':'en'})
     b,ms,err=get(u)
     out=[]
     for f in (b or {}).get('features',[]):
@@ -41,15 +43,18 @@ def photon(q):
         out.append((lat,lon,label))
     return out[:5],ms,err
 rows=[l.rstrip('\n').split('\t') for l in open(sys.argv[1]) if l.strip()]
-res={'pelias':[], 'photon':[]}
+import os
+PROV={'pelias':pelias,'photon':photon,'photon_local':photon_local}
+SEL=os.environ.get('PROVIDERS','pelias,photon').split(',')
+res={k:[] for k in SEL}
 for i,(q,cat,la,lo,tol,city) in enumerate(rows):
     la,lo,tol=float(la),float(lo),float(tol)
-    for name,fn in (('pelias',pelias),('photon',photon)):
+    for name,fn in ((k,PROV[k]) for k in SEL):
         out,ms,err=fn(q)
         d=[hav(la,lo,r[0],r[1]) for r in out]
         res[name].append(dict(q=q,cat=cat,city=city,n=len(out),err=err,ms=ms,top1=bool(d and d[0]<=tol),top5=any(x<=tol for x in d),
             admin=bool(out and city.lower() in out[0][2].lower()),d1=d[0] if d else None,label=out[0][2] if out else None))
-    if name=='photon': time.sleep(0.6)
+    if 'photon' in SEL: time.sleep(0.6)  # politeness toward the public instance only
 json.dump(res,open(sys.argv[2],'w'),ensure_ascii=False,indent=1)
 def summ(items,name):
     n=len(items);ok=sum(1 for x in items if x['n']>0);t1=sum(x['top1'] for x in items);t5=sum(x['top5'] for x in items)
@@ -64,4 +69,4 @@ cats=sorted(set(r[1] for r in rows))
 print('-- by category (top5 pelias/photon):')
 for c in cats:
     ix=[i for i,r in enumerate(rows) if r[1]==c]
-    print(f"{c:13s} n={len(ix):2d} pelias={sum(res['pelias'][i]['top5'] for i in ix)}/{len(ix)} photon={sum(res['photon'][i]['top5'] for i in ix)}/{len(ix)}")
+    print(f"{c:13s} n={len(ix):2d} "+' '.join(f"{k}={sum(res[k][i]['top5'] for i in ix)}/{len(ix)}" for k in SEL))
