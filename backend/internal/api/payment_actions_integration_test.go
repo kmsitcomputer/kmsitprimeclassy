@@ -27,7 +27,7 @@ func TestPaymentActionsMatchTheUploadPolicy(t *testing.T) {
 	if err != nil {
 		t.Skipf("db: %v", err)
 	}
-	defer database.Close()
+	t.Cleanup(func() { database.Close() })
 	ctx := context.Background()
 	const agentA, korsalID, salesID, otherK = int64(774101), int64(774102), int64(774103), int64(774104)
 	cleanup := func() {

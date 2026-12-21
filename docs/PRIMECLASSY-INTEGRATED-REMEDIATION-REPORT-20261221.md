@@ -41,8 +41,13 @@ Rebuilt/redeployed `api`, `worker`, `spa` from the final code: api healthy, SPA 
 ## F. Open items / limitations
 1. **SKS/KKS personal-sale stock source** deliberately unchanged (REM-09 selector is locked design with tests);
    "default Agen" vs "forced Sub" cannot be derived from the system → **Owner decision needed**.
-2. Browser acceptance on DEV (desktop/mobile/PWA, roles, Admin "Catat terkirim", Back/filter, proof upload,
-   checkout/MapLibre/autocomplete) **has not been performed**.
+2. Browser acceptance was run with Playwright Chromium (desktop 1280×900) against a TEMPORARY stack (current API
+   image + SPA) on `primeclassy_testing` with synthetic `@imp010.test` users (no DEV account exists; DEV data
+   untouched; temp containers removed). Results: login OK for admin/agen/sales/sub with no page errors or 5xx on
+   `/orders` and the Diproses view; order list filter `?status=terkirim` survives detail → Back; Admin sees and
+   uses "Catat terkirim" (API 200, order shown Terkirim); `payment_actions` returned per viewer and out-of-scope
+   orders 404 for Sales/SKS. **Not covered:** mobile/PWA viewports, Korsal/KKS sessions, real proof upload in the
+   browser, checkout/MapLibre/autocomplete/Lokasi Saya.
 3. Cross-surface inventory display consistency (catalog/checkout/dashboard/reports/Transit) checked via tests only.
 
 ## G. Production
