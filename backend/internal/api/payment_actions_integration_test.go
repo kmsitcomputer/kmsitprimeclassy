@@ -29,7 +29,7 @@ func TestPaymentActionsMatchTheUploadPolicy(t *testing.T) {
 	}
 	defer database.Close()
 	ctx := context.Background()
-	const agentA, korsalID, salesID, otherK = int64(980), int64(981), int64(982), int64(983)
+	const agentA, korsalID, salesID, otherK = int64(774101), int64(774102), int64(774103), int64(774104)
 	cleanup := func() {
 		_, _ = database.ExecContext(ctx, `DELETE FROM payment_transactions WHERE order_id IN (SELECT id FROM orders WHERE order_no LIKE 'PAY-ACT-%')`)
 		_, _ = database.ExecContext(ctx, `DELETE FROM orders WHERE order_no LIKE 'PAY-ACT-%'`)
