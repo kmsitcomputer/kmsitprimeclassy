@@ -159,6 +159,24 @@ watch(
 /** IMP-001: Korsal/Sales may submit a proof on behalf of an in-scope konsumen — the backend (OrderPolicy::payOnBehalf) decides. */
 const canPayOnBehalf = computed(() => ['korsal', 'korsal-kurir-sub', 'sales', 'sales-kurir-sub'].includes(auth.user?.role ?? ''))
 const canSubmitTransferProof = computed(() => auth.isKonsumen || canPayOnBehalf.value || ['agen', 'admin', 'keuangan', 'super_admin'].includes(auth.user?.role ?? ''))
+/**
+ * Proof-upload forms follow the SERVER verdict (`payment_actions`, the same policy the endpoints enforce) so the
+ * form can never be offered where the API would refuse, nor hidden where it would accept. Responses without the
+ * key (older servers) fall back to the previous client-side rule.
+ */
+const showTransferProofForm = computed(() => {
+  const o = order.value
+  if (!o) return false
+  if (o.payment_actions) return o.payment_actions.can_submit_proof && o.payment_actions.proof_kind === 'bank_transfer'
+  const v = o.payment_transaction?.bank_transfer_verification
+  return !v || (v.status === 'rejected' && canSubmitTransferProof.value)
+})
+const showCodProofForm = computed(() => {
+  const o = order.value
+  if (!o) return false
+  if (o.payment_actions) return o.payment_actions.can_submit_proof && o.payment_actions.proof_kind === 'cod'
+  return (auth.isKonsumen || canPayOnBehalf.value) && o.payment_status !== 'paid'
+})
 /** Sales/Korsal are NOT payment approvers: only super_admin / Keuangan verify (backend re-enforces). */
 const canVerifyBankTransfer = computed(() => auth.user?.role === 'super_admin' || auth.can('finance.payment.verify'))
 const canSettleCod = computed(() => auth.user?.role === 'super_admin' || auth.can('finance.cod.settle'))
@@ -1645,7 +1663,7 @@ async function submitReturn(item: OrderItem) {
             a/n {{ order.payment_transaction.instructions.account_name }}
           </div>
 
-          <div v-if="!order.payment_transaction?.bank_transfer_verification || (order.payment_transaction.bank_transfer_verification.status === 'rejected' && canSubmitTransferProof)" class="mt-3">
+          <div v-if="showTransferProofForm" class="mt-3">
             <label v-if="paidByOptions.length > 1" class="mb-1 block text-xs font-medium text-stone-600 dark:text-stone-300">Pembayar
               <select v-model="paidBy" class="ml-2 rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-950">
                 <option v-for="o in paidByOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
@@ -1749,7 +1767,7 @@ async function submitReturn(item: OrderItem) {
           </div>
 
           <!-- Konsumen: upload a photo of the cash handed to the kurir, request Admin mark it paid -->
-          <div v-if="(auth.isKonsumen || canPayOnBehalf) && order.payment_status !== 'paid'" class="mt-3">
+          <div v-if="showCodProofForm" class="mt-3">
             <template v-if="!order.payment_transaction?.cod_payment_proof || order.payment_transaction.cod_payment_proof.status === 'rejected'">
               <p v-if="order.payment_transaction?.cod_payment_proof?.status === 'rejected'" class="mb-2 text-xs text-red-600">
                 {{ t('orders.previousProofRejected', { reason: order.payment_transaction.cod_payment_proof.rejection_reason ? t('orders.rejectedSuffix', { reason: order.payment_transaction.cod_payment_proof.rejection_reason }) : '' }) }}

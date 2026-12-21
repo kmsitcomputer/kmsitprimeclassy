@@ -224,6 +224,8 @@ export interface Order {
   delivery_verifications?: DeliveryVerification[]
   payment_method: PaymentMethod | null
   payment_transaction: PaymentTransaction | null
+  /** Server verdict on proof upload for THIS viewer (same policy as the upload endpoints). Absent on old responses. */
+  payment_actions?: { can_submit_proof: boolean; proof_kind: 'bank_transfer' | 'cod' | null }
   /** Canonical payment figures (PaymentSummaryService) — the single source for Grand Total / DP / Total Dibayar / Sisa Pembayaran everywhere they're displayed. */
   payment_summary: PaymentSummary
   created_at: string
