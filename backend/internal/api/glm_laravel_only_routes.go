@@ -146,6 +146,8 @@ func (s *Server) registerGLMLaravelOnlyRoutes() {
 	consentReinstateGate := RequireRole("agen,admin,super_admin")
 	s.mux.Handle("POST /api/v1/consent-events/{consentEvent}/reinstate", chain(http.HandlerFunc(s.handleConsentReinstate), RequireAuth, s.RequireAgentLinked, consentReinstateGate))
 	s.mux.Handle("PATCH /api/v1/shipments/{shipment}/courier", chain(http.HandlerFunc(s.handleShipmentAssignCourier), RequireAuth, s.RequireAgentLinked, courierMgmtGate))
+	// Admin records an order as delivered (Diproses -> Terkirim) by running the real shipment lifecycle atomically.
+	s.mux.Handle("POST /api/v1/orders/{order}/admin-mark-delivered", chain(http.HandlerFunc(s.handleAdminMarkOrderDelivered), RequireAuth, s.RequireAgentLinked, RequireRole("admin")))
 	s.mux.Handle("GET /api/v1/shipments/{shipment}/eligible-couriers", chain(http.HandlerFunc(s.handleShipmentEligibleCouriers), RequireAuth, s.RequireAgentLinked, courierMgmtGate))
 	s.mux.Handle("PATCH /api/v1/shipments/{shipment}/status", chain(http.HandlerFunc(s.handleShipmentStatus), RequireAuth, s.RequireAgentLinked, shipGate))
 	s.mux.Handle("PATCH /api/v1/shipments/{shipment}/items/{orderItem}/status", chain(http.HandlerFunc(s.handleShipmentItemStatus), RequireAuth, s.RequireAgentLinked, shipGate))
@@ -1849,6 +1851,53 @@ func (s *Server) handleShipmentAssignCourier(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	s.renderOrderOK(w, r, orderID, msg(ctx, "courier.assigned"))
+}
+
+// handleAdminMarkOrderDelivered is POST /orders/{order}/admin-mark-delivered.
+func (s *Server) handleAdminMarkOrderDelivered(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id, err := strconv.ParseInt(httpx.PathValue(r, "order"), 10, 64)
+	if err != nil {
+		writeError(w, r, httpx.NewError(http.StatusNotFound, msg(ctx, "system.endpoint_not_found")))
+		return
+	}
+	var body struct {
+		DeliveredOn    string `json:"delivered_on"`
+		CourierID      *int64 `json:"courier_id"`
+		ExecutorUserID *int64 `json:"executor_user_id"`
+	}
+	_ = httpx.DecodeJSON(r, &body)
+	if strings.TrimSpace(body.DeliveredOn) == "" {
+		writeError(w, r, httpx.Validation(map[string][]string{"delivered_on": {i18n.ValidationMessage(LocaleFrom(ctx), "required", "delivered_on")}}))
+		return
+	}
+	if body.CourierID != nil && body.ExecutorUserID != nil {
+		writeError(w, r, httpx.Validation(map[string][]string{"courier_id": {
+			"The courier id field prohibits executor user id from being present."}}))
+		return
+	}
+	in := dispatch.AdminDeliverInput{OrderID: id, DeliveredOn: strings.TrimSpace(body.DeliveredOn)}
+	if body.CourierID != nil {
+		in.CourierID = *body.CourierID
+	}
+	if body.ExecutorUserID != nil {
+		in.ExecutorUserID = *body.ExecutorUserID
+	}
+	orderID, aerr := s.dispatchService().AdminMarkOrderDelivered(ctx, dispatchActor(r), in)
+	if aerr != nil {
+		var de *dispatch.DomainError
+		if errors.As(aerr, &de) {
+			m := de.Message
+			if de.Status == http.StatusNotFound {
+				m = msg(ctx, "system.endpoint_not_found")
+			}
+			writeError(w, r, httpx.NewError(de.Status, m))
+			return
+		}
+		writeError(w, r, aerr)
+		return
+	}
+	s.renderOrderOK(w, r, orderID, "Pengiriman dicatat terkirim.")
 }
 
 func (s *Server) handleShipmentEligibleCouriers(w http.ResponseWriter, r *http.Request) {

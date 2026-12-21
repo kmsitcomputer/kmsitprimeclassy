@@ -555,49 +555,52 @@ func (s *Service) EligibleCouriers(ctx context.Context, a Actor, shipmentID int6
 func (s *Service) AssignCourier(ctx context.Context, a Actor, shipmentID, courierID, executorUserID int64) (int64, error) {
 	var assignedOrder int64
 	err := s.database.Tx(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		// Policy gate first: koordinator-kurir of the shipment's branch only.
-		var orderID, orderAgent int64
-		var orderStatus, shipStatus, mode string
-		var provCode string
-		var curCourier, selfDelivered sql.NullInt64
-		err := tx.QueryRowContext(ctx, `SELECT o.id, o.agent_id, o.status, sh.status, sh.delivery_mode,
-			COALESCE(sh.shipping_provider_code,''), sh.courier_id, sh.self_delivered_by_user_id
-			FROM shipments sh JOIN orders o ON o.id = sh.order_id WHERE sh.id = ? FOR UPDATE`, shipmentID).
-			Scan(&orderID, &orderAgent, &orderStatus, &shipStatus, &mode, &provCode, &curCourier, &selfDelivered)
-		if errors.Is(err, sql.ErrNoRows) {
-			return &DomainError{Status: 404, Message: ""}
-		}
-		if err != nil {
-			return err
-		}
-		if !mayManageCourierAssignment(a, orderAgent) {
-			return &DomainError{Status: 404, Message: ""}
-		}
-
-		// CR-SALES-KURIR-SUB-DELIVERY-001: resolve the executor's profile on the write path.
-		if executorUserID > 0 {
-			cid, rerr := s.resolveCourierExecutor(ctx, tx, a, shipmentID, orderID, shipStatus, mode, curCourier, selfDelivered, executorUserID)
-			if rerr != nil {
-				return rerr
-			}
-			courierID = cid
-		} else if courierID == 0 {
-			// A1-01 self-executor sentinel: ensure the actor's own Courier profile.
-			cid, rerr := s.ensureSelfExecutorProfile(ctx, tx, a)
-			if rerr != nil {
-				return rerr
-			}
-			courierID = cid
-		}
-		oid, aerr := s.assignCourierTx(ctx, tx, a, shipmentID, orderID, orderAgent, orderStatus, shipStatus, mode,
-			provCode, curCourier, selfDelivered, courierID)
-		if aerr != nil {
-			return aerr
-		}
+		oid, err := s.assignCourierInTx(ctx, tx, a, shipmentID, courierID, executorUserID)
 		assignedOrder = oid
-		return nil
+		return err
 	})
 	return assignedOrder, err
+}
+
+// assignCourierInTx is AssignCourier's body on a caller-supplied transaction, so a composite action (the Admin
+// "mark delivered" flow) can assign inside its own atomic unit instead of nesting transactions.
+func (s *Service) assignCourierInTx(ctx context.Context, tx *sql.Tx, a Actor, shipmentID, courierID, executorUserID int64) (int64, error) {
+	// Policy gate first: Koordinator Kurir or Admin of the shipment's branch only.
+	var orderID, orderAgent int64
+	var orderStatus, shipStatus, mode string
+	var provCode string
+	var curCourier, selfDelivered sql.NullInt64
+	err := tx.QueryRowContext(ctx, `SELECT o.id, o.agent_id, o.status, sh.status, sh.delivery_mode,
+		COALESCE(sh.shipping_provider_code,''), sh.courier_id, sh.self_delivered_by_user_id
+		FROM shipments sh JOIN orders o ON o.id = sh.order_id WHERE sh.id = ? FOR UPDATE`, shipmentID).
+		Scan(&orderID, &orderAgent, &orderStatus, &shipStatus, &mode, &provCode, &curCourier, &selfDelivered)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, &DomainError{Status: 404, Message: ""}
+	}
+	if err != nil {
+		return 0, err
+	}
+	if !mayManageCourierAssignment(a, orderAgent) {
+		return 0, &DomainError{Status: 404, Message: ""}
+	}
+
+	// CR-SALES-KURIR-SUB-DELIVERY-001: resolve the executor's profile on the write path.
+	if executorUserID > 0 {
+		cid, rerr := s.resolveCourierExecutor(ctx, tx, a, shipmentID, orderID, shipStatus, mode, curCourier, selfDelivered, executorUserID)
+		if rerr != nil {
+			return 0, rerr
+		}
+		courierID = cid
+	} else if courierID == 0 {
+		// A1-01 self-executor sentinel: ensure the actor's own Courier profile.
+		cid, rerr := s.ensureSelfExecutorProfile(ctx, tx, a)
+		if rerr != nil {
+			return 0, rerr
+		}
+		courierID = cid
+	}
+	return s.assignCourierTx(ctx, tx, a, shipmentID, orderID, orderAgent, orderStatus, shipStatus, mode,
+		provCode, curCourier, selfDelivered, courierID)
 }
 
 // mayManageCourierAssignment is the object-level gate for listing eligible couriers and (re)assigning one:
