@@ -443,7 +443,7 @@ func (s *Service) SubmitBankTransferProof(ctx context.Context, in SubmitBankTran
 			return nil, ErrOrderNotFound
 		}
 	} else {
-		transaction, err = s.latestManualTransaction(ctx, in.OrderID)
+		transaction, err = s.latestSubmittableManualTransaction(ctx, in.OrderID)
 	}
 	if err != nil {
 		return nil, err
@@ -1960,6 +1960,26 @@ func (s *Service) latestManualTransaction(ctx context.Context, orderID int64) (*
 		ORDER BY pt.id DESC LIMIT 1`, orderID).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, &Problem{Status: 422, Message: s.Messages("payment.order_not_awaiting_proof")}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.loadPaymentTransaction(ctx, s.Database, id, false)
+}
+
+// latestSubmittableManualTransaction picks the manual transaction a proof upload must attach to: the newest one
+// that can still accept proof (not already paid, cancelled or refunded). Taking the plain newest row locked an
+// upload out with `proof_locked` whenever a confirmed installment happened to be the newest row while another
+// installment was still open. With no open transaction it falls back to the newest row, so the existing
+// refusal (locked / not awaiting proof) is unchanged.
+func (s *Service) latestSubmittableManualTransaction(ctx context.Context, orderID int64) (*PaymentTransaction, error) {
+	var id int64
+	err := s.Database.QueryRowContext(ctx, `SELECT pt.id FROM payment_transactions pt
+		JOIN payment_methods pm ON pm.id = pt.payment_method_id
+		WHERE pt.order_id = ? AND pm.type = 'manual' AND pt.status NOT IN ('paid','cancelled','refunded')
+		ORDER BY pt.id DESC LIMIT 1`, orderID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return s.latestManualTransaction(ctx, orderID)
 	}
 	if err != nil {
 		return nil, err
