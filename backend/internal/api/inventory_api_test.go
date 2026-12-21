@@ -181,8 +181,9 @@ func TestStockCardsMetaIncludesPerPage(t *testing.T) {
 	}
 }
 
-// TestStockCardsDoNotFallBackToLegacy pins the deliberate asymmetry: the card grid reads warehouse buckets only,
-// so a legacy-only target shows transit 0 (while /stock/products reports its 40).
+// TestStockCardsDoNotFallBackToLegacy pins that a WAREHOUSE-AUTHORITATIVE target (any warehouse row, here a `sub`
+// row) is read from its warehouse buckets only — transit 0 — even though a legacy row exists. (A target with NO
+// warehouse row at all is projected canonically instead: see inventory.TestStockCardsAgreeWithCanonicalSellable…)
 func TestStockCardsDoNotFallBackToLegacy(t *testing.T) {
 	h := newHarness(t)
 	h.loginAs("gudang@imp010.test", "Secret123!")
