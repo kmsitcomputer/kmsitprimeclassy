@@ -621,7 +621,7 @@ func StockCards(ctx context.Context, d *db.DB, agentID int64, search string, pag
 		if !p.HasVariations {
 			transit, plan := rows.sum(ProductTarget(p.ID))
 			reserved := reservedSimple[p.ID]
-			cards = append(cards, StockCard{
+			card := StockCard{
 				ProductID:          p.ID,
 				ProductVariationID: nil,
 				ProductName:        p.Name,
@@ -633,13 +633,17 @@ func StockCards(ctx context.Context, d *db.DB, agentID int64, search string, pag
 				Reserved:           reserved,
 				Sellable:           max0(transit + planIf(planEnabled, plan) - reserved),
 				FactoryPlanEnabled: planEnabled,
-			})
+			}
+			if err := applyLegacyProjection(ctx, d, agentID, ProductTarget(p.ID), &card); err != nil {
+				return nil, err
+			}
+			cards = append(cards, card)
 			continue
 		}
 		for _, v := range p.Variations {
 			transit, plan := rows.sum(VariationTarget(v.ID))
 			reserved := reservedVariation[v.ID]
-			cards = append(cards, StockCard{
+			card := StockCard{
 				ProductID:          nil,
 				ProductVariationID: v.ID,
 				ProductName:        p.Name,
@@ -651,10 +655,34 @@ func StockCards(ctx context.Context, d *db.DB, agentID int64, search string, pag
 				Reserved:           reserved,
 				Sellable:           max0(transit + planIf(planEnabled, plan) - reserved),
 				FactoryPlanEnabled: planEnabled,
-			})
+			}
+			if err := applyLegacyProjection(ctx, d, agentID, VariationTarget(v.ID), &card); err != nil {
+				return nil, err
+			}
+			cards = append(cards, card)
 		}
 	}
 	return &CardsResult{Cards: cards, Page: Page{CurrentPage: page, LastPage: lastPage, Total: total}, PerPage: perPage}, nil
+}
+
+// applyLegacyProjection makes a card agree with the canonical sellable projection for a LEGACY-ONLY target (no
+// warehouse row at all). The bucket sums above only know warehouse rows, so such a target showed Transit 0 /
+// Sellable 0 here while the catalog, checkout and stock list (all canonical) showed its real on-hand stock.
+// Warehouse-authoritative targets are left exactly as computed.
+func applyLegacyProjection(ctx context.Context, d *db.DB, agentID int64, target Target, card *StockCard) error {
+	sell, err := calculate(ctx, d, agentID, target)
+	if err != nil {
+		return err
+	}
+	if sell.Source != "legacy" {
+		return nil
+	}
+	card.Transit = sell.Transit
+	card.FactoryPlan = 0
+	card.Reserved = sell.Reserved
+	card.Sellable = sell.Available
+	card.FactoryPlanEnabled = false
+	return nil
 }
 
 // SubLocationCards is WarehouseStockRequestController::subCards.
