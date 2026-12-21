@@ -7,6 +7,7 @@ package api
 //	GET /orders/{order}   policy-gated detail
 
 import (
+	"database/sql"
 	"net/http"
 	"strconv"
 
@@ -141,6 +142,10 @@ func (s *Server) handleOrderShow(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, rerr)
 		return
 	}
+	if rendered != nil {
+		m := rendered
+		m["payment_actions"] = s.paymentActions(r, actor, id)
+	}
 	httpx.OK(w, rendered, "OK", nil)
 }
 
@@ -173,4 +178,52 @@ func (s *Server) handleOrderRegions(w http.ResponseWriter, r *http.Request) {
 		"districts": options.Districts,
 		"villages":  options.Villages,
 	}, "OK", nil)
+}
+
+// paymentActions is the server's single answer to "may THIS viewer attach payment proof to THIS order now?".
+// It reuses the exact policy the upload endpoints enforce (authorizeProofSubmission → PayOnBehalf/ownership) and the
+// same open-transaction rule as the upload target, so the form the frontend shows can never disagree with the
+// endpoint. Additive key; absent for roles that never upload.
+func (s *Server) paymentActions(r *http.Request, actor *auth.User, orderID int64) map[string]any {
+	ctx := r.Context()
+	out := map[string]any{"can_submit_proof": false, "proof_kind": nil}
+	var (
+		status, payStatus string
+		agentID           int64
+		konsumenID        sql.NullInt64
+		remaining         float64
+	)
+	if err := s.database.QueryRowContext(ctx, `SELECT status, payment_status, agent_id, konsumen_id, remaining_amount+0
+		FROM orders WHERE id = ?`, orderID).Scan(&status, &payStatus, &agentID, &konsumenID, &remaining); err != nil {
+		return out
+	}
+	if status == "dibatalkan" || payStatus == "paid" || remaining <= 0 {
+		return out
+	}
+	var kind string
+	var proofStatus sql.NullString
+	err := s.database.QueryRowContext(ctx, `SELECT pm.type,
+		COALESCE((SELECT v.status FROM bank_transfer_verifications v WHERE v.payment_transaction_id = pt.id LIMIT 1),
+		         (SELECT c.status FROM cod_payment_proofs c WHERE c.payment_transaction_id = pt.id LIMIT 1))
+		FROM payment_transactions pt JOIN payment_methods pm ON pm.id = pt.payment_method_id
+		WHERE pt.order_id = ? AND pt.type IN ('payment','additional_payment') AND pt.status = 'pending'
+		AND pm.type IN ('manual','cod') ORDER BY pt.id DESC LIMIT 1`, orderID).Scan(&kind, &proofStatus)
+	if err != nil {
+		return out
+	}
+	// A pending or confirmed proof is awaiting/finished review; only "no proof yet" or "rejected" accepts a new one.
+	if proofStatus.Valid && proofStatus.String != "rejected" {
+		return out
+	}
+	bound := &boundOrder{id: orderID, agentID: agentID}
+	if konsumenID.Valid {
+		k := konsumenID.Int64
+		bound.konsumenID = &k
+	}
+	if s.authorizeProofSubmission(r, actor, bound) != nil {
+		return out
+	}
+	out["can_submit_proof"] = true
+	out["proof_kind"] = map[string]string{"manual": "bank_transfer", "cod": "cod"}[kind]
+	return out
 }

@@ -428,10 +428,12 @@ func (s *Service) LoadOrderForRead(ctx context.Context, orderID int64, full bool
 	order.LoadReturns = true
 	order.LoadDeliveryVerifications = true
 
-	// The most recent payment transaction (by id), if any.
+	// The transaction the detail page acts on: the newest payment still OPEN (pending) — so a confirmed earlier
+	// installment being the newest row never hides the form for the one awaiting proof — else the newest row.
+	// Refund transactions never count as "open payment". Orders with a single transaction are unaffected.
 	var paymentID int64
 	err = s.Database.QueryRowContext(ctx, `SELECT id FROM payment_transactions
-		WHERE order_id = ? ORDER BY id DESC LIMIT 1`, orderID).Scan(&paymentID)
+		WHERE order_id = ? ORDER BY (type IN ('payment','additional_payment') AND status = 'pending') DESC, id DESC LIMIT 1`, orderID).Scan(&paymentID)
 	if err == nil {
 		var (
 			amount    string
