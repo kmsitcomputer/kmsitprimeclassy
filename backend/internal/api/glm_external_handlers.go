@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -59,7 +58,7 @@ type addressSearchResult struct {
 // handleCheckoutAddressSearch proxies user-entered address queries through the existing Nominatim provider.
 // Keeping requests server-side avoids browser CORS and applies provider pacing and the application's throttle.
 func (s *Server) handleCheckoutAddressSearch(w http.ResponseWriter, r *http.Request) {
-	if os.Getenv("GEOCODE_SEARCH_PROVIDER") != "" && os.Getenv("GEOCODE_SEARCH_PROVIDER") != "photon" {
+	if p := os.Getenv("GEOCODE_SEARCH_PROVIDER"); p != "" && p != "photon" && p != "pelias" {
 		httpx.OK(w, []addressSearchResult{}, "OK", nil)
 		return
 	}
@@ -68,7 +67,11 @@ func (s *Server) handleCheckoutAddressSearch(w http.ResponseWriter, r *http.Requ
 		httpx.OK(w, []addressSearchResult{}, "OK", nil)
 		return
 	}
+	bias := parseSearchBias(r.URL.Query().Get("lat"), r.URL.Query().Get("lon"))
 	cacheKey := strings.ToLower(strings.Join(strings.Fields(query), " "))
+	if bias.Set { // ~11 km cells: nearby users share results, distant ones do not
+		cacheKey += "|" + strconv.FormatFloat(bias.Lat, 'f', 1, 64) + "," + strconv.FormatFloat(bias.Lon, 'f', 1, 64)
+	}
 	addressSearchCache.Lock()
 	if cached, ok := addressSearchCache.items[cacheKey]; ok && time.Now().Before(cached.expires) {
 		results := append([]addressSearchResult(nil), cached.results...)
@@ -78,89 +81,7 @@ func (s *Server) handleCheckoutAddressSearch(w http.ResponseWriter, r *http.Requ
 	}
 	delete(addressSearchCache.items, cacheKey)
 	addressSearchCache.Unlock()
-	base := strings.TrimRight(envOr("GEOCODE_SEARCH_BASE_URL", "https://photon.komoot.io"), "/")
-	if !strings.HasPrefix(base, "https://") {
-		httpx.OK(w, []addressSearchResult{}, "OK", nil)
-		return
-	}
-	// Nominatim's public service asks for at most one request per second per application.
-	if !waitNominatim(r.Context()) {
-		return
-	}
-	u, err := url.Parse(base + "/api")
-	if err != nil {
-		httpx.OK(w, []addressSearchResult{}, "OK", nil)
-		return
-	}
-	params := u.Query()
-	params.Set("q", query)
-	params.Set("lang", "en")
-	params.Set("limit", "5")
-	params.Set("lat", "-2.5")
-	params.Set("lon", "118")
-	params.Set("zoom", "4")
-	u.RawQuery = params.Encode()
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, u.String(), nil)
-	if err != nil {
-		httpx.OK(w, []addressSearchResult{}, "OK", nil)
-		return
-	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", envOr("GEOCODE_USER_AGENT", "PrimeClassy/1.0"))
-	resp, err := addressGeocoderHTTPClient.Do(req)
-	if err != nil {
-		httpx.OK(w, []addressSearchResult{}, "OK", nil)
-		return
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		httpx.OK(w, []addressSearchResult{}, "OK", nil)
-		return
-	}
-	var payload struct {
-		Features []struct {
-			Properties map[string]any `json:"properties"`
-			Geometry   struct {
-				Coordinates []float64 `json:"coordinates"`
-			} `json:"geometry"`
-		} `json:"features"`
-	}
-	results := []addressSearchResult{}
-	if json.NewDecoder(http.MaxBytesReader(w, resp.Body, 1<<20)).Decode(&payload) == nil {
-		for _, feature := range payload.Features {
-			if len(feature.Geometry.Coordinates) < 2 {
-				continue
-			}
-			props := feature.Properties
-			part := func(key string) string { v, _ := props[key].(string); return strings.TrimSpace(v) }
-			name := part("name")
-			streetName := part("street")
-			street := strings.TrimSpace(strings.Join([]string{streetName, part("housenumber")}, " "))
-			if street != "" {
-				if name == "" || strings.EqualFold(name, streetName) {
-					name = street
-				} else if !strings.Contains(strings.ToLower(name), strings.ToLower(street)) {
-					name = strings.TrimSpace(strings.Join([]string{street, name}, " "))
-				}
-			}
-			parts := []string{name, part("district"), part("city"), part("state"), part("country")}
-			label := make([]string, 0, len(parts))
-			for _, item := range parts {
-				if item != "" && (len(label) == 0 || !strings.EqualFold(label[len(label)-1], item)) {
-					label = append(label, item)
-				}
-			}
-			displayName := strings.Join(label, ", ")
-			if displayName == "" {
-				continue
-			}
-			kind := part("type")
-			if kind == "" {
-				kind = part("osm_value")
-			}
-			results = append(results, addressSearchResult{DisplayName: displayName, Latitude: strconv.FormatFloat(feature.Geometry.Coordinates[1], 'f', 7, 64), Longitude: strconv.FormatFloat(feature.Geometry.Coordinates[0], 'f', 7, 64), Type: kind})
-		}
-	}
+	results := s.runAddressSearch(r.Context(), query, bias)
 	if len(results) > 5 {
 		results = results[:5]
 	}

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted } from 'vue'
+import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import ShopLayout from '@/layouts/ShopLayout.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -7,6 +8,7 @@ import { listOrders, listOrderRegionOptions, type OrderListFilters, type OrderRe
 import { useAuthStore } from '@/stores/auth'
 import type { Order, PaginationMeta } from '@/api/types'
 import { formatRupiah, formatDate, orderStatusLabel, paymentBadgeState, paymentBadgeLabel } from '@/utils/format'
+import { buildListQuery, listScrollKey, readListState, saveListScroll, takeListScroll } from '@/utils/listQueryState'
 
 const { t } = useI18n()
 const orders = ref<Order[]>([])
@@ -26,9 +28,17 @@ const SETTLEMENT_OPTIONS: { value: string; label: string }[] = [
   { value: 'paid', label: 'Lunas' },
   { value: 'failed', label: 'Ditolak / gagal' },
 ]
-const filters = ref<Required<Pick<OrderListFilters, 'status' | 'payment_status' | 'search' | 'sales_name' | 'delivery_date' | 'province_id' | 'regency_id' | 'district_id' | 'village_id'>> & { paid: '' | 'paid' | 'unpaid' }>({
+type HistoryFilters = Required<Pick<OrderListFilters, 'status' | 'payment_status' | 'search' | 'sales_name' | 'delivery_date' | 'province_id' | 'regency_id' | 'district_id' | 'village_id'>> & { paid: '' | 'paid' | 'unpaid' }
+const FILTER_DEFAULTS: HistoryFilters = {
   status: '', payment_status: '', search: '', sales_name: '', delivery_date: '', province_id: '', regency_id: '', district_id: '', village_id: '', paid: '',
-})
+}
+const route = useRoute()
+const router = useRouter()
+// Filters and page are hydrated from the URL BEFORE the first request, so Back/refresh/PWA restore the list the
+// user left instead of resetting to page 1 with default filters.
+const hydrated = readListState(route.query, FILTER_DEFAULTS)
+const filters = ref<HistoryFilters>(hydrated.state)
+const initialPage = hydrated.page
 const regionOptions = ref<OrderRegionOptions>({ provinces: [], regencies: [], districts: [], villages: [] })
 
 function currentFilters(): OrderListFilters {
@@ -48,21 +58,34 @@ function onProvinceChange() { filters.value.regency_id = ''; filters.value.distr
 function onRegencyChange() { filters.value.district_id = ''; filters.value.village_id = ''; void loadRegions() }
 function onDistrictChange() { filters.value.village_id = ''; void loadRegions() }
 function resetFilters() {
-  filters.value = { status: '', payment_status: '', search: '', sales_name: '', delivery_date: '', province_id: '', regency_id: '', district_id: '', village_id: '', paid: '' }
+  filters.value = { ...FILTER_DEFAULTS }
   void loadRegions()
   void load()
 }
 
-async function load(page = 1) {
+const scrollKey = () => listScrollKey(auth.user?.id, route.fullPath)
+
+/** `restoreScroll` is true only for the initial load of a revisit; user-driven reloads start at the top. */
+async function load(page = 1, restoreScroll = false) {
   loading.value = true
+  // Keep the URL equal to the visible state (replace, not push: filter tweaks must not flood history).
+  if (showFilters.value) await router.replace({ query: buildListQuery(filters.value, FILTER_DEFAULTS, page) })
+  const savedScroll = restoreScroll ? takeListScroll(scrollKey()) : null
   const result = await listOrders(page, showFilters.value ? currentFilters() : {})
   orders.value = result.orders
   meta.value = result.meta
   loading.value = false
+  if (savedScroll !== null) {
+    await nextTick()
+    window.scrollTo({ top: savedScroll })
+  }
 }
 
+// Remember where the user was when they open an order, so Back lands on the same spot.
+onBeforeRouteLeave(() => { saveListScroll(scrollKey(), window.scrollY) })
+
 onMounted(() => {
-  void load()
+  void load(showFilters.value ? initialPage : 1, true)
   if (showFilters.value) void loadRegions()
 })
 

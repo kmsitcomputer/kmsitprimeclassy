@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import DashboardLayout from '@/layouts/DashboardLayout.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -10,6 +10,8 @@ import { ApiError } from '@/api/client'
 import { formatApiError } from '@/utils/apiError'
 import { formatDate, orderStatusLabel } from '@/utils/format'
 import { listOrderRegionOptions, type OrderListFilters, type OrderRegionOptions } from '@/api/orders'
+import { useAuthStore } from '@/stores/auth'
+import { buildListQuery, listScrollKey, readListState, saveListScroll, takeListScroll } from '@/utils/listQueryState'
 
 /**
  * IMP-001 UAT remediation (Gap 2) — Gudang's "Order Diproses" work queue.
@@ -25,11 +27,20 @@ import { listOrderRegionOptions, type OrderListFilters, type OrderRegionOptions 
  * 'diproses', it disappears from this list.
  */
 const router = useRouter()
+const route = useRoute()
+const auth = useAuthStore()
+// Tab, filters and page are hydrated from the URL before the first request so Back/refresh restore the queue.
+const LIST_DEFAULTS = { search: '', status: '', delivery_date: '', province_id: '', regency_id: '', district_id: '', village_id: '', tab: 'requested' }
+const hydrated = readListState(route.query, LIST_DEFAULTS)
 const orders = ref<Awaited<ReturnType<typeof listWarehouseDiprosesOrders>>['orders']>([])
 const meta = ref<{ current_page: number; last_page: number; total: number; requested_total?: number }>({ current_page: 1, last_page: 1, total: 0 })
 /** Default: what the Koordinator Kurir asked for. The Gudang can still switch to every order in the queue. */
-const filter = ref<'requested' | 'all'>('requested')
-const filters = ref<Pick<OrderListFilters, 'search' | 'status' | 'delivery_date' | 'province_id' | 'regency_id' | 'district_id' | 'village_id'>>({ search: '', status: '', delivery_date: '', province_id: '', regency_id: '', district_id: '', village_id: '' })
+const filter = ref<'requested' | 'all'>(hydrated.state.tab === 'all' ? 'all' : 'requested')
+const filters = ref<Pick<OrderListFilters, 'search' | 'status' | 'delivery_date' | 'province_id' | 'regency_id' | 'district_id' | 'village_id'>>({
+  search: hydrated.state.search, status: hydrated.state.status, delivery_date: hydrated.state.delivery_date,
+  province_id: hydrated.state.province_id, regency_id: hydrated.state.regency_id, district_id: hydrated.state.district_id, village_id: hydrated.state.village_id,
+})
+const scrollKey = () => listScrollKey(auth.user?.id, route.fullPath)
 const regionOptions = ref<OrderRegionOptions>({ provinces: [], regencies: [], districts: [], villages: [] })
 const loading = ref(true)
 const errorMessage = ref('')
@@ -51,10 +62,13 @@ const proposalError = ref('')
 
 const paginated = computed(() => meta.value)
 
-async function load(page = 1) {
+async function load(page = 1, restoreScroll = false) {
   loading.value = true
   errorMessage.value = ''
+  let savedScroll: number | null = null
   try {
+    await router.replace({ query: buildListQuery({ ...(filters.value as Record<string, string>), tab: filter.value }, LIST_DEFAULTS, page) })
+    savedScroll = restoreScroll ? takeListScroll(scrollKey()) : null
     const result = await listWarehouseDiprosesOrders(page, filter.value === 'requested', filters.value)
     orders.value = result.orders
     meta.value = result.meta
@@ -63,7 +77,14 @@ async function load(page = 1) {
   } finally {
     loading.value = false
   }
+  if (savedScroll !== null) {
+    await nextTick()
+    window.scrollTo({ top: savedScroll })
+  }
 }
+
+// Remember where the user was when they open an order, so Back lands on the same spot.
+onBeforeRouteLeave(() => { saveListScroll(scrollKey(), window.scrollY) })
 
 async function loadRegions() {
   try {
@@ -231,7 +252,7 @@ function onPage(d: number) {
   void load(next)
 }
 
-onMounted(() => { void load(); void loadRegions() })
+onMounted(() => { void load(hydrated.page, true); void loadRegions() })
 </script>
 
 <template>
