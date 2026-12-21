@@ -1066,11 +1066,17 @@ func (s *Server) handleGoogleSheetsConfigSync(w http.ResponseWriter, r *http.Req
 		httpx.OK(w, s.sheetsSyncLogResponse(ctx, logID), "OK", nil)
 		return
 	}
+	dateColumns := map[int]string{}
+	for index, column := range columns {
+		if kind := sheetsDateKind(column.Field); kind != "" {
+			dateColumns[index] = kind
+		}
+	}
 	var apiErr *googleSheetsAPIError
 	if s.googleSheetsBase != "" {
-		apiErr = s.googleSheetsReplaceAt(r, spreadsheetID, tab, rows, s.googleSheetsBase, sheetsProtectedConfig{Indexes: protected, RowKeys: rowKeys, Validation: validation})
+		apiErr = s.googleSheetsReplaceAt(r, spreadsheetID, tab, rows, s.googleSheetsBase, sheetsProtectedConfig{Indexes: protected, RowKeys: rowKeys, Validation: validation, DateColumns: dateColumns})
 	} else {
-		apiErr = s.googleSheetsReplace(r, spreadsheetID, tab, rows, sheetsProtectedConfig{Indexes: protected, RowKeys: rowKeys, Validation: validation})
+		apiErr = s.googleSheetsReplace(r, spreadsheetID, tab, rows, sheetsProtectedConfig{Indexes: protected, RowKeys: rowKeys, Validation: validation, DateColumns: dateColumns})
 	}
 	if apiErr != nil {
 		finish("failed", rowsProcessed, 0, rowsProcessed, apiErr.Message)
@@ -1113,6 +1119,12 @@ func sheetsCellValue(dataset, field string, value any) any {
 	}
 	if bytes, ok := value.([]byte); ok {
 		value = string(bytes)
+	}
+	if sheetsDateKind(field) != "" {
+		if cell, ok := sheetsDateValue(field, value); ok {
+			return cell
+		}
+		return value
 	}
 	if dataset != "transaction_worksheet" {
 		return value
@@ -1313,14 +1325,14 @@ func (s *Server) sheetsDatasetQuery(ctx context.Context, dataset string, agentID
 		return s.sheetsWorksheetQuery(ctx, agentID, filters, maxRows)
 	case "transactions", "transaction_items":
 		// canonical order-item projection (OrderTransactionReportService)
-		q = `SELECT o.order_no, DATE_FORMAT(o.created_at, '%d/%m/%Y') AS order_date,
+		q = `SELECT o.order_no, o.created_at AS order_date,
 			COALESCE(NULLIF(i.sku_snapshot, ''), '-') AS sku,
 			CASE WHEN i.variation_label_snapshot IS NULL OR i.variation_label_snapshot = '' THEN i.product_name_snapshot
 				ELSE CONCAT(i.product_name_snapshot, ' - ', i.variation_label_snapshot) END AS product,
 			i.unit_price_snapshot + 0 AS unit_price, i.fulfilled_quantity + 0 AS quantity,
 			i.subtotal_snapshot + 0 AS subtotal,
 			COALESCE(NULLIF(o.recipient_name_snapshot, ''), customers.name, '-') AS customer,
-			COALESCE(DATE_FORMAT(i.requested_delivery_date, '%d/%m/%Y'), '-') AS delivery_date,
+			i.requested_delivery_date AS delivery_date,
 			COALESCE(NULLIF(CASE WHEN sh.delivery_mode = 'self_sub' THEN self_delivered_users.name ELSE c.name END, ''), '-') AS courier,
 			o.status AS order_status, i.status AS item_status,
 			COALESCE(CASE WHEN customer_roles.slug IN ('agen','korsal','korsal-kurir-sub','sales','sales-kurir-sub','sales-kurir')

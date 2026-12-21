@@ -10,6 +10,13 @@ describe('protected payment proof', () => {
     expect(toApiRelativePath('http://wrong.example/api/v1/payment-proofs/12')).toBe('/payment-proofs/12')
     expect(() => toApiRelativePath('//wrong.example/private')).toThrow()
   })
+  it('accepts the supplementary payment evidence URL and nothing else under /orders', () => {
+    expect(toApiRelativePath('/api/v1/orders/1085?payment_evidence_id=190')).toBe('/orders/1085?payment_evidence_id=190')
+    expect(toApiRelativePath('https://primeccookies.com/api/v1/orders/9?payment_evidence_id=3')).toBe('/orders/9?payment_evidence_id=3')
+    expect(() => toApiRelativePath('/api/v1/orders/1085')).toThrow()
+    expect(() => toApiRelativePath('/api/v1/orders/1085?payment_evidence_id=x')).toThrow()
+    expect(() => toApiRelativePath('/api/v1/users/1?payment_evidence_id=3')).toThrow()
+  })
   it.each([[401, 'unauthenticated'], [403, 'forbidden'], [404, 'not_found'], [0, 'network']])('maps client error %s', async (status, kind) => {
     get.mockRejectedValue(new ApiError('error', Number(status), null))
     let caught: unknown

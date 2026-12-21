@@ -16,6 +16,9 @@ type sheetsProtectedConfig struct {
 	Indexes    []int
 	RowKeys    []string
 	Validation map[int][]string
+	// DateColumns maps a column index to its Sheets number-format type (DATE / DATE_TIME). The format is
+	// (re)applied on every sync so a manual or earlier TEXT format can never stick.
+	DateColumns map[int]string
 }
 
 func (s *Server) googleSheetsReplace(r *http.Request, spreadsheet, tab string, rows [][]any, protected ...sheetsProtectedConfig) *googleSheetsAPIError {
@@ -128,6 +131,16 @@ func (s *Server) googleSheetsReplaceAt(r *http.Request, spreadsheet, tab string,
 				"rule":  map[string]any{"condition": map[string]any{"type": "ONE_OF_LIST", "values": values}, "strict": true, "showCustomUi": true},
 			}})
 		}
+	}
+	for column, kind := range protect.DateColumns {
+		if column < 0 || column >= cols {
+			continue
+		}
+		requests = append(requests, map[string]any{"repeatCell": map[string]any{
+			"range":  map[string]any{"sheetId": sheet.ID, "startRowIndex": 1, "startColumnIndex": column, "endColumnIndex": column + 1},
+			"cell":   map[string]any{"userEnteredFormat": map[string]any{"numberFormat": map[string]any{"type": kind, "pattern": sheetsDatePattern(kind)}}},
+			"fields": "userEnteredFormat.numberFormat",
+		}})
 	}
 	_, apiErr = s.googleSheetsPost(r.Context(), base+"/spreadsheets/"+url.PathEscape(spreadsheet)+":batchUpdate", token, map[string]any{"requests": requests})
 	return apiErr
@@ -263,6 +276,8 @@ func encodeSheetRows(rows [][]any) []map[string]any {
 			switch value.(type) {
 			case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64:
 				cell = map[string]any{"numberValue": value}
+			case sheetsDateCell:
+				cell = map[string]any{"numberValue": value.(sheetsDateCell).Serial}
 			case nil:
 				cell = map[string]any{"stringValue": ""}
 			default:

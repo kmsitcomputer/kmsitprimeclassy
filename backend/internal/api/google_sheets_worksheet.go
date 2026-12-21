@@ -13,7 +13,7 @@ func (s *Server) sheetsWorksheetQuery(ctx context.Context, agentID sql.NullInt64
 	salesName := "CASE WHEN customer_roles.slug IN ('agen','korsal','korsal-kurir-sub','sales','sales-kurir-sub','sales-kurir') THEN customers.name ELSE COALESCE(sales_users.name,korsal_users.name,agent_users.name) END"
 	korsalName := "CASE WHEN customer_roles.slug='agen' THEN NULL WHEN customer_roles.slug IN ('korsal','korsal-kurir-sub') THEN customers.name ELSE korsal_users.name END"
 	receivable := "CASE WHEN o.status='dibatalkan' THEN 0 ELSE GREATEST(o.total_amount-COALESCE(o.paid_amount,0),0) END"
-	query := `SELECT i.id AS no,o.order_no AS invoice_no,DATE_FORMAT(o.created_at,'%d/%m/%Y') AS order_date,
+	query := `SELECT i.id AS no,o.order_no AS invoice_no,o.created_at AS order_date,
 		agent_users.name AS agent_name,` + korsalName + ` AS korsal_name,` + salesName + ` AS sales_name,
 		sales_users.phone AS sales_phone,COALESCE(NULLIF(o.recipient_name_snapshot,''),customers.name,'-') AS customer_name,
 		customers.phone AS customer_phone,o.address_snapshot AS customer_address,` + sheetsItemSKUExpression() + ` AS sku,
@@ -29,10 +29,10 @@ func (s *Server) sheetsWorksheetQuery(ctx context.Context, agentID sql.NullInt64
 		o.payment_status AS update_payment_status,'' AS update_money_position,
 		CASE WHEN ` + first + ` THEN (SELECT SUM(pt.amount) FROM payment_transactions pt WHERE pt.order_id=o.id AND pt.type='payment' AND pt.status='paid' AND JSON_UNQUOTE(JSON_EXTRACT(pt.raw_payload,'$.note'))='down_payment') ELSE NULL END AS dp,
 		CASE WHEN ` + first + ` THEN (SELECT pt.amount FROM payment_transactions pt WHERE pt.order_id=o.id AND pt.type='payment' AND pt.status='paid' AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(pt.raw_payload,'$.note')),'') NOT IN ('down_payment','dp_settlement','cash_on_delivery') ORDER BY pt.paid_at,pt.id LIMIT 1) ELSE NULL END AS installment_1,
-		CASE WHEN ` + first + ` THEN (SELECT DATE_FORMAT(pt.paid_at,'%d/%m/%Y') FROM payment_transactions pt WHERE pt.order_id=o.id AND pt.type='payment' AND pt.status='paid' AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(pt.raw_payload,'$.note')),'') NOT IN ('down_payment','dp_settlement','cash_on_delivery') ORDER BY pt.paid_at,pt.id LIMIT 1) ELSE NULL END AS installment_1_date,
+		CASE WHEN ` + first + ` THEN (SELECT pt.paid_at FROM payment_transactions pt WHERE pt.order_id=o.id AND pt.type='payment' AND pt.status='paid' AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(pt.raw_payload,'$.note')),'') NOT IN ('down_payment','dp_settlement','cash_on_delivery') ORDER BY pt.paid_at,pt.id LIMIT 1) ELSE NULL END AS installment_1_date,
 		CASE WHEN ` + first + ` THEN (SELECT SUM(pt.amount) FROM payment_transactions pt WHERE pt.order_id=o.id AND pt.type='payment' AND pt.status='paid' AND JSON_UNQUOTE(JSON_EXTRACT(pt.raw_payload,'$.note'))='dp_settlement') ELSE NULL END AS settlement,
-		CASE WHEN ` + first + ` THEN (SELECT DATE_FORMAT(MAX(pt.paid_at),'%d/%m/%Y') FROM payment_transactions pt WHERE pt.order_id=o.id AND pt.type='payment' AND pt.status='paid' AND JSON_UNQUOTE(JSON_EXTRACT(pt.raw_payload,'$.note'))='dp_settlement') ELSE NULL END AS settlement_date,
-		'' AS settlement_note,'' AS settlement_total,COALESCE(DATE_FORMAT(i.requested_delivery_date,'%d/%m/%Y'),'-') AS delivery_date,
+		CASE WHEN ` + first + ` THEN (SELECT MAX(pt.paid_at) FROM payment_transactions pt WHERE pt.order_id=o.id AND pt.type='payment' AND pt.status='paid' AND JSON_UNQUOTE(JSON_EXTRACT(pt.raw_payload,'$.note'))='dp_settlement') ELSE NULL END AS settlement_date,
+		'' AS settlement_note,'' AS settlement_total,i.requested_delivery_date AS delivery_date,
 		o.address_snapshot AS shipping_address,CASE WHEN ` + first + ` THEN CONCAT('https://maps.google.com/?q=',o.latitude_snapshot,',',o.longitude_snapshot) ELSE NULL END AS maps_link,
 		o.recipient_name_snapshot AS recipient_name,o.recipient_phone_snapshot AS recipient_phone,o.notes AS order_notes,sh.status AS shipping_status,
 		CASE WHEN sh.delivery_mode='self_sub' THEN self_delivered_users.name ELSE c.name END AS driver_name,

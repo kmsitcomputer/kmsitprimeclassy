@@ -1713,6 +1713,9 @@ async function submitReturn(item: OrderItem) {
           </div>
 
           <div v-if="showTransferProofForm" class="mt-3">
+            <p v-if="order.payment_transaction?.bank_transfer_verification?.status === 'rejected'" class="mb-2 text-xs text-red-600" data-testid="transfer-proof-rejected">
+              {{ t('orders.previousProofRejected', { reason: order.payment_transaction.bank_transfer_verification.rejection_reason ? t('orders.rejectedSuffix', { reason: order.payment_transaction.bank_transfer_verification.rejection_reason }) : '' }) }}
+            </p>
             <label v-if="paidByOptions.length > 1" class="mb-1 block text-xs font-medium text-stone-600 dark:text-stone-300">Pembayar
               <select v-model="paidBy" class="ml-2 rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-950">
                 <option v-for="o in paidByOptions" :key="o.value" :value="o.value">{{ o.label }}</option>

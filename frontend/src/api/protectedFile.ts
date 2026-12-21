@@ -21,10 +21,15 @@ export interface ProtectedFile {
  * authenticated client's `/api/v1` base, so the request is always same-origin with the session.
  */
 export function toApiRelativePath(url: string): string {
-  const path = new URL(url, window.location.origin).pathname
-  const match = path.match(/^\/api\/v1(\/payment-proofs\/\d+)$/)
-  if (!match) throw new ProtectedFileError('unknown')
-  return match[1]!
+  const parsed = new URL(url, window.location.origin)
+  // Order-bound payment proofs: /payment-proofs/{id}
+  const proof = parsed.pathname.match(/^\/api\/v1(\/payment-proofs\/\d+)$/)
+  if (proof) return proof[1]!
+  // Supplementary payment evidence (Universal Payment Proof): /orders/{id}?payment_evidence_id={media}
+  const order = parsed.pathname.match(/^\/api\/v1(\/orders\/\d+)$/)
+  const evidence = parsed.searchParams.get('payment_evidence_id')
+  if (order && evidence && /^\d+$/.test(evidence)) return `${order[1]!}?payment_evidence_id=${evidence}`
+  throw new ProtectedFileError('unknown')
 }
 
 function extensionFor(mime: string): string {
