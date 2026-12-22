@@ -376,3 +376,9 @@ Fresh backup `…PRIMECLASSY-INTEGRATED-REMED7-<UTC ts>` (db.sql.gz + storage.tg
 - Vitest 68 file / 533 tes lulus (tes baru: Keuangan tanpa form transfer/COD/evidence, notice, penampil bukti, peran pemesan tetap punya form); `vue-tsc --build` lolos; `git diff --check` bersih.
 - Tidak diuji: Firefox/WebKit untuk perubahan ini, perangkat fisik, order hasil import, akun production.
 - Catatan: tanpa bukti tidak ada objek verifikasi di server, sehingga panel Setujui/Tolak tidak dapat dibuat aktif; yang ditampilkan adalah penjelasan, bukan tombol mati.
+
+### O.4 Deploy produksi `remed9-19252ae` (hanya SPA)
+- Backup `/opt/primeclassy-go/backups/PRIMECLASSY-INTEGRATED-REMED9-20261222T022509Z` (dump DB lengkap, compose.yaml.pre, SHA256SUMS). Tidak ada perubahan skema/data/backend, restore terisolasi tidak diulang (NOT RUN, tidak relevan).
+- Image tar sha256 `2140b8aedd1e2991…` diverifikasi di VPS; hanya container `spa` diganti + gateway restart. Total `paid_amount` sama (37.582.000,00); jumlah order naik 1122→1126 karena order nyata pengguna.
+- Pasca-deploy `/`, `/login`, `/up`, `/api/v1/products`, `/sw.js`, `/config.js` = 200; aset memuat teks baru.
+- Rollback: set tag SPA ke `remed8-428053c` di compose, lalu `docker compose -f deploy/compose.yaml -p primeclassy-go-prod up -d --no-deps spa`.
