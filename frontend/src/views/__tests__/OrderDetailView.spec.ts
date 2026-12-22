@@ -904,6 +904,36 @@ describe('OrderDetailView Keuangan payment verification', () => {
     const w = mountDetail(1)
     await flushPromises()
     expect(w.find('[data-testid="finance-awaiting-proof"]').exists()).toBe(true)
+    // Keuangan never gets the upload form on the order page, even though the server would accept an upload.
+    expect(w.find('[data-testid="transfer-proof-upload"]').exists()).toBe(false)
+  })
+
+  it('never offers Keuangan any upload form (COD proof, evidence) but keeps it for the orderer roles', async () => {
+    finance()
+    api.getOrder.mockResolvedValue(orderFixture({
+      payment_method: { code: 'cod', name: 'COD', type: 'cod' },
+      payment_transaction: null,
+      payment_actions: { can_submit_proof: true, proof_kind: 'cod', can_attach_evidence: true, evidence_transaction_id: 5 },
+    } as Partial<Order>))
+    let w = mountDetail(1)
+    await flushPromises()
+    expect(w.find('[data-testid="cod-proof-upload"]').exists()).toBe(false)
+    expect(w.find('[data-testid="payment-evidence-upload"]').exists()).toBe(false)
+    expect(w.find('[data-testid="finance-awaiting-cod-proof"]').exists()).toBe(true)
+    authState.user = { id: 7, role: 'sales', agent_id: 10 }
+    authState.permissions = []
+    w = mountDetail(1)
+    await flushPromises()
+    expect(w.find('[data-testid="cod-proof-upload"]').exists()).toBe(true)
+    expect(w.find('[data-testid="payment-evidence-upload"]').exists()).toBe(true)
+  })
+
+  it('shows the proof viewer to Keuangan when the orderer uploaded a proof', async () => {
+    finance()
+    api.getOrder.mockResolvedValue(transfer(pending({ proof_url: '/api/v1/payment-proofs/5', proof_private: true }), { can_submit_proof: false, proof_kind: null }))
+    const w = mountDetail(1)
+    await flushPromises()
+    expect(w.text()).toContain('orders.viewTransferProof')
   })
 
   it('does not show the awaiting-proof notice to a non-verifier', async () => {

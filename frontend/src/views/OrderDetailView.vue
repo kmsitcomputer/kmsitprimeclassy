@@ -164,16 +164,18 @@ const canSubmitTransferProof = computed(() => auth.isKonsumen || canPayOnBehalf.
  * form can never be offered where the API would refuse, nor hidden where it would accept. Responses without the
  * key (older servers) fall back to the previous client-side rule.
  */
+/** Keuangan verifies and views proofs on the order page; it never uploads them here (Owner, 2026-12-22). Backend authority is unchanged. */
+const isKeuangan = computed(() => auth.user?.role === 'keuangan')
 const showTransferProofForm = computed(() => {
   const o = order.value
-  if (!o) return false
+  if (!o || isKeuangan.value) return false
   if (o.payment_actions) return o.payment_actions.can_submit_proof && o.payment_actions.proof_kind === 'bank_transfer'
   const v = o.payment_transaction?.bank_transfer_verification
   return !v || (v.status === 'rejected' && canSubmitTransferProof.value)
 })
 const showCodProofForm = computed(() => {
   const o = order.value
-  if (!o) return false
+  if (!o || isKeuangan.value) return false
   if (o.payment_actions) return o.payment_actions.can_submit_proof && o.payment_actions.proof_kind === 'cod'
   return (auth.isKonsumen || canPayOnBehalf.value) && o.payment_status !== 'paid'
 })
@@ -701,7 +703,7 @@ async function submitCancel() {
 /* ---------- Evidence for a payment that is already recorded as paid (historical/imported): never changes money ---------- */
 const evidenceFile = ref<File | null>(null)
 const uploadingEvidence = ref(false)
-const showEvidenceForm = computed(() => !!order.value?.payment_actions?.can_attach_evidence)
+const showEvidenceForm = computed(() => !isKeuangan.value && !!order.value?.payment_actions?.can_attach_evidence)
 async function uploadEvidence() {
   if (!evidenceFile.value || !order.value) return
   uploadingEvidence.value = true
@@ -1833,6 +1835,12 @@ async function submitReturn(item: OrderItem) {
               {{ order.payment_status === 'paid' ? t('orders.markUnpaid') : t('orders.markPaid') }}
             </AppButton>
           </div>
+
+          <p
+            v-if="isKeuangan && !order.payment_transaction?.cod_payment_proof && order.payment_status !== 'paid' && order.status !== 'dibatalkan'"
+            class="mt-3 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+            data-testid="finance-awaiting-cod-proof"
+          >{{ t('orders.financeAwaitingCodProof') }}</p>
 
           <!-- Konsumen: upload a photo of the cash handed to the kurir, request Admin mark it paid -->
           <div v-if="showCodProofForm" class="mt-3">

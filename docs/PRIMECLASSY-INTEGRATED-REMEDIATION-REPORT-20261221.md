@@ -351,3 +351,28 @@ Fresh backup `…PRIMECLASSY-INTEGRATED-REMED7-<UTC ts>` (db.sql.gz + storage.tg
 - Pasca-deploy: `/`, `/login`, `/up`, `/api/v1/products`, `/sw.js`, `/config.js` = 200; aset berisi teks baru.
 - Rollback: kembalikan tag `primeclassy-go-spa:remed7-3b6d12f` di compose lalu `docker compose -f deploy/compose.yaml -p primeclassy-go-prod up -d --no-deps spa`.
 - Acceptance terautentikasi di produksi: BLOCKED (tidak ada akun yang diotorisasi Owner). Cek Owner: buka order Diterima tanpa bukti sebagai Keuangan → muncul pesan "Verifikasi pembayaran: menunggu bukti".
+
+## O. Keuangan — detail order tanpa form upload (referensi order D-122600165, 2026-12-22)
+
+**Status: PASS untuk perilaku UI yang diuji di browser (Chromium desktop 1280 dan mobile 390, testing DB, order dibuat via `POST /orders`). Acceptance terautentikasi di production: BLOCKED (tidak ada akun yang diotorisasi Owner).**
+
+### O.1 Temuan (sebelum perbaikan)
+- D-122600165 (production, read-only): DP Diterima, `partially_paid`; DP terverifikasi (tx 858), pelunasan pending (tx 1285) **tanpa bukti**. Keuangan melihat form unggah (galeri/foto/kirim) karena `payment_actions.can_submit_proof` = true untuk semua peran yang berwenang mengunggah (6d758d8), ditambah pesan bagian N yang menyebut panel baru muncul setelah bukti diunggah. Bukti sebelum perbaikan: bagian N.1/N.4 (k1/k2) dan temuan Owner.
+- Aturan existing: Keuangan memverifikasi/menolak (docs/05 §29, §10); pengunggah (pemesan, Sales/Korsal on-behalf) tidak memverifikasi; Keuangan tidak boleh menyetujui bukti yang ia ajukan sendiri.
+
+### O.2 Perbaikan (UI saja; backend, RBAC, status, mekanisme pembayaran tidak berubah)
+- Role `keuangan`: form unggah bukti transfer, bukti COD dan bukti pembayaran (evidence) disembunyikan di halaman detail order. (Super Admin dan semua peran pemesan tidak berubah.)
+- Tanpa bukti: transfer/DP → "Bukti transfer belum tersedia…" (`finance-awaiting-proof`); COD → "Bukti pembayaran COD belum tersedia…" (`finance-awaiting-cod-proof`). Teks id/en/zh/ar.
+- Dengan bukti dari pemesan: tombol "Lihat bukti transfer" (penampil terproteksi) + form Setujui/Tolak seperti sebelumnya. Verifikasi tidak bergantung pada upload oleh Keuangan.
+
+### O.3 Bukti uji (klik nyata; angka dari log k4/k5)
+| Skenario (role Keuangan) | Hasil desktop | Hasil mobile |
+|---|---|---|
+| A transfer tanpa bukti | form 0, galeri 0, foto 0, kirim 0, notice 1; Sales tetap melihat form (1/1/1/1) | sama |
+| B COD tanpa bukti | form 0, notice COD 1; "Tandai Sudah Dibayar" → PATCH payment/cod 200 → `paid` (mobile) | sama |
+| C bukti dari Sales | tombol Lihat bukti 1 → dialog menampilkan gambar → Tutup → Setujui → 200 → `paid` | sama |
+| D bukti dari Sales → Tolak + alasan | 200, status `failed`, tanpa form unggah untuk Keuangan | sama |
+| E DP terverifikasi → pelunasan pending tanpa bukti (bentuk D-122600165) | form 0, notice 1; Sales pada order yang sama tetap punya form | sama |
+- Vitest 68 file / 533 tes lulus (tes baru: Keuangan tanpa form transfer/COD/evidence, notice, penampil bukti, peran pemesan tetap punya form); `vue-tsc --build` lolos; `git diff --check` bersih.
+- Tidak diuji: Firefox/WebKit untuk perubahan ini, perangkat fisik, order hasil import, akun production.
+- Catatan: tanpa bukti tidak ada objek verifikasi di server, sehingga panel Setujui/Tolak tidak dapat dibuat aktif; yang ditampilkan adalah penjelasan, bukan tombol mati.
